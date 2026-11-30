@@ -106,22 +106,4 @@ class AuthEndpoints {
   /// - المسار: `/api/v1/customer/auth/sessions/revoke-others`
   static const String revokeOtherSessions =
       '/api/v1/customer/auth/sessions/revoke-others';
-
-  /// قائمة مفاتيح المرور الحيوية (Passkeys) المسجلة
-  /// 
-  /// - الطريقة: **GET** (جلب المفاتيح) | **POST** (تسجيل مفتاح جديد)
-  /// - المسار: `/api/v1/customer/auth/passkeys`
-  static const String passkeys = '/api/v1/customer/auth/passkeys';
-
-  /// تسجيل الدخول السريع باستخدام مفتاح المرور الحيوي (Passkey)
-  /// 
-  /// - الطريقة: **POST**
-  /// - المسار: `/api/v1/customer/auth/passkeys/login`
-  static const String passkeyLogin = '/api/v1/customer/auth/passkeys/login';
-
-  /// حذف مفتاح مرور محدد
-  /// 
-  /// - الطريقة: **DELETE**
-  /// - المسار: `/api/v1/customer/auth/passkeys/{id}`
-  static String deletePasskey(int id) => '/api/v1/customer/auth/passkeys/$id';
 }

@@ -46,7 +46,17 @@ class CartItemTile extends StatelessWidget {
     final stock = item.stockText.isNotEmpty
         ? item.stockText
         : 'متوفر في المخزون';
-    final isLowStock = stock.contains('متبقي') || stock.contains('قليل');
+    final isOutOfStock =
+        item.isOutOfStock ||
+        stock.contains('غير متوفر') ||
+        stock.toLowerCase().contains('out of stock');
+    final isLowStock =
+        !isOutOfStock && (stock.contains('متبقي') || stock.contains('قليل'));
+    final stockColor = isOutOfStock
+        ? (isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626))
+        : isLowStock
+        ? const Color(0xFFF59E0B)
+        : const Color(0xFF10B981);
 
     return Container(
       decoration: BoxDecoration(
@@ -124,7 +134,7 @@ class CartItemTile extends StatelessWidget {
                                 ],
                               ),
                               child: Text(
-                                '-${item.discountPercent}%',
+                                item.discountBadgeText ?? '',
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontSize: 10,
@@ -245,9 +255,7 @@ class CartItemTile extends StatelessWidget {
                                 width: 6,
                                 height: 6,
                                 decoration: BoxDecoration(
-                                  color: isLowStock
-                                      ? const Color(0xFFF59E0B)
-                                      : const Color(0xFF10B981),
+                                  color: stockColor,
                                   shape: BoxShape.circle,
                                 ),
                               ),
@@ -255,9 +263,7 @@ class CartItemTile extends StatelessWidget {
                               Text(
                                 stock,
                                 style: TextStyle(
-                                  color: isLowStock
-                                      ? const Color(0xFFF59E0B)
-                                      : const Color(0xFF10B981),
+                                  color: stockColor,
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w700,
                                   fontFamily: 'Cairo',

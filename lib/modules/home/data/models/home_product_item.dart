@@ -1,4 +1,5 @@
 import 'package:rwnaqk_frontend/core/constants/app_env.dart';
+import 'package:rwnaqk_frontend/core/utils/app_money_utils.dart';
 import 'package:rwnaqk_frontend/modules/catalog/data/models/product_attribute_group.dart';
 import 'package:rwnaqk_frontend/modules/catalog/data/models/product_color_option.dart';
 import 'package:rwnaqk_frontend/modules/catalog/data/models/product_size_guide.dart';
@@ -13,6 +14,8 @@ class HomeProductItem {
   final String imageUrl;
   final double price;
   final int? discountPercent;
+  final String? discountType;
+  final double? discountValue;
   final bool isNew;
   final String tagKey;
 
@@ -23,11 +26,13 @@ class HomeProductItem {
   final String brand;
   final String sku;
   final String stockText;
+  final int? stockQty;
   final String soldText;
 
   final List<String> images;
   final bool hasVariation;
   final bool hasSizeGuide;
+  final bool isFlashSale;
   final List<ProductColorOption> availableColors;
   final List<String> availableSizes;
   final ProductSizeGuide? sizeGuide;
@@ -41,6 +46,8 @@ class HomeProductItem {
     required this.imageUrl,
     required this.price,
     this.discountPercent,
+    this.discountType,
+    this.discountValue,
     this.isNew = false,
     this.tagKey = '',
     this.shortDescription,
@@ -49,10 +56,12 @@ class HomeProductItem {
     this.brand = '',
     this.sku = '',
     this.stockText = '',
+    this.stockQty,
     this.soldText = '',
     this.images = const [],
     this.hasVariation = false,
     this.hasSizeGuide = false,
+    this.isFlashSale = false,
     this.availableColors = const [],
     this.availableSizes = const [],
     this.sizeGuide,
@@ -66,11 +75,40 @@ class HomeProductItem {
       ? originalProductId!
       : id;
 
-  bool get hasDiscount => discountPercent != null && discountPercent! > 0;
+  bool get isOutOfStock {
+    if (stockQty != null) return stockQty! <= 0;
+    final normalized = stockText.trim();
+    if (normalized.isEmpty) return false;
+    return normalized.contains('غير متوفر') ||
+        normalized.toLowerCase().contains('out of stock') ||
+        normalized == '0';
+  }
 
-  double get salePrice {
-    if (!hasDiscount) return price;
-    return price * (1 - discountPercent! / 100);
+  bool get isInStock => !isOutOfStock;
+
+  bool get isFixedDiscount =>
+      discountType == 'fixed' && discountValue != null && discountValue! > 0;
+
+  bool get hasDiscount =>
+      isFixedDiscount || (discountPercent != null && discountPercent! > 0);
+
+  double salePriceFor(double basePrice) {
+    if (!hasDiscount || basePrice <= 0) return basePrice;
+    if (isFixedDiscount) {
+      final discounted = basePrice - discountValue!;
+      return discounted > 0 ? discounted : 0.0;
+    }
+    return basePrice * (1 - (discountPercent ?? 0) / 100);
+  }
+
+  double get salePrice => salePriceFor(price);
+
+  String? get discountBadgeText {
+    if (!hasDiscount) return null;
+    if (isFixedDiscount) {
+      return '-${AppMoneyUtils.commaFormat(discountValue!)} ر.ي';
+    }
+    return '-$discountPercent%';
   }
 
   HomeProductItem copyWith({
@@ -80,6 +118,8 @@ class HomeProductItem {
     String? imageUrl,
     double? price,
     int? discountPercent,
+    String? discountType,
+    double? discountValue,
     bool? isNew,
     String? tagKey,
     String? shortDescription,
@@ -88,10 +128,12 @@ class HomeProductItem {
     String? brand,
     String? sku,
     String? stockText,
+    int? stockQty,
     String? soldText,
     List<String>? images,
     bool? hasVariation,
     bool? hasSizeGuide,
+    bool? isFlashSale,
     List<ProductColorOption>? availableColors,
     List<String>? availableSizes,
     ProductSizeGuide? sizeGuide,
@@ -105,6 +147,8 @@ class HomeProductItem {
       imageUrl: imageUrl ?? this.imageUrl,
       price: price ?? this.price,
       discountPercent: discountPercent ?? this.discountPercent,
+      discountType: discountType ?? this.discountType,
+      discountValue: discountValue ?? this.discountValue,
       isNew: isNew ?? this.isNew,
       tagKey: tagKey ?? this.tagKey,
       shortDescription: shortDescription ?? this.shortDescription,
@@ -113,10 +157,12 @@ class HomeProductItem {
       brand: brand ?? this.brand,
       sku: sku ?? this.sku,
       stockText: stockText ?? this.stockText,
+      stockQty: stockQty ?? this.stockQty,
       soldText: soldText ?? this.soldText,
       images: images ?? this.images,
       hasVariation: hasVariation ?? this.hasVariation,
       hasSizeGuide: hasSizeGuide ?? this.hasSizeGuide,
+      isFlashSale: isFlashSale ?? this.isFlashSale,
       availableColors: availableColors ?? this.availableColors,
       availableSizes: availableSizes ?? this.availableSizes,
       sizeGuide: sizeGuide ?? this.sizeGuide,
@@ -133,6 +179,10 @@ class HomeProductItem {
       'imageUrl': imageUrl,
       'price': price,
       'discountPercent': discountPercent,
+      'discountType': discountType,
+      'discount_type': discountType,
+      'discountValue': discountValue,
+      'discount_value': discountValue,
       'isNew': isNew,
       'tagKey': tagKey,
       'shortDescription': shortDescription,
@@ -141,12 +191,16 @@ class HomeProductItem {
       'brand': brand,
       'sku': sku,
       'stockText': stockText,
+      'stockQty': stockQty,
+      'stock_qty': stockQty,
       'soldText': soldText,
       'images': images,
       'hasVariation': hasVariation,
       'has_variation': hasVariation,
       'hasSizeGuide': hasSizeGuide,
       'has_size_guide': hasSizeGuide,
+      'isFlashSale': isFlashSale,
+      'is_flash_sale': isFlashSale,
       'availableColors': availableColors.map((e) => e.toMap()).toList(),
       'availableSizes': availableSizes,
       'sizeGuide': sizeGuide?.toMap(),
@@ -161,14 +215,16 @@ class HomeProductItem {
     String? colorName,
     String? size,
     Map<String, String>? attributes,
+    bool requireExactMatch = false,
   }) {
     if (variations.isEmpty) return null;
 
-    final hasColor = (colorId != null && colorId.isNotEmpty) ||
+    final hasColor =
+        (colorId != null && colorId.isNotEmpty) ||
         (colorName != null && colorName.isNotEmpty);
     final hasSize = size != null && size.isNotEmpty;
-    final hasAttrs = attributes != null &&
-        attributes.values.any((v) => v.trim().isNotEmpty);
+    final hasAttrs =
+        attributes != null && attributes.values.any((v) => v.trim().isNotEmpty);
 
     if (!hasColor && !hasSize && !hasAttrs) {
       return null;
@@ -186,6 +242,10 @@ class HomeProductItem {
       }
     }
 
+    if (requireExactMatch) {
+      return null;
+    }
+
     // 2. إذا لم يتوفر تطابق تام، نختار المتغير الأقرب (الأعلى تطابقاً مع الخصائص المحددة)
     ProductVariationItem? bestMatch;
     int maxMatches = 0;
@@ -197,7 +257,8 @@ class HomeProductItem {
         final varName = combo.variationName.trim();
         final varNameLower = varName.toLowerCase();
 
-        final selectedVal = attributes?[varIdStr] ??
+        final selectedVal =
+            attributes?[varIdStr] ??
             attributes?[varName] ??
             attributes?[varNameLower] ??
             (varNameLower.contains('color') || varNameLower.contains('لون')
@@ -264,7 +325,8 @@ class HomeProductItem {
       if (raw is String) {
         candidate = raw;
       } else if (raw is Map) {
-        candidate = raw['url']?.toString() ??
+        candidate =
+            raw['url']?.toString() ??
             raw['original_url']?.toString() ??
             raw['full_url']?.toString() ??
             raw['thumb']?.toString() ??
@@ -343,7 +405,21 @@ class HomeProductItem {
           : json['discount_percent'] != null
           ? int.tryParse(json['discount_percent'].toString())
           : null,
+      discountType: (json['discountType'] ?? json['discount_type'])?.toString(),
+      discountValue: () {
+        final raw =
+            json['discountValue'] ??
+            json['discount_value'] ??
+            json['discount_amount'];
+        if (raw == null) return null;
+        return raw is num ? raw.toDouble() : double.tryParse(raw.toString());
+      }(),
       isNew: json['isNew'] == true || json['is_new'] == true,
+      isFlashSale:
+          json['isFlashSale'] == true ||
+          json['is_flash_sale'] == true ||
+          json['isFlashSale'] == 1 ||
+          json['is_flash_sale'] == 1,
       tagKey: (json['tagKey'] ?? json['tag_key'] ?? '').toString(),
       shortDescription:
           json['short_description']?.toString() ??
@@ -360,6 +436,11 @@ class HomeProductItem {
                       ? '${json['stock_qty']} متوفر'
                       : ''))
               .toString(),
+      stockQty: () {
+        final raw = json['stock_qty'] ?? json['stockQty'];
+        if (raw == null) return null;
+        return raw is num ? raw.toInt() : int.tryParse(raw.toString());
+      }(),
       soldText: (json['soldText'] ?? '').toString(),
       images: rawImagesList,
       hasVariation: () {
@@ -370,7 +451,8 @@ class HomeProductItem {
           final s = val.toString().trim().toLowerCase();
           return s == 'true' || s == '1';
         }
-        return json['variations'] is List && (json['variations'] as List).isNotEmpty;
+        return json['variations'] is List &&
+            (json['variations'] as List).isNotEmpty;
       }(),
       availableColors: () {
         final raw = json['availableColors'] ?? json['colors'];
@@ -402,8 +484,12 @@ class HomeProductItem {
           final s = val.toString().trim().toLowerCase();
           return s == 'true' || s == '1';
         }
-        final guide = ProductSizeGuide.tryParse(json['size_guide'] ?? json['sizeGuide']);
-        return guide != null && (guide.rows.isNotEmpty || (guide.note != null && guide.note!.trim().isNotEmpty));
+        final guide = ProductSizeGuide.tryParse(
+          json['size_guide'] ?? json['sizeGuide'],
+        );
+        return guide != null &&
+            (guide.rows.isNotEmpty ||
+                (guide.note != null && guide.note!.trim().isNotEmpty));
       }(),
       sizeGuide: ProductSizeGuide.tryParse(
         json['size_guide'] ?? json['sizeGuide'],
@@ -413,7 +499,10 @@ class HomeProductItem {
         if (raw is List && raw.isNotEmpty) {
           return raw
               .whereType<Map>()
-              .map((e) => ProductAttributeGroup.fromMap(Map<String, dynamic>.from(e)))
+              .map(
+                (e) =>
+                    ProductAttributeGroup.fromMap(Map<String, dynamic>.from(e)),
+              )
               .toList();
         }
 
@@ -422,27 +511,35 @@ class HomeProductItem {
         if (vars != null && vars.isNotEmpty) {
           final groupsMap = <String, Map<String, dynamic>>{};
           for (final v in vars) {
-            final combos = (v['combinations'] as List?)?.whereType<Map>().toList() ?? const [];
+            final combos =
+                (v['combinations'] as List?)?.whereType<Map>().toList() ??
+                const [];
             for (final c in combos) {
               final vId = (c['variation_id'] ?? c['id'] ?? '').toString();
               final vName = (c['variation_name'] ?? c['name'] ?? '').toString();
-              final vType = (c['variation_type'] ?? c['type'] ?? 'text').toString();
+              final vType = (c['variation_type'] ?? c['type'] ?? 'text')
+                  .toString();
               final valId = (c['value_id'] ?? '').toString();
               final valName = (c['value_name'] ?? '').toString();
-              final valColor = (c['value_color'] ?? c['value'] ?? '').toString();
+              final valColor = (c['value_color'] ?? c['value'] ?? '')
+                  .toString();
               final imgUrl = (c['image_url'] ?? c['imageUrl'])?.toString();
 
               if (vId.isEmpty && vName.isEmpty) continue;
               final key = vId.isNotEmpty ? vId : vName;
 
-              groupsMap.putIfAbsent(key, () => {
-                'id': key,
-                'name': vName.isNotEmpty ? vName : key,
-                'type': vType,
-                'options': <Map<String, dynamic>>[],
-              });
+              groupsMap.putIfAbsent(
+                key,
+                () => {
+                  'id': key,
+                  'name': vName.isNotEmpty ? vName : key,
+                  'type': vType,
+                  'options': <Map<String, dynamic>>[],
+                },
+              );
 
-              final opts = groupsMap[key]!['options'] as List<Map<String, dynamic>>;
+              final opts =
+                  groupsMap[key]!['options'] as List<Map<String, dynamic>>;
               if (!opts.any((o) => o['id'] == valId || o['label'] == valName)) {
                 opts.add({
                   'id': valId.isNotEmpty ? valId : valName,

@@ -104,6 +104,51 @@ class ProductDetailsState {
       colorName: selectedColorOption?.name,
       size: selectedSize,
       attributes: selectedAttributes,
+      requireExactMatch: attributeGroups.isNotEmpty,
+    );
+  }
+
+  /// التحقق مما إذا كان الخيار متوافقاً مع الاختيارات الأخرى أو متوفراً في أي متغير للمجموعات الأساسية
+  bool isOptionCompatible(String groupId, String optionId) {
+    if (variations.isEmpty) return true;
+    final isPrimary =
+        attributeGroups.isNotEmpty && attributeGroups.first.id == groupId;
+    if (isPrimary) {
+      return variations.any(
+        (v) => v.combinations.any(
+          (c) =>
+              c.variationId.toString() == groupId &&
+              c.valueId.toString() == optionId,
+        ),
+      );
+    }
+
+    final testAttrs = Map<String, String>.from(selectedAttributes);
+    testAttrs[groupId] = optionId;
+    return variations.any((v) => v.matches(selectedAttributes: testAttrs));
+  }
+
+  /// التحقق من توفر مخزون فعلي (stock_qty > 0) للخيار المحدد
+  bool isOptionInStock(String groupId, String optionId) {
+    if (variations.isEmpty) return true;
+    final isPrimary =
+        attributeGroups.isNotEmpty && attributeGroups.first.id == groupId;
+    if (isPrimary) {
+      return variations.any(
+        (v) =>
+            v.stockQty > 0 &&
+            v.combinations.any(
+              (c) =>
+                  c.variationId.toString() == groupId &&
+                  c.valueId.toString() == optionId,
+            ),
+      );
+    }
+
+    final testAttrs = Map<String, String>.from(selectedAttributes);
+    testAttrs[groupId] = optionId;
+    return variations.any(
+      (v) => v.stockQty > 0 && v.matches(selectedAttributes: testAttrs),
     );
   }
 
@@ -116,12 +161,27 @@ class ProductDetailsState {
   }
 
   String get stockText {
+    if (variations.isNotEmpty && attributeGroups.isNotEmpty) {
+      final matched = selectedVariation;
+      if (matched == null) return 'غير متوفر';
+      return matched.stockQty > 0 ? '${matched.stockQty} متوفر' : 'غير متوفر';
+    }
     final matched = selectedVariation;
     if (matched != null) {
       return matched.stockQty > 0 ? '${matched.stockQty} متوفر' : 'غير متوفر';
     }
     return product?.stockText ?? '';
   }
+
+  bool get isOutOfStock {
+    if (variations.isNotEmpty) {
+      final matched = selectedVariation;
+      return matched == null || matched.stockQty <= 0;
+    }
+    return product?.isOutOfStock ?? false;
+  }
+
+  bool get isInStock => !isOutOfStock;
 
   /// السعر المتغير ديناميكياً بحسب المتغير (Variation) المحدد
   double get price {
@@ -134,9 +194,12 @@ class ProductDetailsState {
 
   int get discount => product?.discountPercent ?? 0;
 
-  bool get hasDiscount => discount > 0;
+  bool get hasDiscount => product?.hasDiscount ?? false;
 
-  double get unitPrice => hasDiscount ? (price * (1 - discount / 100)) : price;
+  String? get discountBadgeText => product?.discountBadgeText;
+
+  double get unitPrice =>
+      product != null ? product!.salePriceFor(price) : price;
 
   String get salePriceText => unitPrice.toStringAsFixed(2);
   String get oldPriceText => price.toStringAsFixed(2);
@@ -146,8 +209,28 @@ class ProductDetailsState {
   String get totalPriceText => totalPrice.toStringAsFixed(2);
 
   List<String> get images {
-    final list = product?.images ?? [];
-    if (list.isNotEmpty) return list;
+    final base = product?.images ?? const <String>[];
+    final prioritized = <String>[];
+
+    for (final g in attributeGroups) {
+      final optId = selectedAttributes[g.id];
+      if (optId != null) {
+        for (final opt in g.options) {
+          if (opt.id == optId &&
+              (opt.imageUrl ?? '').trim().isNotEmpty) {
+            prioritized.add(opt.imageUrl!.trim());
+          }
+        }
+      }
+    }
+
+    for (final img in base) {
+      if (img.trim().isNotEmpty && !prioritized.contains(img)) {
+        prioritized.add(img);
+      }
+    }
+
+    if (prioritized.isNotEmpty) return prioritized;
     if (imageUrl.trim().isNotEmpty) return [imageUrl];
     return const [];
   }

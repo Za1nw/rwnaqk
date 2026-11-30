@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:rwnaqk_frontend/core/constants/app_env.dart';
+import 'package:rwnaqk_frontend/core/services/firebase/firebase_app_check_interceptor.dart';
 
 class CustomerAuthApiResponse<T> {
   const CustomerAuthApiResponse({
@@ -62,7 +63,9 @@ class CustomerAuthApiService {
                 headers: const {'Accept': 'application/json'},
                 validateStatus: (status) => true,
               ),
-            );
+            ) {
+    FirebaseAppCheckInterceptor.attach(_dio);
+  }
 
   final Dio _dio;
 

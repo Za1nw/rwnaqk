@@ -14,7 +14,6 @@ import 'package:rwnaqk_frontend/modules/auth/controllers/register_service.dart';
 import 'package:rwnaqk_frontend/modules/auth/data/repositories/auth_repository.dart';
 import 'package:rwnaqk_frontend/modules/auth/data/repositories/auth_repository_impl.dart';
 import 'package:rwnaqk_frontend/modules/customer/data/models/customer_model.dart';
-import 'package:rwnaqk_frontend/modules/customer/data/models/passkey_model.dart';
 import 'package:rwnaqk_frontend/modules/customer/data/models/user_session_model.dart';
 import 'package:rwnaqk_frontend/modules/customer/providers/customer_profile_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -190,32 +189,6 @@ class FakeAuthRepository implements IAuthRepository {
 
   @override
   Future<void> revokeOtherSessions() async {}
-
-  @override
-  Future<List<PasskeyModel>> getPasskeys() async => [];
-
-  @override
-  Future<PasskeyModel> storePasskey({
-    required String name,
-    String? credentialId,
-    Map<String, dynamic>? credential,
-  }) async {
-    return const PasskeyModel(id: 1, name: 'Default Passkey');
-  }
-
-  @override
-  Future<LoginResult> passkeyLogin({required String credentialId, String? secret, String? email}) async {
-    return LoginResult(
-      isSuccess: true,
-      requiresTwoFactor: false,
-      requiresEmailVerification: false,
-      token: returnedToken,
-      customer: returnedCustomer,
-    );
-  }
-
-  @override
-  Future<void> deletePasskey(int id) async {}
 }
 
 void main() {
@@ -361,35 +334,6 @@ void main() {
         () => repo.login(email: 'fail@example.com', password: 'wrong'),
         throwsA(isA<Exception>()),
       );
-      expect(trackingStorage.writeCount, equals(0));
-    });
-
-    test('4. AuthRepositoryImpl.passkeyLogin يعيد التوكن دون استدعاء writeToken', () async {
-      final dio = Dio();
-      dio.interceptors.add(
-        InterceptorsWrapper(
-          onRequest: (options, handler) {
-            return handler.resolve(
-              Response(
-                requestOptions: options,
-                statusCode: 200,
-                data: {
-                  'token': 'passkey_token_789',
-                  'customer': {'id': 3, 'first_name': 'ياسر'},
-                },
-              ),
-            );
-          },
-        ),
-      );
-
-      final apiClient = ApiClient(dio: dio, tokenStorage: trackingStorage);
-      final repo = AuthRepositoryImpl(apiClient: apiClient);
-
-      final result = await repo.passkeyLogin(credentialId: 'cred_123');
-
-      expect(result.isSuccess, isTrue);
-      expect(result.token, equals('passkey_token_789'));
       expect(trackingStorage.writeCount, equals(0));
     });
   });
@@ -620,37 +564,28 @@ void main() {
     });
   });
 
-  group('Group E — Passkey & Biometric & Two-Factor Flow Integration', () {
-    test('1. Passkey Login: نجاح المصادقة ينشئ جلسة مع كتابة واحدة فقط دون تكرار', () async {
+  group('Group E — Biometric & Two-Factor Flow Integration', () {
+    test('1. Biometric/Session Login: نجاح المصادقة ينشئ جلسة مع كتابة واحدة فقط دون تكرار', () async {
       final notifier = container.read(authSessionProvider.notifier);
 
-      fakeRepo.returnedToken = 'passkey_flow_jwt';
-      final passkeyResult = await fakeRepo.passkeyLogin(credentialId: 'cred_valid');
-
-      expect(passkeyResult.isSuccess, isTrue);
-      expect(trackingStorage.writeCount, equals(0)); // المستودع لا يكتب التوكن
-
       await notifier.startSession(
-        accessToken: passkeyResult.token!,
-        customerPayload: passkeyResult.customer,
+        accessToken: 'bio_flow_jwt',
+        customerPayload: const CustomerModel(id: 10, email: 'bio@rwnaqk.com'),
       );
 
       expect(trackingStorage.writeCount, equals(1));
-      expect(trackingStorage.token, equals('passkey_flow_jwt'));
+      expect(trackingStorage.token, equals('bio_flow_jwt'));
       expect(container.read(authSessionProvider).isAuthenticated, isTrue);
     });
 
-    test('2. Passkey Login: فشل التخزين الآمن يمنع إنشاء جلسة مصادقة وهمية', () async {
+    test('2. Biometric/Session Login: فشل التخزين الآمن يمنع إنشاء جلسة مصادقة وهمية', () async {
       final notifier = container.read(authSessionProvider.notifier);
       trackingStorage.shouldThrowOnWrite = true;
 
-      final passkeyResult = await fakeRepo.passkeyLogin(credentialId: 'cred_valid');
-      expect(passkeyResult.isSuccess, isTrue);
-
       expect(
         () => notifier.startSession(
-          accessToken: passkeyResult.token!,
-          customerPayload: passkeyResult.customer,
+          accessToken: 'bio_flow_jwt',
+          customerPayload: const CustomerModel(id: 10, email: 'bio@rwnaqk.com'),
         ),
         throwsA(isA<CacheException>()),
       );

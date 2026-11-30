@@ -23,6 +23,10 @@ class ApiErrorUtils {
       return error.message;
     }
 
+    if (error is AppCheckException) {
+      return error.message;
+    }
+
     if (error is ApiException) {
       if (_isInvalidCredentials(error.message)) {
         return Tk.loginInvalidCredentials.tr;

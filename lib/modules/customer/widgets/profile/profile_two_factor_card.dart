@@ -8,9 +8,9 @@ import 'package:rwnaqk_frontend/core/theme/app_text_theme.dart';
 import 'package:rwnaqk_frontend/core/utils/app_notifier.dart';
 import 'package:rwnaqk_frontend/modules/customer/providers/customer_profile_providers.dart';
 
-/// بطاقة إعداد وإدارة المصادقة الثنائية (تطبيق المصادقة)
+/// بطاقة إعداد وإدارة المصادقة الثنائية (تطبيق المصادقة TOTP)
 ///
-/// تصميم بوتيك فاخر معتمد على هوية رَوْنَقُك الملكية ونظام الـ 3+3 Split OTP Pods
+/// تصميم بوتيكي فاخر متوافق مع نظام هوية رَوْنَقُك الملكية ونظام الـ 3+3 Split OTP Pods
 class ProfileTwoFactorCard extends ConsumerStatefulWidget {
   const ProfileTwoFactorCard({super.key});
 
@@ -26,6 +26,7 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
 
   late final AnimationController _shakeController;
   late final Animation<double> _shakeAnim;
+  bool _showRecoveryCodes = false;
 
   @override
   void initState() {
@@ -81,7 +82,8 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
             color: context.mutedForeground,
           ),
         ),
-        actionsPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        actionsPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -105,6 +107,66 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
             onPressed: () => Navigator.of(ctx).pop(true),
             child: Text(
               'تعطيل الحماية',
+              style: AppTextTheme.cairo(fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      onConfirm();
+    }
+  }
+
+  Future<void> _confirmRegenerateRecoveryCodes(
+      BuildContext context, VoidCallback onConfirm) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: context.card,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        title: Text(
+          'تجديد رموز الاسترداد',
+          style: AppTextTheme.cairo(
+            fontWeight: FontWeight.w900,
+            fontSize: 18,
+            color: context.foreground,
+          ),
+        ),
+        content: Text(
+          'سيؤدي هذا الإجراء لإلغاء جميع رموز الاسترداد الحالية وتوليد مجموعة جديدة تماماً. هل تريد المتابعة؟',
+          style: AppTextTheme.cairo(
+            fontSize: 13.5,
+            height: 1.5,
+            color: context.mutedForeground,
+          ),
+        ),
+        actionsPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(
+              'إلغاء',
+              style: AppTextTheme.cairo(
+                color: context.mutedForeground,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: context.primary,
+              foregroundColor: context.primaryForeground,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(
+              'تأكيد التجديد',
               style: AppTextTheme.cairo(fontWeight: FontWeight.bold),
             ),
           ),
@@ -145,10 +207,10 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
             : '');
 
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: context.card,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(22),
         border: Border.all(
           color: enabled
               ? context.success.withValues(alpha: 0.35)
@@ -168,19 +230,21 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // رأس البطاقة
+          // ==========================================
+          // رأس البطاقة الرئيسي
+          // ==========================================
           Row(
             children: [
               Container(
-                width: 48,
-                height: 48,
+                width: 46,
+                height: 46,
                 decoration: BoxDecoration(
                   color: enabled
                       ? context.success.withValues(alpha: 0.12)
                       : (canShowSetup
                           ? context.accent.withValues(alpha: 0.14)
                           : context.primary.withValues(alpha: 0.10)),
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(14),
                   border: Border.all(
                     color: enabled
                         ? context.success.withValues(alpha: 0.25)
@@ -194,23 +258,23 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                   enabled
                       ? Icons.verified_user_rounded
                       : (canShowSetup
-                          ? Icons.hourglass_top_rounded
-                          : Icons.security_rounded),
+                          ? Icons.qr_code_2_rounded
+                          : Icons.lock_outline_rounded),
                   color: enabled
                       ? context.success
                       : (canShowSetup ? context.accent : context.primary),
-                  size: 24,
+                  size: 22,
                 ),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'المصادقة الثنائية (تطبيق المصادقة)',
+                      'تطبيق المصادقة (TOTP)',
                       style: AppTextTheme.cairo(
-                        fontSize: 16,
+                        fontSize: 15.5,
                         fontWeight: FontWeight.w900,
                         color: context.foreground,
                       ),
@@ -219,8 +283,8 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                     Row(
                       children: [
                         Container(
-                          width: 8,
-                          height: 8,
+                          width: 7,
+                          height: 7,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: enabled
@@ -230,7 +294,7 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                                     : context.mutedForeground),
                           ),
                         ),
-                        const SizedBox(width: 7),
+                        const SizedBox(width: 6),
                         Text(
                           enabled
                               ? 'المصادقة الثنائية مفعلة بحسابك 🛡️'
@@ -238,7 +302,7 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                                   ? 'بانتظار ربط التطبيق وتأكيد الرمز ⏳'
                                   : 'غير مفعلة'),
                           style: AppTextTheme.cairo(
-                            fontSize: 12,
+                            fontSize: 11.5,
                             fontWeight: FontWeight.w800,
                             color: enabled
                                 ? context.success
@@ -254,19 +318,19 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
               ),
               if (busy)
                 SizedBox(
-                  width: 22,
-                  height: 22,
+                  width: 20,
+                  height: 20,
                   child: CircularProgressIndicator(
-                    strokeWidth: 2.2,
+                    strokeWidth: 2,
                     color: context.primary,
                   ),
                 ),
             ],
           ),
 
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
 
-          // الوصف التوضيحي
+          // النص التوضيحي
           Text(
             enabled
                 ? 'حسابك محمي بنجاح. سيُطلب منك إدخال رمز التحقق المؤقت من تطبيق المصادقة لديك عند كل تسجيل دخول.'
@@ -274,7 +338,7 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                     ? 'يرجى إكمال خطوتَي الربط والتأكيد التاليتين لتفعيل الحماية لحسابك:'
                     : 'أضف طبقة حماية إضافية لحسابك تتطلب إدخال رمز أمان مؤقت من تطبيق المصادقة (مثل Google Authenticator أو Microsoft Authenticator) عند تسجيل الدخول.'),
             style: AppTextTheme.cairo(
-              fontSize: 12.5,
+              fontSize: 12,
               fontWeight: FontWeight.w500,
               color: context.mutedForeground,
               height: 1.5,
@@ -282,17 +346,64 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
           ),
 
           // ==========================================
-          // حالة الإعداد الجاري: خطوات الربط والتأكيد
+          // حالة غير مفعلة: استعراض المزايا
           // ==========================================
-          if (canShowSetup) ...[
-            const SizedBox(height: 18),
+          if (!enabled && !canShowSetup) ...[
+            const SizedBox(height: 14),
             Container(
-              padding: const EdgeInsets.all(18),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               decoration: BoxDecoration(
                 color: isDark
                     ? Colors.white.withValues(alpha: 0.03)
                     : context.primary.withValues(alpha: 0.025),
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: context.border,
+                  width: 1,
+                ),
+              ),
+              child: Column(
+                children: [
+                  _buildBenefitRow(
+                    context,
+                    icon: Icons.shield_outlined,
+                    title: 'حماية قوية من الاختراق',
+                    subtitle:
+                        'حتى لو تسربت كلمة مرورك، لن يتمكن أحد من الدخول بدون الرمز.',
+                  ),
+                  const Divider(height: 16, thickness: 0.8),
+                  _buildBenefitRow(
+                    context,
+                    icon: Icons.offline_bolt_outlined,
+                    title: 'يعمل دون اتصال بالإنترنت',
+                    subtitle:
+                        'تطبيق المصادقة ينشئ الرموز محلياً على هاتفك في أي وقت.',
+                  ),
+                  const Divider(height: 16, thickness: 0.8),
+                  _buildBenefitRow(
+                    context,
+                    icon: Icons.apps_rounded,
+                    title: 'متوافق مع التطبيقات العالمية',
+                    subtitle:
+                        'Google Authenticator، Microsoft Authenticator، 1Password.',
+                  ),
+                ],
+              ),
+            ),
+          ],
+
+          // ==========================================
+          // حالة الإعداد الجاري: خطوات الربط والتأكيد
+          // ==========================================
+          if (canShowSetup) ...[
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.03)
+                    : context.primary.withValues(alpha: 0.025),
+                borderRadius: BorderRadius.circular(18),
                 border: Border.all(
                   color: context.border,
                   width: 1.2,
@@ -306,8 +417,8 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Container(
-                        width: 28,
-                        height: 28,
+                        width: 26,
+                        height: 26,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           color: context.primary.withValues(alpha: 0.12),
@@ -318,9 +429,9 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                           ),
                         ),
                         child: Text(
-                          '1',
+                          '١',
                           style: AppTextTheme.cairo(
-                            fontSize: 13,
+                            fontSize: 12.5,
                             fontWeight: FontWeight.w900,
                             color: context.primary,
                           ),
@@ -332,20 +443,20 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'الخطوة الأولى: ربط تطبيق المصادقة (مسح الكود أو إدخال المفتاح)',
+                              'الخطوة الأولى: مسح الرمز أو إدخال المفتاح',
                               style: AppTextTheme.cairo(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w800,
                                 color: context.foreground,
                               ),
                             ),
-                            const SizedBox(height: 3),
+                            const SizedBox(height: 2),
                             Text(
-                              'افتح تطبيق المصادقة (Google Authenticator أو Microsoft Authenticator)، وامسح رمز الاستجابة السريعة (QR) أو أدخل المفتاح يدوياً:',
+                              'افتح تطبيق المصادقة لديك، وامسح رمز الاستجابة السريعة (QR) أو انسخ المفتاح أدناه:',
                               style: AppTextTheme.cairo(
                                 fontSize: 11.5,
                                 color: context.mutedForeground,
-                                height: 1.45,
+                                height: 1.4,
                               ),
                             ),
                           ],
@@ -353,48 +464,48 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
 
-                  // كرت رمز الـ QR فائق الفخامة والنقاء
+                  // كرت رمز الـ QR
                   if (qrData.isNotEmpty) ...[
                     Center(
                       child: Container(
-                        padding: const EdgeInsets.all(14),
+                        padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
                           color: Colors.white,
-                          borderRadius: BorderRadius.circular(22),
+                          borderRadius: BorderRadius.circular(18),
                           boxShadow: [
                             BoxShadow(
                               color: Colors.black.withValues(
-                                alpha: isDark ? 0.35 : 0.07,
+                                alpha: isDark ? 0.35 : 0.06,
                               ),
-                              blurRadius: 18,
+                              blurRadius: 16,
                               offset: const Offset(0, 4),
                             ),
                           ],
                           border: Border.all(
                             color: context.border,
-                            width: 1.2,
+                            width: 1,
                           ),
                         ),
                         child: QrImageView(
                           data: qrData,
                           version: QrVersions.auto,
-                          size: 160.0,
+                          size: 150.0,
                           backgroundColor: Colors.white,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                     Center(
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 6,
+                          horizontal: 12,
+                          vertical: 5,
                         ),
                         decoration: BoxDecoration(
                           color: context.primary.withValues(alpha: 0.05),
-                          borderRadius: BorderRadius.circular(20),
+                          borderRadius: BorderRadius.circular(18),
                           border: Border.all(
                             color: context.primary.withValues(alpha: 0.15),
                             width: 1,
@@ -405,14 +516,14 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                           children: [
                             Icon(
                               Icons.qr_code_scanner_rounded,
-                              size: 15,
+                              size: 14,
                               color: context.primary,
                             ),
                             const SizedBox(width: 6),
                             Text(
                               'امسح الرمز مباشرة بكاميرا تطبيق المصادقة',
                               style: AppTextTheme.cairo(
-                                fontSize: 11.5,
+                                fontSize: 11,
                                 fontWeight: FontWeight.w700,
                                 color: context.foreground,
                               ),
@@ -421,7 +532,7 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                         ),
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 14),
                     Row(
                       children: [
                         Expanded(
@@ -431,11 +542,11 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                           ),
                         ),
                         Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
                           child: Text(
                             'أو انسخ المفتاح السري يدوياً',
                             style: AppTextTheme.cairo(
-                              fontSize: 11.5,
+                              fontSize: 11,
                               fontWeight: FontWeight.w700,
                               color: context.mutedForeground,
                             ),
@@ -449,21 +560,21 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                   ],
 
                   // كبسولة المفتاح السري مع زر النسخ
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
+                      horizontal: 12,
+                      vertical: 8,
                     ),
                     decoration: BoxDecoration(
                       color: isDark ? const Color(0xFF1B0A16) : Colors.white,
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(14),
                       border: Border.all(
                         color: context.border,
-                        width: 1.2,
+                        width: 1,
                       ),
                     ),
                     child: Row(
@@ -477,9 +588,9 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                                   : 'جاري توليد المفتاح...',
                               style: TextStyle(
                                 fontFamily: 'monospace',
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 2,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1.6,
                                 color: context.foreground,
                               ),
                             ),
@@ -498,15 +609,15 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                                     title: 'تم نسخ مفتاح الإعداد السري',
                                   );
                                 },
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(8),
                           child: Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
+                              horizontal: 9,
+                              vertical: 5,
                             ),
                             decoration: BoxDecoration(
                               color: context.primary.withValues(alpha: 0.08),
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(8),
                               border: Border.all(
                                 color: context.primary.withValues(alpha: 0.2),
                                 width: 1,
@@ -516,9 +627,9 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  'نسخ المفتاح',
+                                  'نسخ',
                                   style: AppTextTheme.cairo(
-                                    fontSize: 11.5,
+                                    fontSize: 11,
                                     fontWeight: FontWeight.w800,
                                     color: context.primary,
                                   ),
@@ -526,7 +637,7 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                                 const SizedBox(width: 4),
                                 Icon(
                                   Icons.copy_rounded,
-                                  size: 14,
+                                  size: 13,
                                   color: context.primary,
                                 ),
                               ],
@@ -537,15 +648,15 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                     ),
                   ),
 
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 22),
 
                   // رأس الخطوة 2
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Container(
-                        width: 28,
-                        height: 28,
+                        width: 26,
+                        height: 26,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           color: context.primary.withValues(alpha: 0.12),
@@ -556,9 +667,9 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                           ),
                         ),
                         child: Text(
-                          '2',
+                          '٢',
                           style: AppTextTheme.cairo(
-                            fontSize: 13,
+                            fontSize: 12.5,
                             fontWeight: FontWeight.w900,
                             color: context.primary,
                           ),
@@ -570,20 +681,20 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'الخطوة الثانية: أدخل رمز التحقق للتأكيد والتفعيل',
+                              'الخطوة الثانية: أدخل رمز التحقق للتفعيل',
                               style: AppTextTheme.cairo(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w800,
                                 color: context.foreground,
                               ),
                             ),
-                            const SizedBox(height: 3),
+                            const SizedBox(height: 2),
                             Text(
                               'أدخل الرمز المكون من 6 أرقام الظاهر في تطبيق المصادقة لديك:',
                               style: AppTextTheme.cairo(
                                 fontSize: 11.5,
                                 color: context.mutedForeground,
-                                height: 1.45,
+                                height: 1.4,
                               ),
                             ),
                           ],
@@ -591,9 +702,9 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                       ),
                     ],
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 16),
 
-                  // خانات الإدخال العصرية المنقسمة 3+3 مع الانميشن والتوهج الذكي
+                  // خانات الإدخال العصرية المنقسمة 3+3 المحمية ضد أي Overflow
                   AnimatedBuilder(
                     animation: _shakeAnim,
                     builder: (context, child) {
@@ -621,13 +732,13 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                           ),
                         ),
                         if (state.hasError) ...[
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 10),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Icon(
                                 Icons.error_outline_rounded,
-                                size: 15,
+                                size: 14,
                                 color: context.destructive,
                               ),
                               const SizedBox(width: 6),
@@ -636,7 +747,7 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                                   'رمز التحقق غير صحيح، أدخل الرمز الظاهر بتطبيق المصادقة',
                                   textAlign: TextAlign.center,
                                   style: AppTextTheme.cairo(
-                                    fontSize: 12,
+                                    fontSize: 11.5,
                                     fontWeight: FontWeight.w700,
                                     color: context.destructive,
                                   ),
@@ -648,11 +759,11 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                       ],
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
 
                   // أزرار التأكيد أو الإلغاء
                   SizedBox(
-                    height: 52,
+                    height: 48,
                     child: ElevatedButton(
                       onPressed: busy || !state.canConfirmCode
                           ? null
@@ -664,15 +775,15 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                             context.primary.withValues(alpha: 0.35),
                         elevation: 0,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(14),
                         ),
                       ),
                       child: busy
                           ? SizedBox(
-                              width: 22,
-                              height: 22,
+                              width: 20,
+                              height: 20,
                               child: CircularProgressIndicator(
-                                strokeWidth: 2.2,
+                                strokeWidth: 2,
                                 color: context.primaryForeground,
                               ),
                             )
@@ -681,13 +792,13 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                               children: [
                                 const Icon(
                                   Icons.check_circle_outline_rounded,
-                                  size: 20,
+                                  size: 19,
                                 ),
                                 const SizedBox(width: 8),
                                 Text(
                                   'تأكيد وربط تطبيق المصادقة',
                                   style: AppTextTheme.cairo(
-                                    fontSize: 14,
+                                    fontSize: 13.5,
                                     fontWeight: FontWeight.w900,
                                   ),
                                 ),
@@ -695,7 +806,7 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                             ),
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   TextButton(
                     onPressed: busy
                         ? null
@@ -706,7 +817,7 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                     child: Text(
                       'إلغاء الإعداد',
                       style: AppTextTheme.cairo(
-                        fontSize: 13,
+                        fontSize: 12.5,
                         color: context.mutedForeground,
                         fontWeight: FontWeight.w700,
                       ),
@@ -718,47 +829,32 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
           ],
 
           // ==========================================
-          // حالة التفعيل: رموز الاسترداد وزر التعطيل
+          // حالة التفعيل: رموز الاسترداد
           // ==========================================
           if (enabled && recoveryCodes.isNotEmpty) ...[
-            const SizedBox(height: 18),
-            Material(
-              color: Colors.transparent,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(18),
-                onTap: busy
-                    ? null
-                    : () {
-                        Clipboard.setData(
-                          ClipboardData(text: recoveryCodes.join('\n')),
-                        );
-                        HapticFeedback.lightImpact();
-                        AppNotifier.copied(
-                          title: 'تم نسخ كافة رموز الاسترداد الاحتياطية',
-                        );
-                      },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 14,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? Colors.white.withValues(alpha: 0.04)
-                        : context.primary.withValues(alpha: 0.03),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: context.border,
-                      width: 1.2,
-                    ),
-                  ),
-                  child: Row(
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.04)
+                    : context.primary.withValues(alpha: 0.03),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: context.border,
+                  width: 1.2,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
                     children: [
                       Container(
-                        padding: const EdgeInsets.all(10),
+                        padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
                           color: context.primary.withValues(alpha: 0.10),
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(10),
                           border: Border.all(
                             color: context.primary.withValues(alpha: 0.20),
                             width: 1,
@@ -766,11 +862,11 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                         ),
                         child: Icon(
                           Icons.vpn_key_outlined,
-                          size: 20,
+                          size: 18,
                           color: context.primary,
                         ),
                       ),
-                      const SizedBox(width: 14),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -778,30 +874,155 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                             Text(
                               'رموز الاسترداد الاحتياطية (${recoveryCodes.length} رموز)',
                               style: AppTextTheme.cairo(
-                                fontSize: 13.5,
+                                fontSize: 13,
                                 fontWeight: FontWeight.w800,
                                 color: context.foreground,
                               ),
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'اضغط لنسخ جميع الرموز لحفظها في مكان آمن',
+                              'تستخدم لتسجيل الدخول عند فقدان هاتفك أو تعذر فتح التطبيق',
                               style: AppTextTheme.cairo(
-                                fontSize: 11.5,
+                                fontSize: 11,
                                 color: context.mutedForeground,
                               ),
                             ),
                           ],
                         ),
                       ),
-                      Icon(
-                        Icons.copy_rounded,
-                        size: 18,
-                        color: context.primary,
+                      IconButton(
+                        tooltip: _showRecoveryCodes
+                            ? 'إخفاء الرموز'
+                            : 'عرض الرموز',
+                        icon: Icon(
+                          _showRecoveryCodes
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                          size: 19,
+                          color: context.primary,
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            _showRecoveryCodes = !_showRecoveryCodes;
+                          });
+                        },
                       ),
                     ],
                   ),
-                ),
+                  if (_showRecoveryCodes) ...[
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.center,
+                      children: recoveryCodes.map((code) {
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? const Color(0xFF1E0D1A)
+                                : Colors.white,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: context.border,
+                              width: 1,
+                            ),
+                          ),
+                          child: Text(
+                            code,
+                            style: TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1,
+                              color: context.foreground,
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: busy
+                              ? null
+                              : () {
+                                  Clipboard.setData(
+                                    ClipboardData(
+                                        text: recoveryCodes.join('\n')),
+                                  );
+                                  HapticFeedback.lightImpact();
+                                  AppNotifier.copied(
+                                    title:
+                                        'تم نسخ كافة رموز الاسترداد الاحتياطية',
+                                  );
+                                },
+                          icon: Icon(
+                            Icons.copy_rounded,
+                            size: 15,
+                            color: context.primary,
+                          ),
+                          label: Text(
+                            'نسخ جميع الرموز',
+                            style: AppTextTheme.cairo(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: context.primary,
+                            ),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            side: BorderSide(
+                              color: context.primary.withValues(alpha: 0.3),
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: busy
+                              ? null
+                              : () => _confirmRegenerateRecoveryCodes(
+                                    context,
+                                    notifier.regenerateRecoveryCodes,
+                                  ),
+                          icon: Icon(
+                            Icons.refresh_rounded,
+                            size: 15,
+                            color: context.mutedForeground,
+                          ),
+                          label: Text(
+                            'تجديد الرموز',
+                            style: AppTextTheme.cairo(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: context.mutedForeground,
+                            ),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            side: BorderSide(
+                              color: context.border,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ],
@@ -810,56 +1031,123 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
           // زر التفعيل الأولي أو التعطيل النهائي
           // ==========================================
           if (!canShowSetup) ...[
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,
-              height: 50,
-              child: OutlinedButton.icon(
-                onPressed: busy
-                    ? null
-                    : () {
-                        if (enabled) {
-                          _confirmDisable(context, () => notifier.disable(''));
-                        } else {
-                          notifier.enable();
-                        }
-                      },
-                icon: Icon(
-                  enabled ? Icons.shield_outlined : Icons.shield_rounded,
-                  size: 20,
-                  color: enabled ? context.destructive : context.primary,
-                ),
-                label: Text(
-                  enabled
-                      ? 'تعطيل المصادقة الثنائية'
-                      : 'بدء إعداد وتفعيل المصادقة الثنائية',
-                  style: AppTextTheme.cairo(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
-                    color: enabled ? context.destructive : context.primary,
-                  ),
-                ),
-                style: OutlinedButton.styleFrom(
-                  side: BorderSide(
-                    color: enabled
-                        ? context.destructive.withValues(alpha: 0.45)
-                        : context.primary.withValues(alpha: 0.45),
-                    width: 1.2,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
-              ),
+              height: 48,
+              child: enabled
+                  ? OutlinedButton.icon(
+                      onPressed: busy
+                          ? null
+                          : () => _confirmDisable(
+                                context,
+                                () => notifier.disable(''),
+                              ),
+                      icon: Icon(
+                        Icons.shield_outlined,
+                        size: 18,
+                        color: context.destructive,
+                      ),
+                      label: Text(
+                        'تعطيل المصادقة الثنائية',
+                        style: AppTextTheme.cairo(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: context.destructive,
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        side: BorderSide(
+                          color: context.destructive.withValues(alpha: 0.45),
+                          width: 1.2,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                    )
+                  : ElevatedButton.icon(
+                      onPressed: busy ? null : notifier.enable,
+                      icon: const Icon(
+                        Icons.shield_rounded,
+                        size: 18,
+                      ),
+                      label: Text(
+                        'بدء إعداد وتفعيل المصادقة الثنائية',
+                        style: AppTextTheme.cairo(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: context.primary,
+                        foregroundColor: context.primaryForeground,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                    ),
             ),
           ],
         ],
       ),
     );
   }
+
+  Widget _buildBenefitRow(
+    BuildContext context, {
+    required IconData icon,
+    required String title,
+    required String subtitle,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: context.primary.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(
+            icon,
+            size: 17,
+            color: context.primary,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: AppTextTheme.cairo(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                  color: context.foreground,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: AppTextTheme.cairo(
+                  fontSize: 11,
+                  color: context.mutedForeground,
+                  height: 1.35,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }
 
-/// شبكة مربعات إدخال كود المصادقة الثنائية العصرية المنقسمة 3+3 مع الانميشن والحدود الحمراء
+/// شبكة مربعات إدخال كود المصادقة الثنائية العصرية المنقسمة 3+3 مع الحماية الكاملة ضد الـ Overflow
 class _TwoFactorSplitOtpGrid extends StatefulWidget {
   const _TwoFactorSplitOtpGrid({
     super.key,
@@ -1089,7 +1377,9 @@ class _TwoFactorSplitOtpGridState extends State<_TwoFactorSplitOtpGrid>
             ? (isDark ? const Color(0xFF2E1225) : const Color(0xFFFFF7FB))
             : (hasValue
                 ? (isDark ? context.card : Colors.white)
-                : (isDark ? const Color(0xFF1B0A16) : const Color(0xFFFCF8FA))));
+                : (isDark
+                    ? const Color(0xFF1B0A16)
+                    : const Color(0xFFFCF8FA))));
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 180),
@@ -1098,7 +1388,7 @@ class _TwoFactorSplitOtpGridState extends State<_TwoFactorSplitOtpGrid>
       height: boxHeight,
       decoration: BoxDecoration(
         color: bgColor,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: borderColor,
           width: hasError ? 2.0 : (isFocused ? 2.0 : 1.2),
@@ -1107,26 +1397,26 @@ class _TwoFactorSplitOtpGridState extends State<_TwoFactorSplitOtpGrid>
             ? [
                 BoxShadow(
                   color: context.destructive.withValues(alpha: 0.28),
-                  blurRadius: 16,
-                  offset: const Offset(0, 4),
+                  blurRadius: 14,
+                  offset: const Offset(0, 3),
                 ),
               ]
             : (isFocused
                 ? [
                     BoxShadow(
-                      color: context.primary.withValues(alpha: 0.24),
-                      blurRadius: 16,
-                      offset: const Offset(0, 4),
+                      color: context.primary.withValues(alpha: 0.22),
+                      blurRadius: 14,
+                      offset: const Offset(0, 3),
                     ),
                   ]
                 : (hasValue
                     ? [
                         BoxShadow(
                           color: Colors.black.withValues(
-                            alpha: isDark ? 0.28 : 0.04,
+                            alpha: isDark ? 0.25 : 0.04,
                           ),
-                          blurRadius: 10,
-                          offset: const Offset(0, 3),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
                         ),
                       ]
                     : null)),
@@ -1137,8 +1427,8 @@ class _TwoFactorSplitOtpGridState extends State<_TwoFactorSplitOtpGrid>
           // نقطة دلالية ناعمة جداً في الخانات الفارغة غير المحددة
           if (!isFocused && !hasValue)
             Container(
-              width: 6,
-              height: 6,
+              width: 5,
+              height: 5,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: hasError
@@ -1147,13 +1437,13 @@ class _TwoFactorSplitOtpGridState extends State<_TwoFactorSplitOtpGrid>
               ),
             ),
 
-          // مؤشر الكتابة الوامض الأنيق عندما تكون الخانة محددة وفارغة
+          // مؤشر الكتابة الوامض عندما تكون الخانة محددة وفارغة
           if (isFocused && !hasValue)
             FadeTransition(
               opacity: _cursorFade,
               child: Container(
-                width: 2.2,
-                height: boxHeight * 0.44,
+                width: 2,
+                height: boxHeight * 0.42,
                 decoration: BoxDecoration(
                   color: hasError ? context.destructive : context.primary,
                   borderRadius: BorderRadius.circular(2),
@@ -1165,7 +1455,7 @@ class _TwoFactorSplitOtpGridState extends State<_TwoFactorSplitOtpGrid>
           TweenAnimationBuilder<double>(
             key: ValueKey(_pulseTicks[index]),
             tween: Tween<double>(begin: 0.72, end: 1.0),
-            duration: const Duration(milliseconds: 200),
+            duration: const Duration(milliseconds: 180),
             curve: Curves.easeOutBack,
             builder: (context, scale, child) {
               return Transform.scale(
@@ -1183,7 +1473,7 @@ class _TwoFactorSplitOtpGridState extends State<_TwoFactorSplitOtpGrid>
                   style: AppTextTheme.cairo(
                     color: hasError ? context.destructive : context.foreground,
                     fontWeight: FontWeight.w900,
-                    fontSize: boxHeight * 0.44,
+                    fontSize: boxHeight * 0.42,
                     height: 1.1,
                   ),
                   inputFormatters: [
@@ -1211,11 +1501,11 @@ class _TwoFactorSplitOtpGridState extends State<_TwoFactorSplitOtpGrid>
   }
 
   /// الفاصل البصري الأنيق بين أول 3 أرقام وآخر 3 أرقام
-  Widget _buildMiddleDivider(BuildContext context) {
+  Widget _buildMiddleDivider(BuildContext context, double margin) {
     return Container(
       width: 10,
       height: 2.5,
-      margin: const EdgeInsets.symmetric(horizontal: 4),
+      margin: EdgeInsets.symmetric(horizontal: margin),
       decoration: BoxDecoration(
         color: context.mutedForeground.withValues(alpha: 0.4),
         borderRadius: BorderRadius.circular(2),
@@ -1228,34 +1518,39 @@ class _TwoFactorSplitOtpGridState extends State<_TwoFactorSplitOtpGrid>
     return LayoutBuilder(
       builder: (context, constraints) {
         final availableWidth = constraints.maxWidth;
-        final gap = availableWidth < 340 ? 4.0 : 6.0;
-        const middleExtra = 10.0;
-        final totalGaps = (4 * gap) + middleExtra;
-        final boxWidth =
-            ((availableWidth - totalGaps) / _cellCount).clamp(38.0, 48.0);
-        final boxHeight = (boxWidth * 1.25).clamp(48.0, 58.0);
+        final gap = availableWidth < 330 ? 4.0 : 6.0;
+        const dividerWidth = 10.0;
+        final dividerMargin = availableWidth < 330 ? 3.0 : 5.0;
+        final totalNonBoxSpace = (4 * gap) + dividerWidth + (dividerMargin * 2);
+        final boxWidth = ((availableWidth - totalNonBoxSpace) / _cellCount)
+            .floorToDouble()
+            .clamp(28.0, 48.0);
+        final boxHeight = (boxWidth * 1.25).clamp(38.0, 56.0);
 
-        return Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          textDirection: TextDirection.ltr,
-          children: [
-            // المجموعة الأولى (3 أرقام)
-            _buildBox(0, boxWidth, boxHeight),
-            SizedBox(width: gap),
-            _buildBox(1, boxWidth, boxHeight),
-            SizedBox(width: gap),
-            _buildBox(2, boxWidth, boxHeight),
+        return FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            textDirection: TextDirection.ltr,
+            children: [
+              // المجموعة الأولى (3 أرقام)
+              _buildBox(0, boxWidth, boxHeight),
+              SizedBox(width: gap),
+              _buildBox(1, boxWidth, boxHeight),
+              SizedBox(width: gap),
+              _buildBox(2, boxWidth, boxHeight),
 
-            // الفاصل الأوسط (Dash)
-            _buildMiddleDivider(context),
+              // الفاصل الأوسط (Dash)
+              _buildMiddleDivider(context, dividerMargin),
 
-            // المجموعة الثانية (3 أرقام)
-            _buildBox(3, boxWidth, boxHeight),
-            SizedBox(width: gap),
-            _buildBox(4, boxWidth, boxHeight),
-            SizedBox(width: gap),
-            _buildBox(5, boxWidth, boxHeight),
-          ],
+              // المجموعة الثانية (3 أرقام)
+              _buildBox(3, boxWidth, boxHeight),
+              SizedBox(width: gap),
+              _buildBox(4, boxWidth, boxHeight),
+              SizedBox(width: gap),
+              _buildBox(5, boxWidth, boxHeight),
+            ],
+          ),
         );
       },
     );

@@ -37,6 +37,21 @@ abstract final class Tk {
   static const commonUnknownApiError = 'common.unknown_api_error';
   static const commonNotImplementedYet = 'common.not_implemented_yet';
   static const navHome = 'nav.home';
+  static const homeCollectionsTitle = 'home.collections_title';
+  static const homeCollectionsSubtitle = 'home.collections_subtitle';
+  static const collectionsTitle = 'collections.title';
+  static const collectionsSearchHint = 'collections.search_hint';
+  static const collectionsEditorialTitle = 'collections.editorial_title';
+  static const collectionsEditorialSubtitle = 'collections.editorial_subtitle';
+  static const collectionsProductsTitle = 'collections.products_title';
+  static const collectionsShopAction = 'collections.shop_action';
+  static const collectionsDiscoverAction = 'collections.discover_action';
+  static const collectionsEmptyTitle = 'collections.empty_title';
+  static const collectionsEmptySubtitle = 'collections.empty_subtitle';
+  static const collectionsNoProductsTitle = 'collections.no_products_title';
+  static const collectionsNoProductsSubtitle =
+      'collections.no_products_subtitle';
+  static const collectionsProductsCount = 'collections.products_count';
   static const navWishlist = 'nav.wishlist';
   static const navOrders = 'nav.orders';
   static const navShop = 'nav.shop';

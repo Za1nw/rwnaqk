@@ -15,12 +15,15 @@ import 'package:rwnaqk_frontend/modules/cart/widgets/cart_total_bar.dart';
 import 'package:rwnaqk_frontend/modules/cart/widgets/cart_wishlist_section.dart';
 import 'package:rwnaqk_frontend/modules/cart/widgets/free_shipping_meter.dart';
 import 'package:rwnaqk_frontend/modules/customer/providers/addresses_providers.dart';
+import 'package:rwnaqk_frontend/modules/customer/widgets/addresses/customer_address_editor_sheet.dart';
 import 'package:rwnaqk_frontend/modules/wishlist/providers/wishlist_providers.dart';
 import 'package:rwnaqk_frontend/routes/app_route_args.dart';
 import 'package:rwnaqk_frontend/routes/app_routes.dart';
 
 class CartScreen extends ConsumerWidget {
-  const CartScreen({super.key});
+  final bool hasBottomNav;
+
+  const CartScreen({super.key, this.hasBottomNav = false});
 
   void _confirmClearCart(BuildContext context, WidgetRef ref) {
     final isDark = context.isDark;
@@ -121,17 +124,18 @@ class CartScreen extends ConsumerWidget {
             ? const Color(0xFF140A13)
             : const Color(0xFFFBF8FA),
         body: SafeArea(
+          bottom: false,
           child: Column(
             children: [
               _buildTopAppBar(context, ref, 0, true),
               Expanded(
                 child: SingleChildScrollView(
                   physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsetsDirectional.fromSTEB(
+                  padding: EdgeInsetsDirectional.fromSTEB(
                     16,
                     16,
                     16,
-                    100,
+                    110 + MediaQuery.paddingOf(context).bottom,
                   ),
                   child: _buildGuestEmptyState(context),
                 ),
@@ -146,33 +150,37 @@ class CartScreen extends ConsumerWidget {
     final cartNotifier = ref.read(cartProvider.notifier);
     final quoteState = ref.watch(cartQuoteProvider);
     final wishlistState = ref.watch(wishlistProvider);
-    final selectedAddress = ref.watch(selectedAddressProvider) ??
-        ref.watch(defaultAddressProvider);
+    final selectedAddress =
+        ref.watch(selectedAddressProvider) ?? ref.watch(defaultAddressProvider);
 
     final isEmpty = cartState.isEmpty;
     final hasWishlist = wishlistState.items.isNotEmpty;
 
-    final cartItems =
-        cartState.items.map((line) => line.originalProduct).toList();
+    final cartItems = cartState.items
+        .map((line) => line.originalProduct)
+        .toList();
     final quantities = {
-      for (final line in cartState.items) line.originalProduct.id: line.quantity
+      for (final line in cartState.items)
+        line.originalProduct.id: line.quantity,
     };
     final variantTexts = {
       for (final line in cartState.items)
-        if (line.variantText != null) line.originalProduct.id: line.variantText!
+        if (line.variantText != null)
+          line.originalProduct.id: line.variantText!,
     };
     final ratings = {
       for (final line in cartState.items)
-        if (line.rating != null) line.originalProduct.id: line.rating!
+        if (line.rating != null) line.originalProduct.id: line.rating!,
     };
     final reviewsCounts = {
       for (final line in cartState.items)
         if (line.reviewsCount != null)
-          line.originalProduct.id: line.reviewsCount!
+          line.originalProduct.id: line.reviewsCount!,
     };
 
     final subtotal = cartState.subtotal;
-    final hasCoupon = quoteState.couponCode != null &&
+    final hasCoupon =
+        quoteState.couponCode != null &&
         quoteState.couponCode!.isNotEmpty &&
         quoteState.discountAmount > 0;
     final couponDiscount = quoteState.discountAmount;
@@ -186,6 +194,7 @@ class CartScreen extends ConsumerWidget {
           ? const Color(0xFF140A13)
           : const Color(0xFFFBF8FA),
       body: SafeArea(
+        bottom: false,
         child: Column(
           children: [
             // Top App Bar
@@ -199,11 +208,11 @@ class CartScreen extends ConsumerWidget {
               child: isEmpty
                   ? SingleChildScrollView(
                       physics: const BouncingScrollPhysics(),
-                      padding: const EdgeInsetsDirectional.fromSTEB(
+                      padding: EdgeInsetsDirectional.fromSTEB(
                         16,
                         16,
                         16,
-                        100,
+                        hasBottomNav ? 24 : 24,
                       ),
                       child: Column(
                         children: [
@@ -217,8 +226,12 @@ class CartScreen extends ConsumerWidget {
                     )
                   : SingleChildScrollView(
                       physics: const BouncingScrollPhysics(),
-                      padding:
-                          const EdgeInsetsDirectional.fromSTEB(16, 6, 16, 110),
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        16,
+                        6,
+                        16,
+                        110,
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -231,8 +244,28 @@ class CartScreen extends ConsumerWidget {
                           AddressSection(
                             title: Tk.cartShippingAddress.tr,
                             address: selectedAddress?.formatted ?? '',
-                            onEdit: () =>
-                                AppNav.toNamed(AppRoutes.addresses),
+                            onEdit: () {
+                              if (selectedAddress == null || selectedAddress.isEmpty) {
+                                CustomerAddressEditorSheet.show(
+                                  context,
+                                  onSave: (newAddress) async {
+                                    try {
+                                      final created = await ref.read(addressesProvider.notifier).addAddress(newAddress);
+                                      ref.read(addressesProvider.notifier).selectAddress(created.id);
+                                      if (context.mounted) {
+                                        AppToast.success('تمت إضافة وتحديد عنوان التوصيل بنجاح', title: 'عناوين التوصيل');
+                                      }
+                                      return true;
+                                    } catch (e) {
+                                      AppToast.error('فشل حفظ العنوان: $e', title: 'عناوين التوصيل');
+                                      return false;
+                                    }
+                                  },
+                                );
+                              } else {
+                                AppNav.toNamed(AppRoutes.addresses);
+                              }
+                            },
                             allowAddWhenEmpty: true,
                             emptyHint: Tk.cartAddShippingDetails.tr,
                           ),
@@ -246,8 +279,7 @@ class CartScreen extends ConsumerWidget {
 
                           // Cart Items Header Row
                           Row(
-                            mainAxisAlignment:
-                                MainAxisAlignment.spaceBetween,
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Text(
                                 'عناصر السلة (${cartState.totalQuantity})',
@@ -323,20 +355,48 @@ class CartScreen extends ConsumerWidget {
             ),
 
             // Fixed Bottom Checkout Bar
-            CartTotalBar(
-              total: finalTotal,
-              enabled: !isEmpty,
-              totalLabel: Tk.cartTotal.tr,
-              helperText: isEmpty
-                  ? Tk.cartStartCheckout.tr
-                  : Tk.cartCheckoutReady.trParams({
-                      'count': '${cartState.totalQuantity}',
-                    }),
-              checkoutText: Tk.cartCheckout.tr,
-              checkoutIcon: Icons.arrow_forward_rounded,
-              onCheckout: () {
-                AppNav.toNamed(AppRoutes.payment);
-              },
+            Padding(
+              padding: EdgeInsets.only(
+                bottom: hasBottomNav
+                    ? 76 + MediaQuery.paddingOf(context).bottom
+                    : MediaQuery.paddingOf(context).bottom,
+              ),
+              child: CartTotalBar(
+                total: finalTotal,
+                enabled: !isEmpty,
+                totalLabel: Tk.cartTotal.tr,
+                helperText: isEmpty
+                    ? Tk.cartStartCheckout.tr
+                    : Tk.cartCheckoutReady.trParams({
+                        'count': '${cartState.totalQuantity}',
+                      }),
+                checkoutText: Tk.cartCheckout.tr,
+                checkoutIcon: Icons.arrow_forward_rounded,
+                onCheckout: () {
+                  if (selectedAddress == null || selectedAddress.isEmpty) {
+                    AppToast.warning(
+                      'يرجى إضافة وتحديد عنوان التوصيل أولاً قبل المتابعة لإتمام الطلب.',
+                      title: 'عنوان التوصيل مطلوب',
+                    );
+                    return;
+                  }
+                  if (selectedAddress.latitude == null || selectedAddress.longitude == null) {
+                    AppToast.warning(
+                      'عنوان التوصيل المختار يفتقر لتحديد الموقع على الخريطة. يرجى تعديله لتفادي أخطاء التسعير.',
+                      title: 'الموقع الجغرافي مطلوب',
+                    );
+                    return;
+                  }
+                  if (!selectedAddress.isServiceable || selectedAddress.coverageStatus == 'out_of_coverage') {
+                    AppToast.warning(
+                      'عنوان التوصيل المختار خارج نطاق التغطية المتاح حالياً (${selectedAddress.city} - ${selectedAddress.postcode}). يرجى اختيار عنوان مخدوم.',
+                      title: 'خارج نطاق التغطية',
+                    );
+                    return;
+                  }
+                  AppNav.toNamed(AppRoutes.payment);
+                },
+              ),
             ),
           ],
         ),
@@ -431,8 +491,7 @@ class CartScreen extends ConsumerWidget {
               onTap: () => _confirmClearCart(context, ref),
               borderRadius: BorderRadius.circular(10),
               child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -549,7 +608,8 @@ class CartScreen extends ConsumerWidget {
     String? addressIdStr,
   ) {
     final isDark = context.isDark;
-    final hasCoupon = quoteState.couponCode != null &&
+    final hasCoupon =
+        quoteState.couponCode != null &&
         quoteState.couponCode!.isNotEmpty &&
         quoteState.discountAmount > 0;
     final addressId = int.tryParse(addressIdStr ?? '1') ?? 1;
@@ -563,8 +623,8 @@ class CartScreen extends ConsumerWidget {
           color: hasCoupon
               ? const Color(0xFF10B981).withValues(alpha: 0.4)
               : (isDark
-                  ? BrandColors.gold.withValues(alpha: 0.15)
-                  : const Color(0xFFEDE3EA)),
+                    ? BrandColors.gold.withValues(alpha: 0.15)
+                    : const Color(0xFFEDE3EA)),
         ),
         boxShadow: [
           BoxShadow(
@@ -644,10 +704,7 @@ class CartScreen extends ConsumerWidget {
           const SizedBox(height: 10),
           if (hasCoupon) ...[
             Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 8,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
                 color: const Color(0xFF10B981).withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(10),
@@ -746,10 +803,7 @@ class CartScreen extends ConsumerWidget {
                   onTap: () async {
                     final success = await ref
                         .read(cartQuoteProvider.notifier)
-                        .applyCoupon(
-                          code: 'RAWNAQ',
-                          addressId: addressId,
-                        );
+                        .applyCoupon(code: 'RAWNAQ', addressId: addressId);
                     if (success) {
                       AppToast.success(
                         'تم تطبيق كود الخصم (RAWNAQ) بنجاح!',
@@ -764,10 +818,7 @@ class CartScreen extends ConsumerWidget {
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         colors: isDark
-                            ? [
-                                const Color(0xFFFAAD01),
-                                const Color(0xFFE59C00),
-                              ]
+                            ? [const Color(0xFFFAAD01), const Color(0xFFE59C00)]
                             : [
                                 const Color(0xFF8E0542),
                                 const Color(0xFF6E0131),
@@ -779,9 +830,7 @@ class CartScreen extends ConsumerWidget {
                     child: Text(
                       'تطبيق',
                       style: TextStyle(
-                        color: isDark
-                            ? const Color(0xFF1E0A17)
-                            : Colors.white,
+                        color: isDark ? const Color(0xFF1E0A17) : Colors.white,
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
                         fontFamily: 'Cairo',
@@ -1054,10 +1103,11 @@ class CartScreen extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(14),
                   boxShadow: [
                     BoxShadow(
-                      color: (isDark
-                              ? const Color(0xFFFAAD01)
-                              : const Color(0xFF6E0131))
-                          .withValues(alpha: 0.35),
+                      color:
+                          (isDark
+                                  ? const Color(0xFFFAAD01)
+                                  : const Color(0xFF6E0131))
+                              .withValues(alpha: 0.35),
                       blurRadius: 12,
                       offset: const Offset(0, 4),
                     ),

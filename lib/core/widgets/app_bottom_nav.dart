@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
@@ -82,138 +80,121 @@ class AppBottomNav extends StatelessWidget {
 
     return SafeArea(
       top: false,
+      left: false,
+      right: false,
+      minimum: const EdgeInsets.only(bottom: 8),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 2),
         child: Container(
           height: 68,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(26),
+            color: isDark ? const Color(0xFF1E0A17) : Colors.white,
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(
+              color: isDark
+                  ? BrandColors.gold.withValues(alpha: 0.22)
+                  : BrandColors.burgundy.withValues(alpha: 0.08),
+              width: 1.0,
+            ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.08),
+                color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.10),
                 blurRadius: 24,
+                spreadRadius: 0,
                 offset: const Offset(0, 8),
+              ),
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.04),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
               ),
             ],
           ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(26),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-              child: Container(
-                height: 68,
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF1E0A17).withValues(alpha: 0.92)
-                      : Colors.white.withValues(alpha: 0.92),
-                  borderRadius: BorderRadius.circular(26),
-                  border: Border.all(
-                    color: isDark
-                        ? BrandColors.gold.withValues(alpha: 0.22)
-                        : BrandColors.burgundy.withValues(alpha: 0.12),
-                    width: 1.2,
-                  ),
-                ),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final totalWidth = constraints.maxWidth;
-                    final tabCount = items.length;
-                    final tabWidth = totalWidth / tabCount;
-                    // عرض وارتفاع كبسولة المؤشر المنزلق
-                    final pillWidth = (tabWidth * 0.88).clamp(46.0, 58.0);
-                    const pillHeight = 52.0;
-                    final pillTop = (constraints.maxHeight - pillHeight) / 2;
-                    final pillStart =
-                        currentIndex * tabWidth + (tabWidth - pillWidth) / 2;
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final totalWidth = constraints.maxWidth;
+              final tabCount = items.length;
+              final tabWidth = totalWidth / tabCount;
+              // عرض وارتفاع كبسولة المؤشر المنزلق
+              final pillWidth = (tabWidth * 0.88).clamp(46.0, 58.0);
+              const pillHeight = 52.0;
+              final pillTop = (constraints.maxHeight - pillHeight) / 2;
+              final pillStart =
+                  currentIndex * tabWidth + (tabWidth - pillWidth) / 2;
 
-                    return Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        // 1. مؤشر التبويب الانسيابي المنزلق (Gliding Indicator Pill)
-                        AnimatedPositionedDirectional(
-                          duration: const Duration(milliseconds: 320),
-                          curve: Curves.easeOutBack,
-                          start: pillStart,
-                          top: pillTop,
-                          width: pillWidth,
-                          height: pillHeight,
-                          child: Container(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(18),
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: isDark
-                                    ? [
-                                        BrandColors.gold.withValues(
-                                          alpha: 0.22,
-                                        ),
-                                        BrandColors.gold.withValues(
-                                          alpha: 0.08,
-                                        ),
-                                      ]
-                                    : [
-                                        BrandColors.burgundy.withValues(
-                                          alpha: 0.12,
-                                        ),
-                                        BrandColors.burgundy.withValues(
-                                          alpha: 0.04,
-                                        ),
-                                      ],
-                              ),
-                              border: Border.all(
-                                color: isDark
-                                    ? BrandColors.gold.withValues(alpha: 0.35)
-                                    : BrandColors.burgundy.withValues(
-                                        alpha: 0.18,
-                                      ),
-                                width: 1.2,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color:
-                                      (isDark
-                                              ? BrandColors.gold
-                                              : BrandColors.burgundy)
-                                          .withValues(
-                                            alpha: isDark ? 0.20 : 0.08,
-                                          ),
-                                  blurRadius: 10,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ],
-                            ),
+              return Stack(
+                alignment: Alignment.center,
+                children: [
+                  // 1. مؤشر التبويب الانسيابي المنزلق (Gliding Indicator Pill)
+                  AnimatedPositionedDirectional(
+                    duration: const Duration(milliseconds: 320),
+                    curve: Curves.easeOutBack,
+                    start: pillStart,
+                    top: pillTop,
+                    width: pillWidth,
+                    height: pillHeight,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(18),
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: isDark
+                              ? [
+                                  BrandColors.gold.withValues(alpha: 0.22),
+                                  BrandColors.gold.withValues(alpha: 0.08),
+                                ]
+                              : [
+                                  BrandColors.burgundy.withValues(alpha: 0.12),
+                                  BrandColors.burgundy.withValues(alpha: 0.04),
+                                ],
+                        ),
+                        border: Border.all(
+                          color: isDark
+                              ? BrandColors.gold.withValues(alpha: 0.35)
+                              : BrandColors.burgundy.withValues(alpha: 0.18),
+                          width: 1.2,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color:
+                                (isDark
+                                        ? BrandColors.gold
+                                        : BrandColors.burgundy)
+                                    .withValues(alpha: isDark ? 0.20 : 0.08),
+                            blurRadius: 10,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  // 2. صف التبويبات التفاعلية
+                  Row(
+                    children: [
+                      for (int i = 0; i < tabCount; i++)
+                        Expanded(
+                          child: _NavTabButton(
+                            spec: items[i],
+                            isSelected: i == currentIndex,
+                            profileName: profileName,
+                            profileAvatarPath: profileAvatarPath,
+                            profileAvatarUrl: profileAvatarUrl,
+                            onTap: () {
+                              if (i != currentIndex) {
+                                HapticFeedback.selectionClick();
+                                onChanged(i);
+                              }
+                            },
                           ),
                         ),
-
-                        // 2. صف التبويبات التفاعلية
-                        Row(
-                          children: [
-                            for (int i = 0; i < tabCount; i++)
-                              Expanded(
-                                child: _NavTabButton(
-                                  spec: items[i],
-                                  isSelected: i == currentIndex,
-                                  profileName: profileName,
-                                  profileAvatarPath: profileAvatarPath,
-                                  profileAvatarUrl: profileAvatarUrl,
-                                  onTap: () {
-                                    if (i != currentIndex) {
-                                      HapticFeedback.selectionClick();
-                                      onChanged(i);
-                                    }
-                                  },
-                                ),
-                              ),
-                          ],
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              ),
-            ),
+                    ],
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),

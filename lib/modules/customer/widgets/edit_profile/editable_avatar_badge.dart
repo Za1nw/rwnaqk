@@ -48,10 +48,12 @@ class EditableAvatarBadge extends StatelessWidget {
             ),
           ],
         ),
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
-            child: Column(
+        child: Material(
+          color: Colors.transparent,
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+              child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
@@ -140,6 +142,7 @@ class EditableAvatarBadge extends StatelessWidget {
                   },
                 ),
               ],
+            ),
             ),
           ),
         ),

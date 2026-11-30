@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
-import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
-import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
-import 'package:rwnaqk_frontend/core/widgets/app_network_image.dart';
 import 'package:rwnaqk_frontend/modules/catalog/data/models/product_attribute_group.dart';
+import 'package:rwnaqk_frontend/modules/catalog/widgets/product_attribute_selector.dart';
 import 'package:rwnaqk_frontend/modules/catalog/widgets/product_details_header_gallery.dart';
 import 'package:rwnaqk_frontend/modules/catalog/widgets/product_details_header_info.dart';
 
@@ -46,6 +44,8 @@ class ProductDetailsHeaderCard extends StatelessWidget {
   final List<ProductAttributeGroup> attributeGroups;
   final Map<String, String> selectedAttributes;
   final void Function(String groupId, String optionId)? onSelectAttribute;
+  final bool Function(String groupId, String optionId)? isOptionCompatible;
+  final bool Function(String groupId, String optionId)? isOptionInStock;
   final VoidCallback? onShare;
 
   const ProductDetailsHeaderCard({
@@ -77,6 +77,8 @@ class ProductDetailsHeaderCard extends StatelessWidget {
     this.attributeGroups = const [],
     this.selectedAttributes = const {},
     this.onSelectAttribute,
+    this.isOptionCompatible,
+    this.isOptionInStock,
     this.onShare,
   });
 
@@ -168,6 +170,8 @@ class ProductDetailsHeaderCard extends StatelessWidget {
                       attributeGroups: attributeGroups,
                       selectedAttributes: selectedAttributes,
                       onSelectAttribute: onSelectAttribute,
+                      isOptionCompatible: isOptionCompatible,
+                      isOptionInStock: isOptionInStock,
                     ),
                   ],
                 ),
@@ -196,6 +200,8 @@ class _ProductSelectionAndQuantitySection extends StatelessWidget {
   final List<ProductAttributeGroup> attributeGroups;
   final Map<String, String> selectedAttributes;
   final void Function(String groupId, String optionId)? onSelectAttribute;
+  final bool Function(String groupId, String optionId)? isOptionCompatible;
+  final bool Function(String groupId, String optionId)? isOptionInStock;
 
   const _ProductSelectionAndQuantitySection({
     required this.hasVariations,
@@ -211,6 +217,8 @@ class _ProductSelectionAndQuantitySection extends StatelessWidget {
     this.attributeGroups = const [],
     this.selectedAttributes = const {},
     this.onSelectAttribute,
+    this.isOptionCompatible,
+    this.isOptionInStock,
   });
 
   bool get _shouldShowVariations =>
@@ -257,11 +265,6 @@ class _ProductSelectionAndQuantitySection extends StatelessWidget {
                     ),
                   ),
                   const Spacer(),
-                  // يظهر زرار دليل المقاسات فقط إذا كان للمنتج دليل مقاسات حقيقي
-                  if (hasSizeGuide && onSizeGuideTap != null) ...[
-                    _buildSizeGuideButton(context),
-                    const SizedBox(width: 6),
-                  ],
                   if (onOpenVariantsSheet != null)
                     InkWell(
                       onTap: onOpenVariantsSheet,
@@ -301,22 +304,6 @@ class _ProductSelectionAndQuantitySection extends StatelessWidget {
               child: _buildInteractiveOptions(context),
             ),
 
-            Divider(
-              height: 1,
-              thickness: 0.6,
-              color: context.border.withValues(alpha: 0.4),
-            ),
-          ] else if (hasSizeGuide && onSizeGuideTap != null) ...[
-            // 2. إذا كان للمنتج دليل مقاسات فقط بدون خصائص (يظهر زرار دليل المقاسات فقط)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
-              child: Row(
-                children: [
-                  const Spacer(),
-                  _buildSizeGuideButton(context),
-                ],
-              ),
-            ),
             Divider(
               height: 1,
               thickness: 0.6,
@@ -415,49 +402,6 @@ class _ProductSelectionAndQuantitySection extends StatelessWidget {
     );
   }
 
-  Widget _buildSizeGuideButton(BuildContext context) {
-    if (!hasSizeGuide || onSizeGuideTap == null) return const SizedBox.shrink();
-    return InkWell(
-      onTap: () {
-        HapticFeedback.lightImpact();
-        onSizeGuideTap!();
-      },
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: 10,
-          vertical: 4.5,
-        ),
-        decoration: BoxDecoration(
-          color: context.primary.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: context.primary.withValues(alpha: 0.22),
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.straighten_rounded,
-              size: 14,
-              color: context.primary,
-            ),
-            const SizedBox(width: 5),
-            Text(
-              Tk.productDetailsSizeGuide.tr,
-              style: TextStyle(
-                color: context.primary,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _buildInteractiveOptions(BuildContext context) {
     if (attributeGroups.isEmpty) {
       if (selectedChips.isNotEmpty) {
@@ -489,317 +433,15 @@ class _ProductSelectionAndQuantitySection extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: attributeGroups.map((group) {
-        final currentOptId = selectedAttributes[group.id];
-
-        ProductAttributeOption? currentOpt;
-        for (final opt in group.options) {
-          if (opt.id == currentOptId || opt.label == currentOptId) {
-            currentOpt = opt;
-            break;
-          }
-        }
-
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Text(
-                    group.name,
-                    style: TextStyle(
-                      color: context.foreground,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 12.5,
-                    ),
-                  ),
-                  if (currentOpt != null) ...[
-                    const SizedBox(width: 6),
-                    Text(
-                      ': ${currentOpt.label.tr}',
-                      style: TextStyle(
-                        color: context.primary,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 6),
-              switch (group.type) {
-                ProductAttributeType.color => _buildInlineColorOptions(
-                  context,
-                  group,
-                  currentOptId,
-                ),
-                ProductAttributeType.image => _buildInlineImageOptions(
-                  context,
-                  group,
-                  currentOptId,
-                ),
-                ProductAttributeType.text => _buildInlineTextOptions(
-                  context,
-                  group,
-                  currentOptId,
-                ),
-              },
-            ],
-          ),
-        );
-      }).toList(),
-    );
-  }
-
-  Widget _buildInlineColorOptions(
-    BuildContext context,
-    ProductAttributeGroup group,
-    String? currentOptId,
-  ) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: group.options.map((opt) {
-        final isSelected = opt.id == currentOptId || opt.label == currentOptId;
-        final color = opt.colorValue;
-
-        return InkWell(
-          onTap: () {
-            HapticFeedback.selectionClick();
-            onSelectAttribute?.call(group.id, opt.id);
-          },
-          borderRadius: BorderRadius.circular(10),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            constraints: const BoxConstraints(minHeight: 36),
-            decoration: BoxDecoration(
-              color: isSelected
-                  ? context.primary.withValues(alpha: 0.12)
-                  : context.card,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: isSelected
-                    ? context.primary
-                    : context.border.withValues(alpha: 0.5),
-                width: isSelected ? 1.6 : 1,
-              ),
-              boxShadow: isSelected
-                  ? [
-                      BoxShadow(
-                        color: context.primary.withValues(alpha: 0.16),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (color != null)
-                  Container(
-                    width: 16,
-                    height: 16,
-                    decoration: BoxDecoration(
-                      color: color,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: color == Colors.white
-                            ? Colors.black26
-                            : Colors.white.withValues(alpha: 0.8),
-                        width: 1,
-                      ),
-                    ),
-                  )
-                else if (opt.imageUrl != null && opt.imageUrl!.isNotEmpty)
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: AppNetworkImage(url: opt.imageUrl!),
-                    ),
-                  ),
-                const SizedBox(width: 6),
-                Text(
-                  opt.label.tr,
-                  style: TextStyle(
-                    color: isSelected ? context.primary : context.foreground,
-                    fontSize: 12,
-                    fontWeight: isSelected ? FontWeight.w900 : FontWeight.w700,
-                  ),
-                ),
-                if (isSelected) ...[
-                  const SizedBox(width: 4),
-                  Icon(
-                    Icons.check_rounded,
-                    size: 14,
-                    color: context.primary,
-                  ),
-                ],
-              ],
-            ),
-          ),
-        );
-      }).toList(),
-    );
-  }
-
-  Widget _buildInlineImageOptions(
-    BuildContext context,
-    ProductAttributeGroup group,
-    String? currentOptId,
-  ) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: group.options.map((opt) {
-        final isSelected = opt.id == currentOptId || opt.label == currentOptId;
-        final imgUrl = opt.imageUrl ?? '';
-
-        return InkWell(
-          onTap: () {
-            HapticFeedback.selectionClick();
-            onSelectAttribute?.call(group.id, opt.id);
-          },
-          borderRadius: BorderRadius.circular(10),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-            decoration: BoxDecoration(
-              color: isSelected
-                  ? context.primary.withValues(alpha: 0.12)
-                  : context.card,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: isSelected
-                    ? context.primary
-                    : context.border.withValues(alpha: 0.5),
-                width: isSelected ? 1.6 : 1,
-              ),
-              boxShadow: isSelected
-                  ? [
-                      BoxShadow(
-                        color: context.primary.withValues(alpha: 0.16),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: imgUrl.isNotEmpty
-                        ? AppNetworkImage(url: imgUrl, fit: BoxFit.cover)
-                        : Container(
-                            color: context.primary.withValues(alpha: 0.08),
-                            child: Icon(
-                              Icons.image_outlined,
-                              size: 14,
-                              color: context.primary,
-                            ),
-                          ),
-                  ),
-                ),
-                if (opt.label.isNotEmpty) ...[
-                  const SizedBox(width: 6),
-                  Text(
-                    opt.label.tr,
-                    style: TextStyle(
-                      color: isSelected ? context.primary : context.foreground,
-                      fontSize: 12,
-                      fontWeight: isSelected
-                          ? FontWeight.w900
-                          : FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        );
-      }).toList(),
-    );
-  }
-
-  Widget _buildInlineTextOptions(
-    BuildContext context,
-    ProductAttributeGroup group,
-    String? currentOptId,
-  ) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: group.options.map((opt) {
-        final isSelected = opt.id == currentOptId || opt.label == currentOptId;
-
-        return InkWell(
-          onTap: () {
-            HapticFeedback.selectionClick();
-            onSelectAttribute?.call(group.id, opt.id);
-          },
-          borderRadius: BorderRadius.circular(10),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            constraints: const BoxConstraints(minWidth: 44, minHeight: 36),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-              color: isSelected
-                  ? context.primary.withValues(alpha: 0.12)
-                  : context.card,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: isSelected
-                    ? context.primary
-                    : context.border.withValues(alpha: 0.5),
-                width: isSelected ? 1.6 : 1,
-              ),
-              boxShadow: isSelected
-                  ? [
-                      BoxShadow(
-                        color: context.primary.withValues(alpha: 0.16),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ]
-                  : null,
-            ),
-            alignment: Alignment.center,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (isSelected) ...[
-                  Icon(
-                    Icons.check_rounded,
-                    size: 14,
-                    color: context.primary,
-                  ),
-                  const SizedBox(width: 4),
-                ],
-                Text(
-                  opt.label.tr,
-                  style: TextStyle(
-                    color: isSelected ? context.primary : context.foreground,
-                    fontSize: 12.5,
-                    fontWeight: isSelected ? FontWeight.w900 : FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      }).toList(),
+    return ProductAttributeSelector(
+      groups: attributeGroups,
+      selectedAttributes: selectedAttributes,
+      onSelect: onSelectAttribute,
+      isOptionCompatible: isOptionCompatible,
+      isOptionInStock: isOptionInStock,
+      hasSizeGuide: hasSizeGuide,
+      onSizeGuideTap: onSizeGuideTap,
+      groupSpacing: 10,
     );
   }
 }

@@ -27,6 +27,7 @@ class MockTestProductsRepository extends FakeProductsRepository {
     String? parentId,
     bool? isFeatured,
     bool? isTop,
+    bool forceRefresh = false,
     CancelToken? cancelToken,
   }) async {
     return categoriesToReturn;
@@ -42,6 +43,7 @@ class MockTestProductsRepository extends FakeProductsRepository {
     String? categoryId,
     String? search,
     bool? isFeatured,
+    bool? isFlashSale,
     CancelToken? cancelToken,
   }) async {
     return productsToReturn;

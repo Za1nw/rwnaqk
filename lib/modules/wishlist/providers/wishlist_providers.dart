@@ -396,6 +396,11 @@ class WishlistNotifier extends Notifier<WishlistState> {
 
   /// إضافة منتج إلى السلة
   void addToCart(HomeProductItem item) {
+    if (item.isOutOfStock) {
+      AppToast.error('هذا المنتج غير متوفر حالياً');
+      return;
+    }
+
     final session = ref.read(authSessionProvider);
     if (!session.isAuthenticated || session.isGuest) {
       final context = AppNav.currentContext;
@@ -437,6 +442,7 @@ class WishlistNotifier extends Notifier<WishlistState> {
 
     bool anyAdded = false;
     for (final item in state.items) {
+      if (item.isOutOfStock) continue;
       if (ref.read(cartProvider.notifier).addToCart(item)) {
         anyAdded = true;
       }

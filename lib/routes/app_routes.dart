@@ -9,6 +9,7 @@ abstract class AppRoutes {
   static const reset = '/reset';
   static const banned = '/banned';
   static const networkError = '/network-error';
+  static const appCheckError = '/app-check-error';
   static const home = '/home';
   static const search = '/Search';
   static const searchResults = '/searchResults';
@@ -33,4 +34,6 @@ abstract class AppRoutes {
   static const orderSuccess = '/order-success';
   static const orderTracking = '/order-tracking';
   static const listing = '/listing';
+  static const collections = '/collections';
+  static const collectionDetails = '/collection-details';
 }

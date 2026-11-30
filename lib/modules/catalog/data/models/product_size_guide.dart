@@ -111,6 +111,43 @@ class ProductSizeGuide {
       try {
         data = jsonDecode(str);
       } catch (_) {
+        // تحليل الصيغة النصية المفصولة بـ | مثل: "S: الخصر 76 سم | M: الخصر 82 سم"
+        if (str.contains('|') || str.contains(':')) {
+          final parts = str
+              .split('|')
+              .map((s) => s.trim())
+              .where((s) => s.isNotEmpty)
+              .toList();
+          final parsedRows = <ProductSizeGuideRow>[];
+          for (final part in parts) {
+            final colonIdx = part.indexOf(':');
+            if (colonIdx > 0 && colonIdx < part.length - 1) {
+              final sizeLabel = part.substring(0, colonIdx).trim();
+              final desc = part.substring(colonIdx + 1).trim();
+              if (sizeLabel.isNotEmpty && desc.isNotEmpty) {
+                parsedRows.add(
+                  ProductSizeGuideRow(
+                    size: sizeLabel,
+                    measurements: {'guide': desc},
+                  ),
+                );
+              }
+            }
+          }
+          if (parsedRows.isNotEmpty) {
+            return ProductSizeGuide(
+              title: 'دليل المقاسات',
+              columns: const [
+                ProductSizeGuideColumn(
+                  id: 'guide',
+                  label: 'القياسات',
+                  width: 180,
+                ),
+              ],
+              rows: parsedRows,
+            );
+          }
+        }
         if (str.length > 5) {
           return ProductSizeGuide(
             title: 'دليل المقاسات',

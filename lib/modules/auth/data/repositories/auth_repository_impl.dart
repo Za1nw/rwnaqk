@@ -6,7 +6,6 @@ import 'package:rwnaqk_frontend/core/services/auth/auth_token_storage.dart';
 import 'package:rwnaqk_frontend/modules/auth/controllers/login_service.dart';
 import 'package:rwnaqk_frontend/modules/auth/data/repositories/auth_repository.dart';
 import 'package:rwnaqk_frontend/modules/customer/data/models/customer_model.dart';
-import 'package:rwnaqk_frontend/modules/customer/data/models/passkey_model.dart';
 import 'package:rwnaqk_frontend/modules/customer/data/models/user_session_model.dart';
 
 /// تطبيق مستودع المصادقة النقي بالاعتماد على Dio و [ApiClient]
@@ -393,91 +392,5 @@ class AuthRepositoryImpl implements IAuthRepository {
   @override
   Future<void> revokeOtherSessions() async {
     await _api.post<dynamic>(AuthEndpoints.revokeOtherSessions);
-  }
-
-  @override
-  Future<List<PasskeyModel>> getPasskeys() async {
-    final response = await _api.get<dynamic>(AuthEndpoints.passkeys);
-    final data = response.data;
-    if (data is Map<String, dynamic> && data['passkeys'] is List) {
-      final list = data['passkeys'] as List;
-      return list
-          .whereType<Map<String, dynamic>>()
-          .map((item) => PasskeyModel.fromJson(item))
-          .toList();
-    }
-    return const [];
-  }
-
-  @override
-  Future<PasskeyModel> storePasskey({
-    required String name,
-    String? credentialId,
-    Map<String, dynamic>? credential,
-  }) async {
-    final payload = <String, dynamic>{
-      'name': name.trim(),
-    };
-    if (credentialId != null && credentialId.isNotEmpty) {
-      payload['credential_id'] = credentialId;
-    }
-    if (credential != null && credential.isNotEmpty) {
-      payload['credential'] = credential;
-    }
-
-    final response = await _api.post<dynamic>(
-      AuthEndpoints.passkeys,
-      data: payload,
-    );
-    final data = response.data;
-    if (data is Map<String, dynamic> &&
-        data['passkey'] is Map<String, dynamic>) {
-      return PasskeyModel.fromJson(data['passkey'] as Map<String, dynamic>);
-    }
-    throw const FormatException('استجابة إنشاء مفتاح المرور غير صالحة');
-  }
-
-  @override
-  Future<LoginResult> passkeyLogin({
-    required String credentialId,
-    String? secret,
-    String? email,
-  }) async {
-    final payload = <String, dynamic>{
-      'credential_id': credentialId,
-    };
-    if (secret != null && secret.isNotEmpty) {
-      payload['secret'] = secret;
-    }
-    if (email != null && email.isNotEmpty) {
-      payload['email'] = email;
-    }
-
-    final response = await _api.post<dynamic>(
-      AuthEndpoints.passkeyLogin,
-      data: payload,
-    );
-    final data = response.data;
-    if (data is Map<String, dynamic>) {
-      final token = data['token'] as String?;
-      CustomerModel? customer;
-      if (data['customer'] is Map<String, dynamic>) {
-        customer =
-            CustomerModel.fromJson(data['customer'] as Map<String, dynamic>);
-      }
-      return LoginResult(
-        isSuccess: true,
-        token: token,
-        customer: customer,
-        requiresTwoFactor: data['two_factor'] == true,
-        requiresEmailVerification: data['requires_email_verification'] == true,
-      );
-    }
-    throw const FormatException('استجابة تسجيل الدخول بمفتاح المرور غير صالحة');
-  }
-
-  @override
-  Future<void> deletePasskey(int id) async {
-    await _api.delete<dynamic>(AuthEndpoints.deletePasskey(id));
   }
 }

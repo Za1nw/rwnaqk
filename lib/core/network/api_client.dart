@@ -6,6 +6,8 @@ import 'package:rwnaqk_frontend/core/network/api_exceptions.dart';
 import 'package:rwnaqk_frontend/core/services/auth/auth_token_storage.dart';
 import 'package:rwnaqk_frontend/core/services/auth/models/auth_session_state.dart'
     show AuthSessionStatus;
+import 'package:rwnaqk_frontend/core/services/firebase/firebase_app_check_interceptor.dart';
+import 'package:rwnaqk_frontend/core/services/firebase/firebase_app_check_service.dart';
 import 'package:rwnaqk_frontend/modules/auth/data/auth_endpoints.dart';
 
 /// سياسة التحكم بحقن التوكن في عميل الشبكة
@@ -67,6 +69,7 @@ class ApiClient {
     Dio? dio,
     IAuthTokenStorage? tokenStorage,
     String? baseUrl,
+    this.appCheckService,
     this.onUnauthorized,
     this.onUnauthorizedWithToken,
     this.onUnauthorizedWithDetails,
@@ -93,6 +96,7 @@ class ApiClient {
 
   late final Dio _dio;
   final IAuthTokenStorage _tokenStorage;
+  final FirebaseAppCheckService? appCheckService;
   final void Function()? onUnauthorized;
   final void Function(String failedToken)? onUnauthorizedWithToken;
   final void Function(String? failedToken, int? sessionGeneration)?
@@ -251,9 +255,19 @@ class ApiClient {
         },
       ),
     );
+
+    // ربط معترض Firebase App Check الموحد لمنع الطلبات غير الموثقة ومعالجة التجديد التلقائي
+    FirebaseAppCheckInterceptor.attach(_dio, appCheckService);
   }
 
   ApiException _mapDioException(DioException error) {
+    if (error.error is AppCheckException) {
+      return error.error as AppCheckException;
+    }
+    if (error.error is ApiException) {
+      return error.error as ApiException;
+    }
+
     final response = error.response;
     final statusCode = response?.statusCode;
     final data = response?.data;
@@ -296,19 +310,31 @@ class ApiClient {
         );
 
       case 403:
-        if (data is Map<String, dynamic> &&
-            (data['error_code'] == 'ACCOUNT_BANNED' ||
-                data['is_banned'] == true)) {
-          final customerData = data['customer'] is Map<String, dynamic>
-              ? data['customer'] as Map<String, dynamic>
-              : null;
-          onAccountBanned?.call(customerData, errorMessage);
-          return AccountBannedException(
-            message: errorMessage,
-            statusCode: 403,
-            rawResponse: data,
-            customerData: customerData,
-          );
+        if (data is Map<String, dynamic>) {
+          if (data['error_code'] == 'ACCOUNT_BANNED' ||
+              data['is_banned'] == true) {
+            final customerData = data['customer'] is Map<String, dynamic>
+                ? data['customer'] as Map<String, dynamic>
+                : null;
+            onAccountBanned?.call(customerData, errorMessage);
+            return AccountBannedException(
+              message: errorMessage,
+              statusCode: 403,
+              rawResponse: data,
+              customerData: customerData,
+            );
+          }
+
+          // تمييز خطأ App Check الحصري من السيرفر
+          if (data['error_code'] == 'APP_CHECK_INVALID_TOKEN') {
+            return AppCheckException(
+              message: 'تعذّر التحقق من أمان التطبيق، يرجى إعادة المحاولة',
+              statusCode: 403,
+              rawResponse: data,
+              errorCode: 'APP_CHECK_INVALID_TOKEN',
+              isLocal: false,
+            );
+          }
         }
         return ForbiddenException(
           message: errorMessage,

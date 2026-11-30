@@ -239,39 +239,50 @@ class _MetaRow extends StatelessWidget {
               fontSize: 12,
             ),
           ),
-        if ((infoText ?? '').trim().isNotEmpty)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: context.success.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(
-                color: context.success.withValues(alpha: 0.25),
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    color: context.success,
-                    shape: BoxShape.circle,
+        if ((infoText ?? '').trim().isNotEmpty) ...[
+          Builder(
+            builder: (context) {
+              final normalized = infoText!.trim();
+              final isOutOfStock =
+                  normalized.contains('غير متوفر') ||
+                  normalized.toLowerCase().contains('out of stock');
+              final statusColor =
+                  isOutOfStock ? context.destructive : context.success;
+              return Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(
+                    color: statusColor.withValues(alpha: 0.25),
                   ),
                 ),
-                const SizedBox(width: 6),
-                Text(
-                  infoText!,
-                  style: TextStyle(
-                    color: context.success,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 11.5,
-                  ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: statusColor,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      infoText!,
+                      style: TextStyle(
+                        color: statusColor,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 11.5,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              );
+            },
           ),
+        ],
       ],
     );
   }

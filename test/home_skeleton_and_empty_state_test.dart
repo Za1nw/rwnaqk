@@ -86,11 +86,11 @@ void main() {
       expect(find.byType(HomeBannerSkeleton), findsNothing);
       expect(find.byType(HomeCategoriesSkeleton), findsNothing);
 
-      // Verify Empty State widgets are displayed with appropriate messages
-      expect(find.byType(HomeSectionEmptyWidget), findsNWidgets(4));
+      // Verify Empty State widgets are displayed with appropriate messages (Flash Sale hides completely when empty)
+      expect(find.byType(HomeSectionEmptyWidget), findsNWidgets(3));
       expect(find.text('لا توجد عروض ترويجية متاحة حالياً'), findsOneWidget);
       expect(find.text('لا توجد تصنيفات متاحة حالياً'), findsOneWidget);
-      expect(find.text('لا توجد عروض وتخفيضات فلاش متاحة حالياً'), findsOneWidget);
+      expect(find.text('لا توجد عروض وتخفيضات فلاش متاحة حالياً'), findsNothing);
       expect(find.text('لا توجد منتجات جديدة حالياً'), findsOneWidget);
     });
 

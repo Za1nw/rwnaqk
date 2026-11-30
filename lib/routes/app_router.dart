@@ -5,6 +5,7 @@ import 'package:rwnaqk_frontend/routes/app_route_args.dart';
 import 'package:rwnaqk_frontend/routes/app_routes.dart';
 
 // Auth Views
+import 'package:rwnaqk_frontend/modules/auth/views/app_check_error_view.dart';
 import 'package:rwnaqk_frontend/modules/auth/views/banned_view.dart';
 import 'package:rwnaqk_frontend/modules/auth/views/email_verification_view.dart';
 import 'package:rwnaqk_frontend/modules/auth/views/forgot_password_method_view.dart';
@@ -22,6 +23,8 @@ import 'package:rwnaqk_frontend/modules/checkout/views/order_success_view.dart';
 import 'package:rwnaqk_frontend/modules/checkout/views/payment_view.dart';
 
 // Catalog & Search Views
+import 'package:rwnaqk_frontend/modules/catalog/views/collection_details_view.dart';
+import 'package:rwnaqk_frontend/modules/catalog/views/collections_list_view.dart';
 import 'package:rwnaqk_frontend/modules/catalog/views/flash_sale_view.dart';
 import 'package:rwnaqk_frontend/modules/catalog/views/product_details_view.dart';
 import 'package:rwnaqk_frontend/modules/catalog/views/products_listing_view.dart';
@@ -82,6 +85,8 @@ abstract final class AppRouter {
     AppRoutes.product,
     AppRoutes.reviews,
     AppRoutes.listing,
+    AppRoutes.collections,
+    AppRoutes.collectionDetails,
     AppRoutes.helpCenter,
     AppRoutes.supportChat,
     AppRoutes.wishlist,
@@ -117,14 +122,16 @@ abstract final class AppRouter {
 
       // إذا تم التحويل إلى شاشة الدخول بسبب مسار محمي، نرفق مسار العودة
       var redirectedArgs = settings.arguments;
-      if (redirectedRoute == AppRoutes.login && _protectedRoutes.contains(routeName)) {
+      if (redirectedRoute == AppRoutes.login &&
+          _protectedRoutes.contains(routeName)) {
         final existingMap = (settings.arguments is Map<String, dynamic>)
             ? (settings.arguments as Map<String, dynamic>)
             : <String, dynamic>{};
         redirectedArgs = <String, dynamic>{
           ...existingMap,
           AppRouteArgs.returnRoute: routeName,
-          if (settings.arguments != null) AppRouteArgs.returnArgs: settings.arguments,
+          if (settings.arguments != null)
+            AppRouteArgs.returnArgs: settings.arguments,
         };
       }
 
@@ -133,7 +140,7 @@ abstract final class AppRouter {
       );
     }
 
-    final builder = _resolveWidgetBuilder(routeName);
+    final builder = _resolveWidgetBuilder(routeName, settings.arguments);
     if (builder == null) {
       // Fallback 404 route: go to main or onboarding
       return MaterialPageRoute<dynamic>(
@@ -142,15 +149,15 @@ abstract final class AppRouter {
       );
     }
 
-    return MaterialPageRoute<dynamic>(
-      settings: settings,
-      builder: builder,
-    );
+    return MaterialPageRoute<dynamic>(settings: settings, builder: builder);
   }
 
   static String? _checkRouteGuards(String route) {
     try {
       final session = globalProviderContainer.read(authSessionProvider);
+      if (session.isInitializing) {
+        return null;
+      }
       final isBanned = session.isBanned;
       final isAuth = session.isAuthenticated;
       final isGuest = session.isGuest;
@@ -178,8 +185,17 @@ abstract final class AppRouter {
         return AppRoutes.networkError;
       }
 
-      // منع الدخول المباشر لشاشة خطأ الاتصال عند عدم وجود خطأ
-      if (route == AppRoutes.networkError) {
+      // خطأ فحص أمان التطبيق (Firebase App Check): يُوجّه لشاشة خطأ أمان التطبيق المستقلة
+      final isAppCheckFailed = session.isAppCheckFailed;
+      if (isAppCheckFailed) {
+        if (route == AppRoutes.appCheckError) {
+          return null;
+        }
+        return AppRoutes.appCheckError;
+      }
+
+      // منع الدخول المباشر لشاشات الأخطاء عند عدم وجود خطأ
+      if (route == AppRoutes.networkError || route == AppRoutes.appCheckError) {
         return isAuth ? AppRoutes.main : AppRoutes.login;
       }
 
@@ -206,7 +222,9 @@ abstract final class AppRouter {
         }
       }
     } catch (e, st) {
-      debugPrint('[AppRouter] Route guard check failed for route $route: $e\n$st');
+      debugPrint(
+        '[AppRouter] Route guard check failed for route $route: $e\n$st',
+      );
       // Fail-Safe (SEC-05): في حال حدوث أي خطأ في قراءة الجلسة، تُقفل المسارات المحمية فوراً
       // وتُوجّه إلى شاشة تسجيل الدخول حمايةً لبيانات المستخدم
       if (_protectedRoutes.contains(route)) {
@@ -221,7 +239,7 @@ abstract final class AppRouter {
   @visibleForTesting
   static String? checkRouteGuards(String route) => _checkRouteGuards(route);
 
-  static WidgetBuilder? _resolveWidgetBuilder(String route) {
+  static WidgetBuilder? _resolveWidgetBuilder(String route, Object? arguments) {
     switch (route) {
       case AppRoutes.onboarding:
         return (_) => const OnboardingScreen();
@@ -243,6 +261,8 @@ abstract final class AppRouter {
         return (_) => const BannedScreen();
       case AppRoutes.networkError:
         return (_) => const NetworkErrorScreen();
+      case AppRoutes.appCheckError:
+        return (_) => const AppCheckErrorScreen();
       case AppRoutes.home:
         return (_) => const HomeScreen();
       case AppRoutes.search:
@@ -291,6 +311,13 @@ abstract final class AppRouter {
         return (_) => const OrderTrackingScreen();
       case AppRoutes.listing:
         return (_) => const ProductsListingScreen();
+      case AppRoutes.collections:
+        return (_) => const CollectionsListView();
+      case AppRoutes.collectionDetails:
+        final slug = arguments is String
+            ? arguments
+            : (arguments is Map ? (arguments['slug']?.toString() ?? '') : '');
+        return (_) => CollectionDetailsView(slug: slug);
       default:
         return null;
     }

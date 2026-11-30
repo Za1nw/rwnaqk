@@ -22,22 +22,25 @@ class ProductSizeGuideSheet extends StatefulWidget {
     this.currentSelectedSize = '',
   });
 
-  /// عرض ورقة دليل المقاسات الاسترشادي
+  /// عرض ورقة دليل المقاسات الاسترشادي (لا يفتح إذا لم تتوفر بيانات صالحة من الخادم)
   static Future<void> show(
     BuildContext context, {
     ProductSizeGuide? sizeGuide,
     String currentSelectedSize = '',
   }) {
+    if (sizeGuide == null ||
+        (sizeGuide.rows.isEmpty &&
+            (sizeGuide.note == null || sizeGuide.note!.trim().isEmpty))) {
+      return Future.value();
+    }
     HapticFeedback.lightImpact();
-
-    final resolvedGuide = sizeGuide ?? ProductSizeGuide.defaultClothingGuide();
 
     return showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => ProductSizeGuideSheet(
-        sizeGuide: resolvedGuide,
+        sizeGuide: sizeGuide,
         currentSelectedSize: currentSelectedSize,
       ),
     );

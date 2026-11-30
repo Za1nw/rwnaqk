@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "355512001190",
+    "project_id": "rwnaqk-516119",
+    "storage_bucket": "rwnaqk-516119.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:355512001190:android:849563c031940ec1e4ca67",
+        "android_client_info": {
+          "package_name": "com.example.rwnaqk_frontend"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC7IGbPG5yxqVT9zxJ7qUFXL6B2jWP8hUU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

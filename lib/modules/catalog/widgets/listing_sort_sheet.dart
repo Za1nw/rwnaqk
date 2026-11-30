@@ -1,129 +1,115 @@
 import 'package:flutter/material.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
-import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
-import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:rwnaqk_frontend/modules/catalog/controllers/products_listing_service.dart';
+import 'package:rwnaqk_frontend/modules/catalog/widgets/listing_controls_bar.dart';
 
-void openListingSortSheet({
-  required BuildContext context,
-  required ListingSort currentSort,
-  required ValueChanged<ListingSort> onSelectSort,
-}) {
-  showModalBottomSheet(
-    context: context,
-    backgroundColor: context.card,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-    ),
-    builder: (ctx) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                Text(
-                  Tk.listingSortBy.tr,
-                  style: TextStyle(
-                    color: ctx.foreground,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const Spacer(),
-                IconButton(
-                  onPressed: () => Navigator.of(ctx).pop(),
-                  icon: Icon(Icons.close_rounded, color: ctx.mutedForeground),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            _SortTile(
-              title: Tk.listingSortNewest.tr,
-              selected: currentSort == ListingSort.newest,
-              onTap: () {
-                onSelectSort(ListingSort.newest);
-                Navigator.of(ctx).pop();
-              },
-            ),
-            _SortTile(
-              title: Tk.listingSortPriceLow.tr,
-              selected: currentSort == ListingSort.priceLow,
-              onTap: () {
-                onSelectSort(ListingSort.priceLow);
-                Navigator.of(ctx).pop();
-              },
-            ),
-            _SortTile(
-              title: Tk.listingSortPriceHigh.tr,
-              selected: currentSort == ListingSort.priceHigh,
-              onTap: () {
-                onSelectSort(ListingSort.priceHigh);
-                Navigator.of(ctx).pop();
-              },
-            ),
-            _SortTile(
-              title: Tk.listingSortDiscountHigh.tr,
-              selected: currentSort == ListingSort.discountHigh,
-              onTap: () {
-                onSelectSort(ListingSort.discountHigh);
-                Navigator.of(ctx).pop();
-              },
-            ),
-          ],
-        ),
-      );
-    },
-  );
-}
+/// نافذة سفلية مدمجة لاختيار ترتيب المنتجات مع تمييز الخيار المحدد بوضوح.
+class ListingSortSheet extends StatelessWidget {
+  final ListingSort current;
 
-class _SortTile extends StatelessWidget {
-  final String title;
-  final bool selected;
-  final VoidCallback onTap;
+  const ListingSortSheet({super.key, required this.current});
 
-  const _SortTile({
-    required this.title,
-    required this.selected,
-    required this.onTap,
-  });
+  static Future<ListingSort?> show(
+    BuildContext context, {
+    required ListingSort current,
+  }) {
+    return showModalBottomSheet<ListingSort>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (_) => ListingSortSheet(current: current),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-          decoration: BoxDecoration(
-            color: context.background.withValues(
-              alpha: context.isDark ? 0.18 : 0.7,
-            ),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: selected
-                  ? context.primary
-                  : context.border.withValues(alpha: 0.35),
-              width: selected ? 1.4 : 1,
-            ),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    color: context.foreground,
-                    fontWeight: FontWeight.w800,
+    const options = ListingSort.values;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: context.card,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        border: Border(top: BorderSide(color: context.border)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 16, 16),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: context.border,
+                    borderRadius: BorderRadius.circular(99),
                   ),
                 ),
               ),
-              if (selected)
-                Icon(Icons.check_rounded, color: context.primary, size: 20),
-            ],
+              const SizedBox(height: 14),
+              Text(
+                'ترتيب المنتجات',
+                style: TextStyle(
+                  color: context.foreground,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 16,
+                ),
+              ),
+              const SizedBox(height: 10),
+              for (final option in options)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Material(
+                    color: option == current
+                        ? context.primary.withValues(
+                            alpha: context.isDark ? 0.16 : 0.08,
+                          )
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(12),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => Navigator.of(context).pop(option),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                ListingControlsBar.sortLabel(option),
+                                style: TextStyle(
+                                  color: option == current
+                                      ? context.primary
+                                      : context.foreground,
+                                  fontWeight: option == current
+                                      ? FontWeight.w800
+                                      : FontWeight.w600,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ),
+                            Icon(
+                              option == current
+                                  ? Icons.check_circle_rounded
+                                  : Icons.radio_button_unchecked_rounded,
+                              size: 20,
+                              color: option == current
+                                  ? context.primary
+                                  : context.mutedForeground,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

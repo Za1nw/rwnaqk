@@ -70,7 +70,7 @@ class WishlistItemTile extends StatelessWidget {
                 // 1. Product Image with Discount & Rating Badges
                 _WishlistProductThumbnail(
                   imageUrl: item.imageUrl,
-                  discountPercent: item.discountPercent,
+                  discountText: item.discountBadgeText,
                   rating: 4.8,
                   isDark: isDark,
                 ),
@@ -174,29 +174,44 @@ class WishlistItemTile extends StatelessWidget {
                       const SizedBox(height: 6),
 
                       // Stock status
-                      Row(
-                        children: [
-                          Container(
-                            width: 6,
-                            height: 6,
-                            decoration: const BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Color(0xFF10B981), // Emerald green
-                            ),
-                          ),
-                          const SizedBox(width: 5),
-                          Text(
-                            'متوفر في المخزون',
-                            style: TextStyle(
-                              color: isDark
+                      Builder(
+                        builder: (context) {
+                          final isOutOfStock = item.isOutOfStock;
+                          final stockLabel = isOutOfStock
+                              ? 'غير متوفر'
+                              : (item.stockText.trim().isNotEmpty
+                                  ? item.stockText.trim()
+                                  : 'متوفر في المخزون');
+                          final statusColor = isOutOfStock
+                              ? (isDark
+                                  ? const Color(0xFFF87171)
+                                  : const Color(0xFFDC2626))
+                              : (isDark
                                   ? const Color(0xFF34D399)
-                                  : const Color(0xFF059669),
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              fontFamily: 'Cairo',
-                            ),
-                          ),
-                        ],
+                                  : const Color(0xFF059669));
+                          return Row(
+                            children: [
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: statusColor,
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                stockLabel,
+                                style: TextStyle(
+                                  color: statusColor,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  fontFamily: 'Cairo',
+                                ),
+                              ),
+                            ],
+                          );
+                        },
                       ),
 
                       const SizedBox(height: 10),
@@ -242,64 +257,87 @@ class WishlistItemTile extends StatelessWidget {
                           const SizedBox(width: 8),
 
                           // Quick Add to Cart button
-                          InkWell(
-                            onTap: onAddToCart,
-                            borderRadius: BorderRadius.circular(12),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 7,
-                              ),
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: isDark
-                                      ? [
-                                          const Color(0xFFFAAD01),
-                                          const Color(0xFFE59C00),
-                                        ]
-                                      : [
-                                          const Color(0xFF8E0542),
-                                          const Color(0xFF6E0131),
-                                        ],
-                                ),
+                          Builder(
+                            builder: (context) {
+                              final isOutOfStock = item.isOutOfStock;
+                              return InkWell(
+                                onTap: isOutOfStock ? null : onAddToCart,
                                 borderRadius: BorderRadius.circular(12),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color:
-                                        (isDark
-                                                ? const Color(0xFFFAAD01)
-                                                : const Color(0xFF6E0131))
-                                            .withValues(alpha: 0.30),
-                                    blurRadius: 8,
-                                    offset: const Offset(0, 3),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 7,
                                   ),
-                                ],
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.shopping_bag_outlined,
-                                    size: 15,
-                                    color: isDark
-                                        ? const Color(0xFF1E0A17)
-                                        : Colors.white,
+                                  decoration: BoxDecoration(
+                                    gradient: isOutOfStock
+                                        ? null
+                                        : LinearGradient(
+                                            colors: isDark
+                                                ? [
+                                                    const Color(0xFFFAAD01),
+                                                    const Color(0xFFE59C00),
+                                                  ]
+                                                : [
+                                                    const Color(0xFF8E0542),
+                                                    const Color(0xFF6E0131),
+                                                  ],
+                                          ),
+                                    color: isOutOfStock
+                                        ? (isDark
+                                            ? Colors.white.withValues(alpha: 0.08)
+                                            : const Color(0xFFF1E9EE))
+                                        : null,
+                                    borderRadius: BorderRadius.circular(12),
+                                    boxShadow: isOutOfStock
+                                        ? null
+                                        : [
+                                            BoxShadow(
+                                              color: (isDark
+                                                      ? const Color(0xFFFAAD01)
+                                                      : const Color(0xFF6E0131))
+                                                  .withValues(alpha: 0.30),
+                                              blurRadius: 8,
+                                              offset: const Offset(0, 3),
+                                            ),
+                                          ],
                                   ),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    'أضف للسلة',
-                                    style: TextStyle(
-                                      color: isDark
-                                          ? const Color(0xFF1E0A17)
-                                          : Colors.white,
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 11.5,
-                                      fontFamily: 'Cairo',
-                                    ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        isOutOfStock
+                                            ? Icons.remove_shopping_cart_outlined
+                                            : Icons.shopping_bag_outlined,
+                                        size: 15,
+                                        color: isOutOfStock
+                                            ? (isDark
+                                                ? Colors.white38
+                                                : const Color(0xFF9E8A95))
+                                            : (isDark
+                                                ? const Color(0xFF1E0A17)
+                                                : Colors.white),
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Text(
+                                        isOutOfStock ? 'غير متوفر' : 'أضف للسلة',
+                                        style: TextStyle(
+                                          color: isOutOfStock
+                                              ? (isDark
+                                                  ? Colors.white38
+                                                  : const Color(0xFF9E8A95))
+                                              : (isDark
+                                                  ? const Color(0xFF1E0A17)
+                                                  : Colors.white),
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 11.5,
+                                          fontFamily: 'Cairo',
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                ],
-                              ),
-                            ),
+                                ),
+                              );
+                            },
                           ),
                         ],
                       ),
@@ -317,13 +355,13 @@ class WishlistItemTile extends StatelessWidget {
 
 class _WishlistProductThumbnail extends StatelessWidget {
   final String imageUrl;
-  final int? discountPercent;
+  final String? discountText;
   final double rating;
   final bool isDark;
 
   const _WishlistProductThumbnail({
     required this.imageUrl,
-    required this.discountPercent,
+    required this.discountText,
     required this.rating,
     required this.isDark,
   });
@@ -331,7 +369,7 @@ class _WishlistProductThumbnail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const size = 104.0;
-    final hasDiscount = (discountPercent ?? 0) > 0;
+    final hasDiscount = discountText != null && discountText!.isNotEmpty;
 
     return Stack(
       children: [
@@ -386,7 +424,7 @@ class _WishlistProductThumbnail extends StatelessWidget {
                 ],
               ),
               child: Text(
-                '-%$discountPercent',
+                discountText!,
                 style: const TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.w900,

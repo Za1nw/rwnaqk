@@ -351,7 +351,7 @@ class TwoFactorSettingsNotifier extends Notifier<TwoFactorState> {
   @override
   TwoFactorState build() {
     _service = TwoFactorSettingsService(
-      CustomerAuthApiService(),
+      CustomerAuthApiService(dio: ref.read(apiClientProvider).dio),
       getToken: () => ref.read(authSessionProvider).token ?? '',
     );
     Future.microtask(loadStatus);

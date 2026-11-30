@@ -157,4 +157,16 @@ class ProductAttributeGroup {
     'options': options.map((e) => e.toMap()).toList(),
     'isRequired': isRequired,
   };
+
+  /// التحقق مما إذا كانت الخاصية تمثل مقاساً (يدعم العربية والإنجليزية والترجمات)
+  bool get isSizeGroup {
+    if (type != ProductAttributeType.text) return false;
+    final lowerName = name.trim().toLowerCase();
+    final lowerId = id.trim().toLowerCase();
+    const keywords = ['size', 'sizing', 'مقاس', 'قياس'];
+    for (final k in keywords) {
+      if (lowerName.contains(k) || lowerId.contains(k)) return true;
+    }
+    return false;
+  }
 }

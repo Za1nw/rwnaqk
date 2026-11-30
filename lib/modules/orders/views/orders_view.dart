@@ -42,6 +42,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
       return Scaffold(
         backgroundColor: context.background,
         body: SafeArea(
+          bottom: false,
           child: Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 0),
             child: Column(
@@ -74,6 +75,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
     return Scaffold(
       backgroundColor: context.background,
       body: SafeArea(
+        bottom: false,
         child: Padding(
           padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 0),
           child: Column(
@@ -86,37 +88,43 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
               // 2. Orders Filter Segmented Tabs
               OrdersFilterTabs(
                 value: ordersState.filter,
-                onChanged: (f) => ref.read(ordersProvider.notifier).setFilter(f),
+                onChanged: (f) =>
+                    ref.read(ordersProvider.notifier).setFilter(f),
               ),
 
               const SizedBox(height: 14),
 
               // 3. Orders List with 110dp bottom padding
               Expanded(
-                child: ordersState.status == OrdersStatus.loading &&
+                child:
+                    ordersState.status == OrdersStatus.loading &&
                         ordersState.orders.isEmpty
                     ? const Center(child: CircularProgressIndicator())
                     : filteredOrders.isEmpty
-                        ? _OrdersEmptyState(
-                            onExplore: () => AppNav.toNamed(AppRoutes.main),
-                          )
-                        : ListView.separated(
-                            physics: const BouncingScrollPhysics(),
-                            padding: const EdgeInsets.fromLTRB(0, 4, 0, 110),
-                            itemCount: filteredOrders.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 14),
-                            itemBuilder: (_, i) {
-                              final order = filteredOrders[i];
-                              return OrderCard(
-                                order: order,
-                                onTap: () => AppNav.toNamed(
-                                  AppRoutes.orderDetails,
-                                  arguments: order,
-                                ),
-                              );
-                            },
-                          ),
+                    ? _OrdersEmptyState(
+                        onExplore: () => AppNav.toNamed(AppRoutes.main),
+                      )
+                    : ListView.separated(
+                        physics: const BouncingScrollPhysics(),
+                        padding: EdgeInsets.fromLTRB(
+                          0,
+                          4,
+                          0,
+                          110 + MediaQuery.paddingOf(context).bottom,
+                        ),
+                        itemCount: filteredOrders.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 14),
+                        itemBuilder: (_, i) {
+                          final order = filteredOrders[i];
+                          return OrderCard(
+                            order: order,
+                            onTap: () => AppNav.toNamed(
+                              AppRoutes.orderDetails,
+                              arguments: order,
+                            ),
+                          );
+                        },
+                      ),
               ),
             ],
           ),
@@ -145,10 +153,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
         ),
         const SizedBox(width: 8),
         Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 9,
-            vertical: 3,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
           decoration: BoxDecoration(
             color: (isDark ? BrandColors.gold : BrandColors.burgundy)
                 .withValues(alpha: isDark ? 0.20 : 0.10),
@@ -299,10 +304,11 @@ class _OrdersGuestEmptyState extends StatelessWidget {
                   borderRadius: BorderRadius.circular(14),
                   boxShadow: [
                     BoxShadow(
-                      color: (isDark
-                              ? const Color(0xFFFAAD01)
-                              : const Color(0xFF6E0131))
-                          .withValues(alpha: 0.35),
+                      color:
+                          (isDark
+                                  ? const Color(0xFFFAAD01)
+                                  : const Color(0xFF6E0131))
+                              .withValues(alpha: 0.35),
                       blurRadius: 10,
                       offset: const Offset(0, 3),
                     ),
@@ -422,10 +428,11 @@ class _OrdersEmptyState extends StatelessWidget {
                   borderRadius: BorderRadius.circular(14),
                   boxShadow: [
                     BoxShadow(
-                      color: (isDark
-                              ? const Color(0xFFFAAD01)
-                              : const Color(0xFF6E0131))
-                          .withValues(alpha: 0.35),
+                      color:
+                          (isDark
+                                  ? const Color(0xFFFAAD01)
+                                  : const Color(0xFF6E0131))
+                              .withValues(alpha: 0.35),
                       blurRadius: 10,
                       offset: const Offset(0, 3),
                     ),

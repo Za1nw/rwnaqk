@@ -1,7 +1,30 @@
+import java.util.Properties
+import java.io.FileInputStream
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+    id("com.google.gms.google-services")
+}
+
+val localProperties = Properties()
+val localPropertiesFile = rootProject.file("local.properties")
+if (localPropertiesFile.exists()) {
+    localProperties.load(FileInputStream(localPropertiesFile))
+}
+
+val mapsApiKeyAndroid: String = localProperties.getProperty("MAPS_API_KEY_ANDROID")
+    ?: System.getenv("MAPS_API_KEY_ANDROID")
+    ?: (project.findProperty("MAPS_API_KEY_ANDROID") as? String)
+    ?: ""
+
+if (mapsApiKeyAndroid.isBlank()) {
+    logger.warn("==========================================================================")
+    logger.warn("[GoogleMaps] WARNING: MAPS_API_KEY_ANDROID is missing or empty!")
+    logger.warn("Google Maps will fail to authenticate tiles on Android.")
+    logger.warn("Add MAPS_API_KEY_ANDROID=your_key to android/local.properties or export it as an env variable.")
+    logger.warn("==========================================================================")
 }
 
 android {
@@ -27,6 +50,8 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        manifestPlaceholders["MAPS_API_KEY_ANDROID"] = mapsApiKeyAndroid
     }
 
     buildTypes {

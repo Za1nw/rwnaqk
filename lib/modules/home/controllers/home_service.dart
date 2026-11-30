@@ -1,7 +1,9 @@
 import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:rwnaqk_frontend/core/network/api_client.dart';
+import 'package:rwnaqk_frontend/modules/catalog/data/models/product_collection_item.dart';
 import 'package:rwnaqk_frontend/modules/home/data/home_local_cache.dart';
 import 'package:rwnaqk_frontend/modules/home/data/models/home_banner_item.dart';
 import 'package:rwnaqk_frontend/modules/home/data/models/home_category_item.dart';
@@ -10,16 +12,22 @@ import 'package:rwnaqk_frontend/modules/home/data/models/home_product_item.dart'
 /// كائن حمولة بيانات الشاشة الرئيسية المجمعة (Composite Payload)
 class HomeBootstrapPayload {
   final List<HomeBannerItem> banners;
+  final Map<String, List<HomeBannerItem>> bannerPlacements;
   final List<HomeCategoryItem> categories;
+  final List<ProductCollectionItem> collections;
   final List<HomeProductItem> newItems;
   final List<HomeProductItem> popularItems;
+  final List<HomeProductItem> topProducts;
   final List<HomeProductItem> flashSale;
 
   const HomeBootstrapPayload({
     this.banners = const [],
+    this.bannerPlacements = const {},
     this.categories = const [],
+    this.collections = const [],
     this.newItems = const [],
     this.popularItems = const [],
+    this.topProducts = const [],
     this.flashSale = const [],
   });
 
@@ -29,9 +37,27 @@ class HomeBootstrapPayload {
         .map(HomeBannerItem.fromJson)
         .toList();
 
+    final bannerPlacements = <String, List<HomeBannerItem>>{};
+    final rawPlacements = json['banner_placements'];
+    if (rawPlacements is Map<String, dynamic>) {
+      rawPlacements.forEach((key, value) {
+        if (value is List) {
+          bannerPlacements[key] = value
+              .whereType<Map<String, dynamic>>()
+              .map(HomeBannerItem.fromJson)
+              .toList();
+        }
+      });
+    }
+
     final categories = (json['categories'] as List? ?? const [])
         .whereType<Map<String, dynamic>>()
         .map(HomeCategoryItem.fromJson)
+        .toList();
+
+    final collections = (json['collections'] as List? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(ProductCollectionItem.fromJson)
         .toList();
 
     final newItems = (json['new_items'] as List? ?? const [])
@@ -44,6 +70,11 @@ class HomeBootstrapPayload {
         .map(HomeProductItem.fromJson)
         .toList();
 
+    final topProducts = (json['top_products'] as List? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(HomeProductItem.fromJson)
+        .toList();
+
     final flashSale = (json['flash_sale'] as List? ?? const [])
         .whereType<Map<String, dynamic>>()
         .map(HomeProductItem.fromJson)
@@ -51,9 +82,12 @@ class HomeBootstrapPayload {
 
     return HomeBootstrapPayload(
       banners: banners,
+      bannerPlacements: bannerPlacements,
       categories: categories,
+      collections: collections,
       newItems: newItems,
       popularItems: popularItems,
+      topProducts: topProducts,
       flashSale: flashSale,
     );
   }
@@ -61,9 +95,18 @@ class HomeBootstrapPayload {
 
 class HomeService {
   final HomeLocalCache _localCache;
+  final Map<String, ({DateTime expiresAt, List<HomeBannerItem> items})>
+  _placementCache = {};
+  final Map<String, Future<List<HomeBannerItem>>> _inFlightPlacements = {};
+
+  static const Duration _placementCacheTtl = Duration(minutes: 5);
 
   HomeService({HomeLocalCache? localCache})
-      : _localCache = localCache ?? HomeLocalCache();
+    : _localCache = localCache ?? HomeLocalCache();
+
+  void clearBannerCache() {
+    _placementCache.clear();
+  }
 
   /// جلب بيانات الشاشة الرئيسية كاملة مع دعم HTTP ETag والتخزين المؤقت المحلي
   /// يدعم:
@@ -101,7 +144,9 @@ class HomeService {
 
       // الحالة الأولى: الخادم أعاد 304 Not Modified (البيانات لم تتغير)
       if (response.statusCode == 304) {
-        debugPrint('[HomeService] Received 304 Not Modified. Utilizing local cached bootstrap.');
+        debugPrint(
+          '[HomeService] Received 304 Not Modified. Utilizing local cached bootstrap.',
+        );
         if (cachedPayload != null) {
           return cachedPayload;
         }
@@ -122,15 +167,13 @@ class HomeService {
         } catch (_) {}
       }
 
-      if (rawData is Map<String, dynamic> && rawData['data'] is Map<String, dynamic>) {
+      if (rawData is Map<String, dynamic> &&
+          rawData['data'] is Map<String, dynamic>) {
         final payloadMap = rawData['data'] as Map<String, dynamic>;
         final newEtag = response.headers.value('etag');
 
         // حفظ البيانات الطازجة والـ ETag محلياً
-        await _localCache.saveBootstrap(
-          etag: newEtag,
-          rawData: payloadMap,
-        );
+        await _localCache.saveBootstrap(etag: newEtag, rawData: payloadMap);
 
         return HomeBootstrapPayload.fromJson(payloadMap);
       }
@@ -141,7 +184,9 @@ class HomeService {
 
       // عند فشل الشبكة أو انقطاع الإنترنت: نخدم البيانات المحلية المحفوظة للمستخدم بسلاسة
       if (cachedPayload != null) {
-        debugPrint('[HomeService] Serving local cached bootstrap data due to network error.');
+        debugPrint(
+          '[HomeService] Serving local cached bootstrap data due to network error.',
+        );
         return cachedPayload;
       }
 
@@ -149,28 +194,58 @@ class HomeService {
     }
   }
 
-  /// جلب البانرات الإعلانية المباشرة من خادم Laravel API
+  /// جلب البانرات الإعلانية المباشرة من خادم Laravel API (مع دعم موضع الظهور والكاش ومنع تكرار الطلبات المتزامنة)
   Future<List<HomeBannerItem>> fetchBanners(
     ApiClient apiClient, {
+    String? placement,
+    bool forceRefresh = false,
     CancelToken? cancelToken,
   }) async {
-    try {
-      final response = await apiClient.get<dynamic>(
-        '/api/v1/banners',
-        cancelToken: cancelToken,
-      );
-      final data = response.data;
-      if (data is Map<String, dynamic> && data['data'] is List) {
-        final list = data['data'] as List;
-        return list
-            .whereType<Map<String, dynamic>>()
-            .map(HomeBannerItem.fromJson)
-            .toList();
+    final cacheKey = placement ?? '__all__';
+    if (!forceRefresh) {
+      final cached = _placementCache[cacheKey];
+      if (cached != null && cached.expiresAt.isAfter(DateTime.now())) {
+        return cached.items;
       }
-      return const [];
-    } catch (e) {
-      debugPrint('[HomeService] Error fetching banners from API: $e');
-      return const [];
     }
+
+    final existing = _inFlightPlacements[cacheKey];
+    if (existing != null) {
+      return existing;
+    }
+
+    final future = () async {
+      try {
+        final response = await apiClient.get<dynamic>(
+          '/api/v1/banners',
+          queryParameters: placement != null ? {'placement': placement} : null,
+          options: forceRefresh
+              ? Options(headers: {'Cache-Control': 'no-cache'})
+              : null,
+          cancelToken: cancelToken,
+        );
+        final data = response.data;
+        if (data is Map<String, dynamic> && data['data'] is List) {
+          final items = (data['data'] as List)
+              .whereType<Map<String, dynamic>>()
+              .map(HomeBannerItem.fromJson)
+              .toList();
+          _placementCache[cacheKey] = (
+            expiresAt: DateTime.now().add(_placementCacheTtl),
+            items: items,
+          );
+          return items;
+        }
+        return const <HomeBannerItem>[];
+      } catch (e) {
+        debugPrint('[HomeService] Error fetching banners from API: $e');
+        return const <HomeBannerItem>[];
+      } finally {
+        _inFlightPlacements.remove(cacheKey);
+      }
+    }();
+
+    _inFlightPlacements[cacheKey] = future;
+    return future;
   }
 }

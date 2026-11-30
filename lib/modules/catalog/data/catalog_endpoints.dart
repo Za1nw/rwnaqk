@@ -3,7 +3,7 @@ class CatalogEndpoints {
   CatalogEndpoints._();
 
   /// قائمة المنتجات العامة والبحث والفلترة
-  /// 
+  ///
   /// - الطريقة: **GET**
   /// - المسار: `/api/v1/products`
   /// - المعاملات المدعومة (Query Parameters):
@@ -18,8 +18,11 @@ class CatalogEndpoints {
   ///   - `limit` أو `per_page`: عدد العناصر في الصفحة الواحدة
   static const String products = '/api/v1/products';
 
+  /// اقتراحات البحث الديناميكية من الكتالوج
+  static const String productSuggestions = '/api/v1/products/suggestions';
+
   /// تفاصيل منتج محدد مع كافة خياراته وتوليفاته ومعرض صوره
-  /// 
+  ///
   /// - الطريقة: **GET**
   /// - المسار: `/api/v1/products/{id}`
   /// - المعاملات:
@@ -28,7 +31,7 @@ class CatalogEndpoints {
   static String productDetails(String id) => '/api/v1/products/$id';
 
   /// مراجعات وتقييمات منتج محدد أو إضافة مراجعة جديدة
-  /// 
+  ///
   /// - الطريقة: **GET** (لجلب المراجعات) | **POST** (لإرسال مراجعة جديدة)
   /// - المسار: `/api/v1/products/{id}/reviews`
   /// - المعاملات:
@@ -39,7 +42,7 @@ class CatalogEndpoints {
   static String productReviews(String id) => '/api/v1/products/$id/reviews';
 
   /// قائمة الأقسام والتصنيفات للمتجر
-  /// 
+  ///
   /// - الطريقة: **GET**
   /// - المسار: `/api/v1/categories`
   /// - المعاملات المدعومة (Query Parameters):
@@ -49,12 +52,22 @@ class CatalogEndpoints {
   ///   - `tree`: جلب شجرة التصنيفات الكاملة مع أبنائها
   static const String categories = '/api/v1/categories';
 
+  /// سلسلة الآباء لتصنيف محدد من الجذر حتى التصنيف المستهدف
+  static String categoryAncestors(String id) =>
+      '/api/v1/categories/$id/ancestors';
+
   /// قائمة العلامات التجارية والماركات المتاحة
-  /// 
+  ///
   /// - الطريقة: **GET**
   /// - المسار: `/api/v1/brands`
   /// - المعاملات المدعومة (Query Parameters):
   ///   - `is_featured`: الماركات المميزة فقط
   ///   - `search`: بحث في أسماء الماركات
   static const String brands = '/api/v1/brands';
+
+  /// قائمة التشكيلات الموسمية والتسويقية المتاحة
+  static const String collections = '/api/v1/collections';
+
+  /// تفاصيل تشكيلة محددة عبر الـ Slug مع منتجاتها المرقمة
+  static String collectionDetails(String slug) => '/api/v1/collections/$slug';
 }

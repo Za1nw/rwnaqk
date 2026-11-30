@@ -15,26 +15,39 @@ class AppQueryChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsetsDirectional.fromSTEB(10, 6, 8, 6),
+      padding: const EdgeInsetsDirectional.fromSTEB(12, 7, 10, 7),
       decoration: BoxDecoration(
-        color: context.input.withValues(alpha: context.isDark ? 0.65 : 1.0),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: context.border.withValues(alpha: 0.35)),
+        color: context.primary.withValues(alpha: context.isDark ? 0.18 : 0.08),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: context.primary.withValues(alpha: context.isDark ? 0.35 : 0.25),
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          Icon(Icons.search_rounded, size: 15, color: context.primary),
+          const SizedBox(width: 6),
           Text(
             text,
             style: TextStyle(
               color: context.primary,
               fontWeight: FontWeight.w800,
+              fontSize: 13,
             ),
           ),
           const SizedBox(width: 6),
-          GestureDetector(
+          InkWell(
+            borderRadius: BorderRadius.circular(999),
             onTap: onRemove,
-            child: Icon(Icons.close, size: 16, color: context.mutedForeground),
+            child: Padding(
+              padding: const EdgeInsets.all(2),
+              child: Icon(
+                Icons.close_rounded,
+                size: 16,
+                color: context.primary,
+              ),
+            ),
           ),
         ],
       ),

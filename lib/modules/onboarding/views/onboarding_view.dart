@@ -70,16 +70,22 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   void _onGetStarted() {
-    unawaited(ref.read(onboardingCompletionProvider.notifier).completeOnboarding());
+    unawaited(
+      ref.read(onboardingCompletionProvider.notifier).completeOnboarding(),
+    );
 
-    final isAuthenticated = ref.read(isAuthenticatedProvider);
-    final destination = isAuthenticated ? AppRoutes.main : AppRoutes.login;
+    final session = ref.read(authSessionProvider);
+    final destination = (session.isAuthenticated || session.isGuest)
+        ? AppRoutes.main
+        : AppRoutes.login;
 
     AppNav.offAllNamed(destination);
   }
 
   void _onHaveAccount() {
-    unawaited(ref.read(onboardingCompletionProvider.notifier).completeOnboarding());
+    unawaited(
+      ref.read(onboardingCompletionProvider.notifier).completeOnboarding(),
+    );
     AppNav.toNamed(AppRoutes.login);
   }
 
@@ -101,11 +107,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               color: Colors.transparent,
               child: Container(
                 decoration: BoxDecoration(
-                  color: context.card.withValues(alpha: context.isDark ? .62 : .48),
-                  border: Border.all(color: context.border.withValues(alpha: .18)),
+                  color: context.card.withValues(
+                    alpha: context.isDark ? .62 : .48,
+                  ),
+                  border: Border.all(
+                    color: context.border.withValues(alpha: .18),
+                  ),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: context.isDark ? .25 : .10),
+                      color: Colors.black.withValues(
+                        alpha: context.isDark ? .25 : .10,
+                      ),
                       offset: const Offset(0, 18),
                       blurRadius: 32,
                     ),
@@ -152,10 +164,7 @@ class _TopBar extends StatelessWidget {
   final bool isLast;
   final VoidCallback onSkip;
 
-  const _TopBar({
-    required this.isLast,
-    required this.onSkip,
-  });
+  const _TopBar({required this.isLast, required this.onSkip});
 
   @override
   Widget build(BuildContext context) {
@@ -258,11 +267,7 @@ class _OnboardingPage extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            _IconBadge(
-              icon: icon,
-              size: iconWrap,
-              inner: iconInner,
-            ),
+            _IconBadge(icon: icon, size: iconWrap, inner: iconInner),
             const SizedBox(height: 20),
             Text(
               title,
@@ -341,11 +346,7 @@ class _IconBadge extends StatelessWidget {
               width: 1.2,
             ),
           ),
-          child: Icon(
-            icon,
-            color: context.primary,
-            size: inner * 0.52,
-          ),
+          child: Icon(icon, color: context.primary, size: inner * 0.52),
         ),
       ),
     );
@@ -372,10 +373,7 @@ class _BottomBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        _Dots(
-          count: totalSlides,
-          index: pageIndex,
-        ),
+        _Dots(count: totalSlides, index: pageIndex),
         const SizedBox(height: 14),
         AppButton(
           text: (isLast ? Tk.onboardingGetStarted : Tk.onboardingNext).tr,
@@ -410,7 +408,9 @@ class _Dots extends StatelessWidget {
           width: active ? 22 : 7,
           height: 7,
           decoration: BoxDecoration(
-            color: active ? context.primary : context.border.withValues(alpha: .55),
+            color: active
+                ? context.primary
+                : context.border.withValues(alpha: .55),
             borderRadius: BorderRadius.circular(99),
             boxShadow: active
                 ? [

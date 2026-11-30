@@ -8,6 +8,7 @@ class HomeCategoryItem {
   final String? parentId;
   final bool isFeatured;
   final bool isTop;
+  final bool hasChildren;
 
   const HomeCategoryItem({
     required this.id,
@@ -17,6 +18,7 @@ class HomeCategoryItem {
     this.parentId,
     this.isFeatured = false,
     this.isTop = false,
+    this.hasChildren = false,
   });
 
   static String resolveImageUrl(String? raw) {
@@ -81,6 +83,7 @@ class HomeCategoryItem {
       parentId: json['parent_id']?.toString(),
       isFeatured: json['is_featured'] == true,
       isTop: json['is_top'] == true,
+      hasChildren: json['has_children'] == true || json['has_children'] == 1,
     );
   }
 }

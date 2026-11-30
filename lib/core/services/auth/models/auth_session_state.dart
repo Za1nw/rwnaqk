@@ -3,6 +3,9 @@ import 'package:rwnaqk_frontend/modules/customer/data/models/customer_model.dart
 
 /// حالات جلسة المصادقة المعتمدة هندسياً
 enum AuthSessionStatus {
+  /// التطبيق يتحقق من حالة الجلسة عند الإقلاع
+  initializing,
+
   /// الجلسة غير مصادقة ولا يوجد توكن صالح
   unauthenticated,
 
@@ -23,6 +26,9 @@ enum AuthSessionStatus {
 
   /// تعذر الاتصال بالخادم أو انقطاع الإنترنت عند فحص الجلسة
   serverError,
+
+  /// تعذر التحقق من أمان التطبيق وحمايته عبر App Check
+  appCheckFailed,
 
   /// الجلسة مصادقة بالكامل ومؤكدة مع الخادم
   authenticated,
@@ -71,6 +77,18 @@ class AuthSessionState {
   bool get isAuthenticated =>
       !isBanned && status == AuthSessionStatus.authenticated;
 
+  /// التحقق هل التطبيق في مرحلة التهيئة الأولية للجلسة
+  bool get isInitializing => status == AuthSessionStatus.initializing;
+
+  /// التحقق هل الجلسة قيد الفحص أو المصادقة حالياً
+  bool get isCheckingSession =>
+      isInitializing ||
+      isBootstrapping ||
+      status == AuthSessionStatus.authenticating;
+
+  /// التحقق هل الجلسة مصادقة ومؤكدة بالكامل (ليست قيد الفحص)
+  bool get isVerifiedAuthenticated => isAuthenticated && !isBootstrapping;
+
   /// التحقق هل الجلسة في وضع الضيف
   bool get isGuest => status == AuthSessionStatus.guest;
 
@@ -84,6 +102,9 @@ class AuthSessionState {
 
   /// التحقق هل هناك خطأ في الاتصال بالخادم
   bool get hasServerError => status == AuthSessionStatus.serverError;
+
+  /// التحقق هل تعذر التحقق من أمان التطبيق
+  bool get isAppCheckFailed => status == AuthSessionStatus.appCheckFailed;
 
   /// معرف العميل المسجل كنص
   String? get customerId => customer?.id.toString();
@@ -110,10 +131,10 @@ class AuthSessionState {
           ? null
           : (twoFactorPayload ?? this.twoFactorPayload),
       sessionGeneration: sessionGeneration ?? this.sessionGeneration,
-      errorMessage:
-          clearErrorMessage ? null : (errorMessage ?? this.errorMessage),
+      errorMessage: clearErrorMessage
+          ? null
+          : (errorMessage ?? this.errorMessage),
       isBootstrapping: isBootstrapping ?? this.isBootstrapping,
     );
   }
 }
-

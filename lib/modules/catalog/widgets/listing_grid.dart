@@ -28,14 +28,9 @@ class ListingGridSliver extends StatelessWidget {
           final tileWidth =
               (constraints.crossAxisExtent - totalSpacing) / crossAxisCount;
 
-          double tileHeight;
-          if (tileWidth <= 150) {
-            tileHeight = tileWidth * 1.90;
-          } else if (tileWidth <= 180) {
-            tileHeight = tileWidth * 1.70;
-          } else {
-            tileHeight = tileWidth * 1.60;
-          }
+          final imageHeight = (tileWidth - 2) / 0.84;
+          final infoHeight = tileWidth < 165 ? 124.0 : 130.0;
+          final tileHeight = imageHeight + infoHeight;
 
           return SliverGrid(
             delegate: SliverChildBuilderDelegate((context, index) {

@@ -36,16 +36,16 @@ class SettingsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final customer = ref.watch(currentCustomerProvider);
-    final authSession = ref.watch(authSessionProvider);
+    final access = ref.watch(accountViewAccessProvider);
+    final isAuthenticated = access == AccountViewAccessState.authenticated;
+    final isCheckingSession = access == AccountViewAccessState.checkingSession;
+    final customer = isAuthenticated
+        ? ref.watch(currentCustomerProvider)
+        : null;
     final settings = ref.watch(customerSettingsProvider);
     final settingsNotifier = ref.read(customerSettingsProvider.notifier);
     final currentTheme = ref.watch(appThemeModeProvider);
     final currentLocale = ref.watch(appLocaleProvider);
-    final allOrders = ref.watch(ordersProvider).orders;
-    final ordersCount = allOrders.length;
-    final twoFactorState = ref.watch(twoFactorSettingsNotifierProvider);
-    final is2FaEnabled = twoFactorState.isEnabled;
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -54,43 +54,10 @@ class SettingsScreen extends ConsumerWidget {
     final String displayName = (firstName != null && firstName.isNotEmpty)
         ? firstName
         : ((fullName != null && fullName.isNotEmpty)
-            ? fullName.split(RegExp(r'\s+')).first
-            : '');
+              ? fullName.split(RegExp(r'\s+')).first
+              : '');
 
     final phone = customer?.phone?.trim() ?? '';
-
-    final pendingCount = allOrders
-        .where(
-          (o) =>
-              o.status.toLowerCase().contains('pending') ||
-              o.status.contains('انتظار'),
-        )
-        .length;
-    final processingCount = allOrders
-        .where(
-          (o) =>
-              o.status.toLowerCase().contains('process') ||
-              o.status.contains('تجهيز'),
-        )
-        .length;
-    final shippingCount = allOrders
-        .where(
-          (o) =>
-              o.status.toLowerCase().contains('ship') ||
-              o.status.contains('طريق'),
-        )
-        .length;
-    final reviewCount = allOrders
-        .where(
-          (o) =>
-              o.status.toLowerCase().contains('deliver') ||
-              o.status.contains('تقييم'),
-        )
-        .length;
-
-    final walletText = customer?.walletBalance != null
-        ? '${customer!.walletBalance!.toStringAsFixed(0)} ر.ي'
-        : '0 ر.ي';
 
     String themeBadge;
     switch (currentTheme) {
@@ -110,12 +77,18 @@ class SettingsScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: context.background,
       body: SafeArea(
+        bottom: false,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(
             parent: BouncingScrollPhysics(),
           ),
-          // حشوة سفلية كافية (120px) تضمن عدم تغطية شريط التنقل السفلي العائم لأي عنصر
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 120),
+          // حشوة سفلية كافية تضمن عدم تغطية شريط التنقل السفلي العائم لأي عنصر
+          padding: EdgeInsets.fromLTRB(
+            16,
+            12,
+            16,
+            120 + MediaQuery.paddingOf(context).bottom,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -169,8 +142,10 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ),
 
-              // 2. بطاقة العضوية الملكية الفاخرة للعميل (أو بطاقة الزائر/حالة انقطاع الاتصال)
-              if (customer != null)
+              // 2. بطاقة العضوية أو حالة التحقق أو الزائر
+              if (isCheckingSession)
+                const _CheckingSessionProfileHeader()
+              else if (isAuthenticated && customer != null)
                 SettingsUserHeader(
                   name: displayName,
                   phone: phone,
@@ -180,7 +155,7 @@ class SettingsScreen extends ConsumerWidget {
                   onTap: () => AppNav.toNamed(AppRoutes.profile),
                   onEdit: () => AppNav.toNamed(AppRoutes.editProfile),
                 )
-              else if (authSession.isAuthenticated)
+              else if (isAuthenticated)
                 _OfflineProfileHeader(
                   onRetry: () =>
                       ref.read(authSessionProvider.notifier).bootstrapSession(),
@@ -189,52 +164,15 @@ class SettingsScreen extends ConsumerWidget {
                 _GuestProfileHeader(
                   onLogin: () => AppNav.toNamed(AppRoutes.login),
                 ),
+
+              // 3-5. أقسام التجارة والحساب للمستخدم المسجل والمؤكد فقط
+              if (isAuthenticated) ...[
+                const SizedBox(height: 16),
+                const _AuthenticatedCommerceSections(),
+              ],
               const SizedBox(height: 16),
 
-              // 3. مركز متابعة الطلبات والشحنات
-              EcommerceOrdersHub(
-                totalOrders: ordersCount,
-                pendingCount: pendingCount,
-                processingCount: processingCount,
-                shippingCount: shippingCount,
-                reviewCount: reviewCount,
-                onAllOrders: () => AppNav.toNamed(AppRoutes.orders),
-              ),
-              const SizedBox(height: 16),
-
-              // 4. المحفظة والمكافآت
-              EcommerceWalletHub(
-                walletBalance: walletText,
-                activeCouponsCount: '0 كوبونات',
-                loyaltyPoints: '0 نقطة',
-                onWalletTap: () {},
-                onCouponsTap: () {},
-                onPointsTap: () {},
-              ),
-              const SizedBox(height: 16),
-
-              // 5. إدارة الشحن والعناوين والمفضلة
-              SettingsGroupCard(
-                title: 'تفضيلات التسوق والشحن',
-                icon: Icons.shopping_bag_outlined,
-                children: [
-                  SettingsListTile(
-                    icon: Icons.location_on_outlined,
-                    title: Tk.settingsAddresses.tr,
-                    subtitle: 'إدارة وتعديل عناوين التوصيل والاستلام',
-                    onTap: () => AppNav.toNamed(AppRoutes.addresses),
-                  ),
-                  SettingsListTile(
-                    icon: Icons.favorite_border_rounded,
-                    title: Tk.wishlistTitle.tr,
-                    subtitle: 'استعراض قائمة المنتجات المفضلة',
-                    onTap: () => AppNav.toNamed(AppRoutes.wishlist),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-
-              // 6. تفضيلات التطبيق (الثيم، اللغة، الإشعارات)
+              // 6. تفضيلات التطبيق (الثيم، اللغة، الإشعارات) — متاحة للجميع
               SettingsGroupCard(
                 title: 'تفضيلات ومظهر التطبيق',
                 icon: Icons.tune_rounded,
@@ -259,14 +197,14 @@ class SettingsScreen extends ConsumerWidget {
                     icon: currentTheme == ThemeMode.dark
                         ? Icons.dark_mode_outlined
                         : (currentTheme == ThemeMode.light
-                            ? Icons.light_mode_outlined
-                            : Icons.brightness_auto_outlined),
+                              ? Icons.light_mode_outlined
+                              : Icons.brightness_auto_outlined),
                     title: Tk.settingsDarkMode.tr,
                     subtitle: currentTheme == ThemeMode.dark
                         ? 'الوضع الليلي (داكن)'
                         : (currentTheme == ThemeMode.light
-                            ? 'الوضع النهاري (فاتح)'
-                            : 'تلقائي (حسب الجهاز)'),
+                              ? 'الوضع النهاري (فاتح)'
+                              : 'تلقائي (حسب الجهاز)'),
                     onTap: () => ThemeModeSelectionSheet.show(context),
                     trailing: Container(
                       padding: const EdgeInsets.symmetric(
@@ -274,14 +212,14 @@ class SettingsScreen extends ConsumerWidget {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: (isDark ? BrandColors.gold : BrandColors.burgundy)
-                            .withValues(alpha: 0.10),
+                        color:
+                            (isDark ? BrandColors.gold : BrandColors.burgundy)
+                                .withValues(alpha: 0.10),
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
-                          color: (isDark
-                                  ? BrandColors.gold
-                                  : BrandColors.burgundy)
-                              .withValues(alpha: 0.30),
+                          color:
+                              (isDark ? BrandColors.gold : BrandColors.burgundy)
+                                  .withValues(alpha: 0.30),
                           width: 1,
                         ),
                       ),
@@ -325,14 +263,14 @@ class SettingsScreen extends ConsumerWidget {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: (isDark ? BrandColors.gold : BrandColors.burgundy)
-                            .withValues(alpha: 0.10),
+                        color:
+                            (isDark ? BrandColors.gold : BrandColors.burgundy)
+                                .withValues(alpha: 0.10),
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
-                          color: (isDark
-                                  ? BrandColors.gold
-                                  : BrandColors.burgundy)
-                              .withValues(alpha: 0.30),
+                          color:
+                              (isDark ? BrandColors.gold : BrandColors.burgundy)
+                                  .withValues(alpha: 0.30),
                           width: 1,
                         ),
                       ),
@@ -363,79 +301,14 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                 ],
               ),
+              // 7. قسم الأمان وحماية الحساب (للمستخدم المسجل فقط)
+              if (isAuthenticated) ...[
+                const SizedBox(height: 16),
+                const _AuthenticatedSecuritySection(),
+              ],
               const SizedBox(height: 16),
 
-              // 7. قسم الأمان وحماية الحساب
-              SettingsGroupCard(
-                title: 'الأمان وحماية الحساب',
-                icon: Icons.shield_outlined,
-                children: [
-                  SettingsListTile(
-                    icon: Icons.lock_outline_rounded,
-                    title: 'كلمة المرور والأمان',
-                    subtitle: 'تغيير كلمة المرور وإدارة الجلسات والأجهزة النشطة',
-                    onTap: () => AppNav.toNamed(AppRoutes.passwordAndSecurity),
-                  ),
-                  SettingsListTile(
-                    icon: Icons.fingerprint_rounded,
-                    title: 'المصادقة الثنائية ومفاتيح المرور',
-                    subtitle: is2FaEnabled
-                        ? 'المصادقة الثنائية ومفاتيح المرور مفعلة بحسابك'
-                        : 'تأمين الحساب برمز التحقق وتطبيق المصادقة وبصمة الإصبع أو قفل الهاتف',
-                    onTap: () => AppNav.toNamed(AppRoutes.twoFactorAndPasskeys),
-                    trailing: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: (is2FaEnabled
-                                ? const Color(0xFF10B981)
-                                : BrandColors.gold)
-                            .withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: (is2FaEnabled
-                                  ? const Color(0xFF10B981)
-                                  : BrandColors.gold)
-                              .withValues(alpha: 0.35),
-                          width: 1,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            is2FaEnabled ? 'مفعلة' : 'إعداد',
-                            style: AppTextTheme.cairo(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w800,
-                              color: is2FaEnabled
-                                  ? const Color(0xFF10B981)
-                                  : (isDark
-                                      ? BrandColors.gold
-                                      : BrandColors.burgundy),
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          Icon(
-                            Icons.chevron_left_rounded,
-                            size: 16,
-                            color: is2FaEnabled
-                                ? const Color(0xFF10B981)
-                                : (isDark
-                                    ? BrandColors.gold
-                                    : BrandColors.burgundy),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-
-              // 8. مجموعة الدعم والخدمات
+              // 8. مجموعة الدعم والخدمات — متاحة للجميع
               SettingsGroupCard(
                 title: Tk.settingsSupport.tr,
                 icon: Icons.support_agent_outlined,
@@ -454,30 +327,14 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
 
-              // 8. منطقة تسجيل الخروج
-              SettingsGroupCard(
-                title: 'إدارة الجلسة',
-                icon: Icons.security_outlined,
-                children: [
-                  SettingsListTile(
-                    icon: Icons.logout_rounded,
-                    title: Tk.settingsLogout.tr,
-                    subtitle: Tk.settingsLogoutSubtitle.tr,
-                    isDestructive: true,
-                    showChevron: false,
-                    trailing: Icon(
-                      Icons.logout_rounded,
-                      color: isDark
-                          ? const Color(0xFFFFB4AB)
-                          : const Color(0xFFB42318),
-                      size: 20,
-                    ),
-                    onTap: () => _confirmLogout(context, ref),
-                  ),
-                ],
-              ),
+              // 9. منطقة تسجيل الخروج (للمستخدم المسجل فقط)
+              if (isAuthenticated) ...[
+                const SizedBox(height: 16),
+                _AuthenticatedSessionSection(
+                  onLogout: () => _confirmLogout(context, ref),
+                ),
+              ],
               const SizedBox(height: 26),
 
               // 9. تذييل وهوية المتجر
@@ -588,14 +445,8 @@ class _OfflineProfileHeader extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: isDark
-              ? [
-                  const Color(0xFF3B1525),
-                  const Color(0xFF260815),
-                ]
-              : [
-                  const Color(0xFF5E102F),
-                  const Color(0xFF380017),
-                ],
+              ? [const Color(0xFF3B1525), const Color(0xFF260815)]
+              : [const Color(0xFF5E102F), const Color(0xFF380017)],
         ),
         border: Border.all(
           color: BrandColors.gold.withValues(alpha: 0.35),
@@ -711,14 +562,8 @@ class _GuestProfileHeader extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: isDark
-              ? [
-                  const Color(0xFF38081D),
-                  const Color(0xFF220310),
-                ]
-              : [
-                  const Color(0xFF6B0733),
-                  const Color(0xFF45011F),
-                ],
+              ? [const Color(0xFF38081D), const Color(0xFF220310)]
+              : [const Color(0xFF6B0733), const Color(0xFF45011F)],
         ),
         border: Border.all(
           color: BrandColors.gold.withValues(alpha: 0.35),
@@ -805,3 +650,238 @@ class _GuestProfileHeader extends StatelessWidget {
   }
 }
 
+/// بطاقة محايدة تظهر أثناء التحقق من الجلسة لمنع ظهور خيارات الحساب أو الزائر بشكل خاطف
+class _CheckingSessionProfileHeader extends StatelessWidget {
+  const _CheckingSessionProfileHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        color: context.card,
+        border: Border.all(
+          color: context.border.withValues(alpha: isDark ? 0.35 : 0.45),
+          width: 1,
+        ),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 24,
+            height: 24,
+            child: CircularProgressIndicator(
+              strokeWidth: 2.2,
+              color: isDark ? BrandColors.gold : BrandColors.burgundy,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'جاري التحقق من الجلسة...',
+              style: AppTextTheme.cairo(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: isDark
+                    ? AppColors.textSecondaryDark
+                    : AppColors.textSecondaryLight,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// أقسام التجارة والحساب المخصصة للمستخدم المسجل والمؤكد فقط
+class _AuthenticatedCommerceSections extends ConsumerWidget {
+  const _AuthenticatedCommerceSections();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final customer = ref.watch(currentCustomerProvider);
+    final allOrders = ref.watch(ordersProvider).orders;
+    final ordersCount = allOrders.length;
+
+    final pendingCount = allOrders
+        .where(
+          (o) =>
+              o.status.toLowerCase().contains('pending') ||
+              o.status.contains('انتظار'),
+        )
+        .length;
+    final processingCount = allOrders
+        .where(
+          (o) =>
+              o.status.toLowerCase().contains('process') ||
+              o.status.contains('تجهيز'),
+        )
+        .length;
+    final shippingCount = allOrders
+        .where(
+          (o) =>
+              o.status.toLowerCase().contains('ship') ||
+              o.status.contains('طريق'),
+        )
+        .length;
+    final reviewCount = allOrders
+        .where(
+          (o) =>
+              o.status.toLowerCase().contains('deliver') ||
+              o.status.contains('تقييم'),
+        )
+        .length;
+
+    final walletText = customer?.walletBalance != null
+        ? '${customer!.walletBalance!.toStringAsFixed(0)} ر.ي'
+        : '0 ر.ي';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        EcommerceOrdersHub(
+          totalOrders: ordersCount,
+          pendingCount: pendingCount,
+          processingCount: processingCount,
+          shippingCount: shippingCount,
+          reviewCount: reviewCount,
+          onAllOrders: () => AppNav.toNamed(AppRoutes.orders),
+        ),
+        const SizedBox(height: 16),
+        EcommerceWalletHub(
+          walletBalance: walletText,
+          activeCouponsCount: '0 كوبونات',
+          loyaltyPoints: '0 نقطة',
+          onWalletTap: () {},
+          onCouponsTap: () {},
+          onPointsTap: () {},
+        ),
+        const SizedBox(height: 16),
+        SettingsGroupCard(
+          title: 'تفضيلات التسوق والشحن',
+          icon: Icons.shopping_bag_outlined,
+          children: [
+            SettingsListTile(
+              icon: Icons.location_on_outlined,
+              title: Tk.settingsAddresses.tr,
+              subtitle: 'إدارة وتعديل عناوين التوصيل والاستلام',
+              onTap: () => AppNav.toNamed(AppRoutes.addresses),
+            ),
+            SettingsListTile(
+              icon: Icons.favorite_border_rounded,
+              title: Tk.wishlistTitle.tr,
+              subtitle: 'استعراض قائمة المنتجات المفضلة',
+              onTap: () => AppNav.toNamed(AppRoutes.wishlist),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// قسم الأمان وحماية الحساب المخصص للمستخدم المسجل فقط
+class _AuthenticatedSecuritySection extends ConsumerWidget {
+  const _AuthenticatedSecuritySection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final twoFactorState = ref.watch(twoFactorSettingsNotifierProvider);
+    final is2FaEnabled = twoFactorState.isEnabled;
+
+    return SettingsGroupCard(
+      title: 'الأمان وحماية الحساب',
+      icon: Icons.shield_outlined,
+      children: [
+        SettingsListTile(
+          icon: Icons.lock_outline_rounded,
+          title: 'كلمة المرور والأمان',
+          subtitle: 'تغيير كلمة المرور وإدارة الجلسات والأجهزة النشطة',
+          onTap: () => AppNav.toNamed(AppRoutes.passwordAndSecurity),
+        ),
+        SettingsListTile(
+          icon: Icons.security_rounded,
+          title: 'المصادقة الثنائية',
+          subtitle: is2FaEnabled
+              ? 'المصادقة الثنائية مفعلة بحسابك'
+              : 'تأمين الحساب برمز التحقق وتطبيق المصادقة (2FA)',
+          onTap: () => AppNav.toNamed(AppRoutes.twoFactorAndPasskeys),
+          trailing: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: (is2FaEnabled ? const Color(0xFF10B981) : BrandColors.gold)
+                  .withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color:
+                    (is2FaEnabled ? const Color(0xFF10B981) : BrandColors.gold)
+                        .withValues(alpha: 0.35),
+                width: 1,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  is2FaEnabled ? 'مفعلة' : 'إعداد',
+                  style: AppTextTheme.cairo(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: is2FaEnabled
+                        ? const Color(0xFF10B981)
+                        : (isDark ? BrandColors.gold : BrandColors.burgundy),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Icon(
+                  Icons.chevron_left_rounded,
+                  size: 16,
+                  color: is2FaEnabled
+                      ? const Color(0xFF10B981)
+                      : (isDark ? BrandColors.gold : BrandColors.burgundy),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// قسم إدارة الجلسة وتسجيل الخروج المخصص للمستخدم المسجل فقط
+class _AuthenticatedSessionSection extends StatelessWidget {
+  final VoidCallback onLogout;
+
+  const _AuthenticatedSessionSection({required this.onLogout});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return SettingsGroupCard(
+      title: 'إدارة الجلسة',
+      icon: Icons.security_outlined,
+      children: [
+        SettingsListTile(
+          icon: Icons.logout_rounded,
+          title: Tk.settingsLogout.tr,
+          subtitle: Tk.settingsLogoutSubtitle.tr,
+          isDestructive: true,
+          showChevron: false,
+          trailing: Icon(
+            Icons.logout_rounded,
+            color: isDark ? const Color(0xFFFFB4AB) : const Color(0xFFB42318),
+            size: 20,
+          ),
+          onTap: onLogout,
+        ),
+      ],
+    );
+  }
+}

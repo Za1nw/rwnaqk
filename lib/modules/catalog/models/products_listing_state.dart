@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:rwnaqk_frontend/modules/catalog/controllers/products_listing_service.dart';
+import 'package:rwnaqk_frontend/modules/catalog/data/models/filter_facets_model.dart';
 import 'package:rwnaqk_frontend/modules/catalog/widgets/app_filter_sheet.dart';
 import 'package:rwnaqk_frontend/modules/home/data/models/home_product_item.dart';
 
@@ -20,6 +21,11 @@ class ProductsListingState {
     this.filterResult,
     this.activeFilterCount = 0,
     this.categoryId,
+    this.brandId,
+    this.searchQuery,
+    this.isFlashSale,
+    this.facets,
+    this.totalCount,
   });
 
   final List<HomeProductItem> items;
@@ -35,6 +41,11 @@ class ProductsListingState {
   final AppFilterResult? filterResult;
   final int activeFilterCount;
   final String? categoryId;
+  final int? brandId;
+  final String? searchQuery;
+  final bool? isFlashSale;
+  final FilterFacets? facets;
+  final int? totalCount;
 
   factory ProductsListingState.initial() {
     return const ProductsListingState(
@@ -51,6 +62,11 @@ class ProductsListingState {
       filterResult: null,
       activeFilterCount: 0,
       categoryId: null,
+      brandId: null,
+      searchQuery: null,
+      isFlashSale: null,
+      facets: null,
+      totalCount: null,
     );
   }
 
@@ -67,7 +83,12 @@ class ProductsListingState {
     ListingSort? sort,
     AppFilterResult? Function()? filterResult,
     int? activeFilterCount,
-    String? categoryId,
+    String? Function()? categoryId,
+    int? Function()? brandId,
+    String? Function()? searchQuery,
+    bool? Function()? isFlashSale,
+    FilterFacets? Function()? facets,
+    int? Function()? totalCount,
   }) {
     return ProductsListingState(
       items: items ?? this.items,
@@ -82,7 +103,12 @@ class ProductsListingState {
       sort: sort ?? this.sort,
       filterResult: filterResult != null ? filterResult() : this.filterResult,
       activeFilterCount: activeFilterCount ?? this.activeFilterCount,
-      categoryId: categoryId ?? this.categoryId,
+      categoryId: categoryId != null ? categoryId() : this.categoryId,
+      brandId: brandId != null ? brandId() : this.brandId,
+      searchQuery: searchQuery != null ? searchQuery() : this.searchQuery,
+      isFlashSale: isFlashSale != null ? isFlashSale() : this.isFlashSale,
+      facets: facets != null ? facets() : this.facets,
+      totalCount: totalCount != null ? totalCount() : this.totalCount,
     );
   }
 
@@ -101,7 +127,13 @@ class ProductsListingState {
         other.errorMessage == errorMessage &&
         other.sort == sort &&
         other.filterResult == filterResult &&
-        other.activeFilterCount == activeFilterCount;
+        other.activeFilterCount == activeFilterCount &&
+        other.categoryId == categoryId &&
+        other.brandId == brandId &&
+        other.searchQuery == searchQuery &&
+        other.isFlashSale == isFlashSale &&
+        other.facets == facets &&
+        other.totalCount == totalCount;
   }
 
   @override
@@ -118,5 +150,11 @@ class ProductsListingState {
     sort,
     filterResult,
     activeFilterCount,
+    categoryId,
+    brandId,
+    searchQuery,
+    isFlashSale,
+    facets,
+    totalCount,
   );
 }

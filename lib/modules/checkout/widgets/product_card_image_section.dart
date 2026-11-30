@@ -19,13 +19,13 @@ class ProductCardImageSection extends ConsumerWidget {
     required this.item,
     required this.imageUrl,
     required this.radius,
-    this.aspectRatio = 1.12,
+    this.aspectRatio = 0.84,
   });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isFav = ref.watch(wishlistProvider.select((s) => s.isInWishlist(item.id)));
-    final hasDiscount = (item.discountPercent ?? 0) > 0;
+    final discountBadge = item.discountBadgeText;
 
     return AspectRatio(
       aspectRatio: aspectRatio,
@@ -62,11 +62,11 @@ class ProductCardImageSection extends ConsumerWidget {
           ),
 
           // Discount Badge (Direction-Safe Top-Start)
-          if (hasDiscount)
+          if (discountBadge != null)
             PositionedDirectional(
               top: 8,
               start: 8,
-              child: ProductDiscountRibbon(text: '-${item.discountPercent}%'),
+              child: ProductDiscountRibbon(text: discountBadge),
             ),
 
           // Wishlist Action Button (Direction-Safe Top-End)

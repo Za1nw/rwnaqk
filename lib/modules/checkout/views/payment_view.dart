@@ -68,9 +68,17 @@ class PaymentScreen extends ConsumerWidget {
       return false;
     }
 
-    if (!address.isServiceable) {
+    if (address.latitude == null || address.longitude == null) {
       AppToast.warning(
-        'العنوان المختار خارج نطاق التوصيل المدعوم حالياً. يرجى اختيار أو إضافة عنوان آخر.',
+        'العنوان المختار يفتقر إلى إحداثيات الخريطة الدقيقة. يرجى تعديله وتحديد موقعه على الخريطة لمتابعة الطلب.',
+        title: 'الموقع الجغرافي مطلوب',
+      );
+      return false;
+    }
+
+    if (!address.isServiceable || address.coverageStatus == 'out_of_coverage') {
+      AppToast.warning(
+        'العنوان المختار خارج نطاق التوصيل المدعوم حالياً (${address.city} - ${address.postcode}). يرجى اختيار أو إضافة عنوان آخر.',
         title: 'خارج نطاق التوصيل',
       );
       return false;

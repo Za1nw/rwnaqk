@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:rwnaqk_frontend/modules/catalog/data/models/product_collection_item.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,7 @@ import 'package:rwnaqk_frontend/core/widgets/dialogs/guest_auth_prompt_dialog.da
 import 'package:rwnaqk_frontend/modules/cart/providers/cart_providers.dart';
 import 'package:rwnaqk_frontend/modules/cart/views/cart_view.dart';
 import 'package:rwnaqk_frontend/modules/catalog/controllers/products_listing_service.dart';
+import 'package:rwnaqk_frontend/modules/catalog/data/models/filter_facets_model.dart';
 import 'package:rwnaqk_frontend/modules/catalog/data/models/product_review.dart';
 import 'package:rwnaqk_frontend/modules/catalog/data/repositories/products_repository.dart';
 import 'package:rwnaqk_frontend/modules/catalog/providers/catalog_providers.dart';
@@ -92,7 +94,8 @@ class StubWishlistRepository implements IWishlistRepository {
   @override
   Future<List<HomeProductItem>> getWishlist() async => items;
   @override
-  Future<List<String>> getWishlistIds() async => items.map((e) => e.id).toList();
+  Future<List<String>> getWishlistIds() async =>
+      items.map((e) => e.id).toList();
   @override
   Future<bool> toggleWishlist(String productId) async => true;
   @override
@@ -100,15 +103,20 @@ class StubWishlistRepository implements IWishlistRepository {
   @override
   Future<void> removeFromWishlist(String productId) async {}
   @override
-  Future<List<HomeProductItem>> syncWishlist(List<String> productIds) async => items;
+  Future<List<HomeProductItem>> syncWishlist(List<String> productIds) async =>
+      items;
 }
 
 class StubProductsRepository implements IProductsRepository {
   @override
-  Future<HomeProductItem?> getProductById(String id) async => _sampleItem(id: id);
+  Future<HomeProductItem?> getProductById(String id) async =>
+      _sampleItem(id: id);
 
   @override
-  Future<List<ProductReview>> getProductReviews(String productId, {dynamic rawReviews}) async => [];
+  Future<List<ProductReview>> getProductReviews(
+    String productId, {
+    dynamic rawReviews,
+  }) async => [];
 
   @override
   Future<List<HomeProductItem>> getProducts({
@@ -120,22 +128,97 @@ class StubProductsRepository implements IProductsRepository {
     String? categoryId,
     String? search,
     bool? isFeatured,
+    bool? isFlashSale,
     CancelToken? cancelToken,
   }) async => [];
 
   @override
-  Future<List<HomeProductItem>> searchProducts(String query, {CancelToken? cancelToken}) async => [];
+  Future<ProductsEnvelopeResult> getProductsWithFacets({
+    int page = 1,
+    int limit = 10,
+    ListingSort sort = ListingSort.newest,
+    double? minPrice,
+    double? maxPrice,
+    String? categoryId,
+    List<int>? brandIds,
+    Map<int, List<int>>? attributes,
+    bool? inStock,
+    double? minDiscount,
+    double? maxDiscount,
+    bool skipFacets = false,
+    String? search,
+    bool? isFeatured,
+    bool? isFlashSale,
+    String? categoryFacetsMode,
+    bool forceRefresh = false,
+    CancelToken? cancelToken,
+  }) async =>
+      const ProductsEnvelopeResult(items: [], pagination: PaginationMeta());
+
+  @override
+  Future<List<HomeProductItem>> searchProducts(
+    String query, {
+    CancelToken? cancelToken,
+  }) async => [];
 
   @override
   Future<List<HomeCategoryItem>> getCategories({
     String? parentId,
     bool? isFeatured,
     bool? isTop,
+    bool forceRefresh = false,
     CancelToken? cancelToken,
   }) async => [];
+
+  @override
+  Future<List<HomeCategoryItem>> getCategoryAncestors(
+    String categoryId, {
+    bool forceRefresh = false,
+    CancelToken? cancelToken,
+  }) async => [];
+
+  @override
+  Future<List<BrandFacetItem>> getBrands({
+    String? search,
+    bool forceRefresh = false,
+    CancelToken? cancelToken,
+  }) async => [];
+
+  @override
+  Future<PaginatedCollectionsResult> getCollections({
+    String? search,
+    int page = 1,
+    int perPage = 10,
+    CancelToken? cancelToken,
+  }) async => const PaginatedCollectionsResult(
+    items: [],
+    meta: CollectionPaginationMeta(),
+  );
+
+  @override
+  Future<ProductCollectionDetailsResult> getCollectionDetails(
+    String slug, {
+    int page = 1,
+    int perPage = 12,
+    CancelToken? cancelToken,
+  }) async => ProductCollectionDetailsResult(
+    collection: ProductCollectionItem(id: 0, title: '', slug: slug),
+    products: const [],
+    productsMeta: const CollectionPaginationMeta(perPage: 12),
+  );
+
+  @override
+  void invalidateCache({
+    bool categories = true,
+    bool brands = true,
+    bool facets = true,
+  }) {}
 }
 
-HomeProductItem _sampleItem({String id = 'prod-1', String title = 'Test Perfume'}) {
+HomeProductItem _sampleItem({
+  String id = 'prod-1',
+  String title = 'Test Perfume',
+}) {
   return HomeProductItem(
     id: id,
     title: title,
@@ -196,62 +279,77 @@ void main() {
   }
 
   group('FIX-GUEST-03 — Part 1: Cart Access & Guest UX', () {
-    test('Router allows guest to access AppRoutes.cart without redirection', () async {
-      await container.read(authSessionProvider.notifier).enterGuestMode();
-      final route = AppRouter.checkRouteGuards(AppRoutes.cart);
-      expect(route, isNull);
-    });
+    test(
+      'Router allows guest to access AppRoutes.cart without redirection',
+      () async {
+        await container.read(authSessionProvider.notifier).enterGuestMode();
+        final route = AppRouter.checkRouteGuards(AppRoutes.cart);
+        expect(route, isNull);
+      },
+    );
 
-    testWidgets('Guest opens CartScreen and sees Guest Empty State with login CTA', (tester) async {
-      await container.read(authSessionProvider.notifier).enterGuestMode();
-      expect(container.read(authSessionProvider).isGuest, isTrue);
+    testWidgets(
+      'Guest opens CartScreen and sees Guest Empty State with login CTA',
+      (tester) async {
+        await container.read(authSessionProvider.notifier).enterGuestMode();
+        expect(container.read(authSessionProvider).isGuest, isTrue);
 
-      await tester.pumpWidget(buildTestApp(home: const CartScreen()));
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(buildTestApp(home: const CartScreen()));
+        await tester.pumpAndSettle();
 
-      // Guest empty state title and message should be rendered
-      expect(find.text('تسجيل الدخول مطلوب'), findsOneWidget);
-      expect(find.text('يرجى تسجيل الدخول لعرض سلة التسوق الخاصة بك وإتمام عمليات الشراء'), findsOneWidget);
-
-      // Verify CTA button exists
-      final loginBtn = find.text('تسجيل الدخول / إنشاء حساب');
-      expect(loginBtn, findsOneWidget);
-    });
-
-    testWidgets('Guest tapping Login CTA in CartScreen navigates to Login with returnRoute=cart', (tester) async {
-      await container.read(authSessionProvider.notifier).enterGuestMode();
-
-      String? pushedRoute;
-      Object? pushedArgs;
-
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: MaterialApp(
-            navigatorKey: AppNav.navigatorKey,
-            onGenerateRoute: (settings) {
-              pushedRoute = settings.name;
-              pushedArgs = settings.arguments;
-              return MaterialPageRoute(
-                settings: settings,
-                builder: (_) => Scaffold(body: Text('Screen: ${settings.name}')),
-              );
-            },
-            home: const CartScreen(),
+        // Guest empty state title and message should be rendered
+        expect(find.text('تسجيل الدخول مطلوب'), findsOneWidget);
+        expect(
+          find.text(
+            'يرجى تسجيل الدخول لعرض سلة التسوق الخاصة بك وإتمام عمليات الشراء',
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+          findsOneWidget,
+        );
 
-      final loginBtn = find.text('تسجيل الدخول / إنشاء حساب');
-      await tester.tap(loginBtn);
-      await tester.pumpAndSettle();
+        // Verify CTA button exists
+        final loginBtn = find.text('تسجيل الدخول / إنشاء حساب');
+        expect(loginBtn, findsOneWidget);
+      },
+    );
 
-      expect(pushedRoute, AppRoutes.login);
-      expect(pushedArgs, isA<Map<String, dynamic>>());
-      final args = pushedArgs as Map<String, dynamic>;
-      expect(args[AppRouteArgs.returnRoute], AppRoutes.cart);
-    });
+    testWidgets(
+      'Guest tapping Login CTA in CartScreen navigates to Login with returnRoute=cart',
+      (tester) async {
+        await container.read(authSessionProvider.notifier).enterGuestMode();
+
+        String? pushedRoute;
+        Object? pushedArgs;
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              navigatorKey: AppNav.navigatorKey,
+              onGenerateRoute: (settings) {
+                pushedRoute = settings.name;
+                pushedArgs = settings.arguments;
+                return MaterialPageRoute(
+                  settings: settings,
+                  builder: (_) =>
+                      Scaffold(body: Text('Screen: ${settings.name}')),
+                );
+              },
+              home: const CartScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final loginBtn = find.text('تسجيل الدخول / إنشاء حساب');
+        await tester.tap(loginBtn);
+        await tester.pumpAndSettle();
+
+        expect(pushedRoute, AppRoutes.login);
+        expect(pushedArgs, isA<Map<String, dynamic>>());
+        final args = pushedArgs as Map<String, dynamic>;
+        expect(args[AppRouteArgs.returnRoute], AppRoutes.cart);
+      },
+    );
 
     test('Guest opening Cart does NOT create items or mutate state', () async {
       await container.read(authSessionProvider.notifier).enterGuestMode();
@@ -262,45 +360,67 @@ void main() {
       expect(cartState.totalQuantity, 0);
     });
 
-    testWidgets('Authenticated user opens CartScreen and sees normal cart content', (tester) async {
-      await container.read(authSessionProvider.notifier).startSession(
-            accessToken: 'valid_auth_token',
-            customerPayload: const CustomerModel(id: 1, email: 'user@rwnaqk.com'),
-          );
+    testWidgets(
+      'Authenticated user opens CartScreen and sees normal cart content',
+      (tester) async {
+        await container
+            .read(authSessionProvider.notifier)
+            .startSession(
+              accessToken: 'valid_auth_token',
+              customerPayload: const CustomerModel(
+                id: 1,
+                email: 'user@rwnaqk.com',
+              ),
+            );
 
-      // Add item to cart
-      final added = container.read(cartProvider.notifier).addToCart(_sampleItem());
-      expect(added, isTrue);
+        // Add item to cart
+        final added = container
+            .read(cartProvider.notifier)
+            .addToCart(_sampleItem());
+        expect(added, isTrue);
 
-      await tester.pumpWidget(buildTestApp(home: const CartScreen()));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
+        await tester.pumpWidget(buildTestApp(home: const CartScreen()));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
 
-      // Normal cart does NOT show guest empty state
-      expect(find.text('تسجيل الدخول مطلوب'), findsNothing);
-      expect(find.text('Test Perfume'), findsOneWidget);
-    });
+        // Normal cart does NOT show guest empty state
+        expect(find.text('تسجيل الدخول مطلوب'), findsNothing);
+        expect(find.text('Test Perfume'), findsOneWidget);
+      },
+    );
   });
 
   group('FIX-GUEST-03 — Part 2: Orders Access & Guest UX', () {
-    test('Router allows guest to access AppRoutes.orders without redirection', () async {
-      await container.read(authSessionProvider.notifier).enterGuestMode();
-      final route = AppRouter.checkRouteGuards(AppRoutes.orders);
-      expect(route, isNull);
-    });
+    test(
+      'Router allows guest to access AppRoutes.orders without redirection',
+      () async {
+        await container.read(authSessionProvider.notifier).enterGuestMode();
+        final route = AppRouter.checkRouteGuards(AppRoutes.orders);
+        expect(route, isNull);
+      },
+    );
 
-    testWidgets('Guest opens OrdersScreen and sees Orders Guest Empty State', (tester) async {
+    testWidgets('Guest opens OrdersScreen and sees Orders Guest Empty State', (
+      tester,
+    ) async {
       await container.read(authSessionProvider.notifier).enterGuestMode();
 
       await tester.pumpWidget(buildTestApp(home: const OrdersScreen()));
       await tester.pumpAndSettle();
 
       expect(find.text('تسجيل الدخول مطلوب'), findsOneWidget);
-      expect(find.text('يرجى تسجيل الدخول إلى حسابك لمشاهدة قائمة طلباتك وتتبع حالة الشحنات'), findsOneWidget);
+      expect(
+        find.text(
+          'يرجى تسجيل الدخول إلى حسابك لمشاهدة قائمة طلباتك وتتبع حالة الشحنات',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('تسجيل الدخول / إنشاء حساب'), findsOneWidget);
     });
 
-    testWidgets('OrdersScreen initState does NOT call loadOrders() for Guest', (tester) async {
+    testWidgets('OrdersScreen initState does NOT call loadOrders() for Guest', (
+      tester,
+    ) async {
       await container.read(authSessionProvider.notifier).enterGuestMode();
 
       await tester.pumpWidget(buildTestApp(home: const OrdersScreen()));
@@ -311,71 +431,85 @@ void main() {
       expect(container.read(ordersProvider).orders, isEmpty);
     });
 
-    testWidgets('Guest tapping Login CTA in OrdersScreen navigates to Login with returnRoute=orders', (tester) async {
-      await container.read(authSessionProvider.notifier).enterGuestMode();
+    testWidgets(
+      'Guest tapping Login CTA in OrdersScreen navigates to Login with returnRoute=orders',
+      (tester) async {
+        await container.read(authSessionProvider.notifier).enterGuestMode();
 
-      String? pushedRoute;
-      Object? pushedArgs;
+        String? pushedRoute;
+        Object? pushedArgs;
 
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: MaterialApp(
-            navigatorKey: AppNav.navigatorKey,
-            onGenerateRoute: (settings) {
-              pushedRoute = settings.name;
-              pushedArgs = settings.arguments;
-              return MaterialPageRoute(
-                settings: settings,
-                builder: (_) => Scaffold(body: Text('Screen: ${settings.name}')),
-              );
-            },
-            home: const OrdersScreen(),
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              navigatorKey: AppNav.navigatorKey,
+              onGenerateRoute: (settings) {
+                pushedRoute = settings.name;
+                pushedArgs = settings.arguments;
+                return MaterialPageRoute(
+                  settings: settings,
+                  builder: (_) =>
+                      Scaffold(body: Text('Screen: ${settings.name}')),
+                );
+              },
+              home: const OrdersScreen(),
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      final loginBtn = find.text('تسجيل الدخول / إنشاء حساب');
-      await tester.tap(loginBtn);
-      await tester.pumpAndSettle();
+        final loginBtn = find.text('تسجيل الدخول / إنشاء حساب');
+        await tester.tap(loginBtn);
+        await tester.pumpAndSettle();
 
-      expect(pushedRoute, AppRoutes.login);
-      expect(pushedArgs, isA<Map<String, dynamic>>());
-      final args = pushedArgs as Map<String, dynamic>;
-      expect(args[AppRouteArgs.returnRoute], AppRoutes.orders);
-    });
+        expect(pushedRoute, AppRoutes.login);
+        expect(pushedArgs, isA<Map<String, dynamic>>());
+        final args = pushedArgs as Map<String, dynamic>;
+        expect(args[AppRouteArgs.returnRoute], AppRoutes.orders);
+      },
+    );
 
-    testWidgets('Authenticated user opening OrdersScreen triggers loadOrders and shows orders', (tester) async {
-      await container.read(authSessionProvider.notifier).startSession(
-            accessToken: 'valid_auth_token',
-            customerPayload: const CustomerModel(id: 1, email: 'user@rwnaqk.com'),
-          );
+    testWidgets(
+      'Authenticated user opening OrdersScreen triggers loadOrders and shows orders',
+      (tester) async {
+        await container
+            .read(authSessionProvider.notifier)
+            .startSession(
+              accessToken: 'valid_auth_token',
+              customerPayload: const CustomerModel(
+                id: 1,
+                email: 'user@rwnaqk.com',
+              ),
+            );
 
-      stubOrdersRepo.ordersToReturn = [
-        OrderModel(
-          id: 'ORD-999',
-          createdAt: DateTime.now(),
-          total: 450,
-          itemsCount: 1,
-          status: 'confirmed',
-        ),
-      ];
+        stubOrdersRepo.ordersToReturn = [
+          OrderModel(
+            id: 'ORD-999',
+            createdAt: DateTime.now(),
+            total: 450,
+            itemsCount: 1,
+            status: 'confirmed',
+          ),
+        ];
 
-      await tester.pumpWidget(buildTestApp(home: const OrdersScreen()));
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(buildTestApp(home: const OrdersScreen()));
+        await tester.pumpAndSettle();
 
-      expect(stubOrdersRepo.getOrdersCallCount, 1);
-      expect(container.read(ordersProvider).orders.length, 1);
-      expect(find.text('ORD-999'), findsOneWidget);
-    });
+        expect(stubOrdersRepo.getOrdersCallCount, 1);
+        expect(container.read(ordersProvider).orders.length, 1);
+        expect(find.text('ORD-999'), findsOneWidget);
+      },
+    );
   });
 
   group('FIX-GUEST-03 — Part 3: Add-to-Cart & buyNow Interception', () {
     test('CartNotifier.addToCart returns false and rejects insertion when session is Guest', () async {
       await container.read(authSessionProvider.notifier).enterGuestMode();
 
-      final result = container.read(cartProvider.notifier).addToCart(_sampleItem());
+      final result = container
+          .read(cartProvider.notifier)
+          .addToCart(_sampleItem());
 
       expect(result, isFalse);
       expect(container.read(cartProvider).isEmpty, isTrue);
@@ -385,235 +519,293 @@ void main() {
     test('CartNotifier.addToCart returns false and rejects insertion when unauthenticated', () {
       expect(container.read(authSessionProvider).isAuthenticated, isFalse);
 
-      final result = container.read(cartProvider.notifier).addToCart(_sampleItem());
+      final result = container
+          .read(cartProvider.notifier)
+          .addToCart(_sampleItem());
 
       expect(result, isFalse);
       expect(container.read(cartProvider).isEmpty, isTrue);
     });
 
-    test('CartNotifier.addToCart returns true and inserts item when Authenticated', () async {
-      await container.read(authSessionProvider.notifier).startSession(
-            accessToken: 'token_123',
-            customerPayload: const CustomerModel(id: 5, email: 'shopper@rwnaqk.com'),
-          );
+    test(
+      'CartNotifier.addToCart returns true and inserts item when Authenticated',
+      () async {
+        await container
+            .read(authSessionProvider.notifier)
+            .startSession(
+              accessToken: 'token_123',
+              customerPayload: const CustomerModel(
+                id: 5,
+                email: 'shopper@rwnaqk.com',
+              ),
+            );
 
-      final result = container.read(cartProvider.notifier).addToCart(_sampleItem(id: 'auth-item-1'));
+        final result = container
+            .read(cartProvider.notifier)
+            .addToCart(_sampleItem(id: 'auth-item-1'));
 
-      expect(result, isTrue);
-      expect(container.read(cartProvider).items.length, 1);
-      expect(container.read(cartProvider).items.first.productId, 'auth-item-1');
-    });
+        expect(result, isTrue);
+        expect(container.read(cartProvider).items.length, 1);
+        expect(
+          container.read(cartProvider).items.first.productId,
+          'auth-item-1',
+        );
+      },
+    );
 
-    testWidgets('Guest tapping Add-to-Cart in ProductDetails shows GuestAuthPromptDialog and does not add item', (tester) async {
-      await container.read(authSessionProvider.notifier).enterGuestMode();
+    testWidgets(
+      'Guest tapping Add-to-Cart in ProductDetails shows GuestAuthPromptDialog and does not add item',
+      (tester) async {
+        await container.read(authSessionProvider.notifier).enterGuestMode();
 
-      late BuildContext capturedContext;
-      await tester.pumpWidget(
-        buildTestApp(
-          home: Builder(
-            builder: (ctx) {
-              capturedContext = ctx;
-              return const Scaffold(body: Text('Product Screen'));
-            },
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      final catalogNotifier = container.read(productDetailsFamily('prod-1').notifier);
-      await catalogNotifier.loadProduct(initialItem: _sampleItem(id: 'prod-1'));
-
-      // Invoke addToCart
-      final result = catalogNotifier.addToCart(capturedContext);
-      await tester.pumpAndSettle();
-
-      // Dialog is displayed
-      expect(result, isFalse);
-      expect(find.byType(GuestAuthPromptDialog), findsOneWidget);
-      expect(find.text('تسجيل الدخول مطلوب'), findsOneWidget);
-      expect(find.text('يرجى تسجيل الدخول إلى حسابك لتتمكن من إضافة المنتجات إلى سلة التسوق ومتابعة الطلب.'), findsOneWidget);
-
-      // Cart remains empty
-      expect(container.read(cartProvider).isEmpty, isTrue);
-    });
-
-    testWidgets('Guest tapping buyNow in ProductDetails shows GuestAuthPromptDialog and does NOT navigate to payment', (tester) async {
-      await container.read(authSessionProvider.notifier).enterGuestMode();
-
-      String? pushedRoute;
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: MaterialApp(
-            navigatorKey: AppNav.navigatorKey,
-            onGenerateRoute: (settings) {
-              pushedRoute = settings.name;
-              return MaterialPageRoute(
-                settings: settings,
-                builder: (_) => Scaffold(body: Text('Route: ${settings.name}')),
-              );
-            },
+        late BuildContext capturedContext;
+        await tester.pumpWidget(
+          buildTestApp(
             home: Builder(
               builder: (ctx) {
-                return Scaffold(
-                  body: ElevatedButton(
-                    onPressed: () async {
-                      final catalogNotifier = container.read(productDetailsFamily('prod-2').notifier);
-                      await catalogNotifier.loadProduct(initialItem: _sampleItem(id: 'prod-2'));
-                      catalogNotifier.buyNow(ctx);
-                    },
-                    child: const Text('Buy Now Button'),
-                  ),
-                );
+                capturedContext = ctx;
+                return const Scaffold(body: Text('Product Screen'));
               },
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Buy Now Button'));
-      await tester.pumpAndSettle();
+        final catalogNotifier = container.read(
+          productDetailsFamily('prod-1').notifier,
+        );
+        await catalogNotifier.loadProduct(
+          initialItem: _sampleItem(id: 'prod-1'),
+        );
 
-      // Dialog shown, no navigation to payment
-      expect(find.byType(GuestAuthPromptDialog), findsOneWidget);
-      expect(pushedRoute, isNull);
-      expect(container.read(cartProvider).isEmpty, isTrue);
-    });
+        // Invoke addToCart
+        final result = catalogNotifier.addToCart(capturedContext);
+        await tester.pumpAndSettle();
 
-    testWidgets('GuestAuthPromptDialog Cancel button closes dialog without navigation or side effects', (tester) async {
-      await container.read(authSessionProvider.notifier).enterGuestMode();
-
-      await tester.pumpWidget(
-        buildTestApp(
-          home: Builder(
-            builder: (ctx) {
-              return Scaffold(
-                body: ElevatedButton(
-                  onPressed: () => GuestAuthPromptDialog.show(ctx),
-                  child: const Text('Show Dialog'),
-                ),
-              );
-            },
+        // Dialog is displayed
+        expect(result, isFalse);
+        expect(find.byType(GuestAuthPromptDialog), findsOneWidget);
+        expect(find.text('تسجيل الدخول مطلوب'), findsOneWidget);
+        expect(
+          find.text(
+            'يرجى تسجيل الدخول إلى حسابك لتتمكن من إضافة المنتجات إلى سلة التسوق ومتابعة الطلب.',
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+          findsOneWidget,
+        );
 
-      await tester.tap(find.text('Show Dialog'));
-      await tester.pumpAndSettle();
+        // Cart remains empty
+        expect(container.read(cartProvider).isEmpty, isTrue);
+      },
+    );
 
-      expect(find.byType(GuestAuthPromptDialog), findsOneWidget);
+    testWidgets(
+      'Guest tapping buyNow in ProductDetails shows GuestAuthPromptDialog and does NOT navigate to payment',
+      (tester) async {
+        await container.read(authSessionProvider.notifier).enterGuestMode();
 
-      // Tap Cancel button
-      final cancelBtn = find.text('إلغاء');
-      await tester.tap(cancelBtn);
-      await tester.pumpAndSettle();
+        String? pushedRoute;
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              navigatorKey: AppNav.navigatorKey,
+              onGenerateRoute: (settings) {
+                pushedRoute = settings.name;
+                return MaterialPageRoute(
+                  settings: settings,
+                  builder: (_) =>
+                      Scaffold(body: Text('Route: ${settings.name}')),
+                );
+              },
+              home: Builder(
+                builder: (ctx) {
+                  return Scaffold(
+                    body: ElevatedButton(
+                      onPressed: () async {
+                        final catalogNotifier = container.read(
+                          productDetailsFamily('prod-2').notifier,
+                        );
+                        await catalogNotifier.loadProduct(
+                          initialItem: _sampleItem(id: 'prod-2'),
+                        );
+                        catalogNotifier.buyNow(ctx);
+                      },
+                      child: const Text('Buy Now Button'),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      // Dialog dismissed
-      expect(find.byType(GuestAuthPromptDialog), findsNothing);
-      expect(container.read(cartProvider).isEmpty, isTrue);
-    });
+        await tester.tap(find.text('Buy Now Button'));
+        await tester.pumpAndSettle();
 
-    testWidgets('GuestAuthPromptDialog Login button navigates to AppRoutes.login with returnRoute', (tester) async {
-      await container.read(authSessionProvider.notifier).enterGuestMode();
+        // Dialog shown, no navigation to payment
+        expect(find.byType(GuestAuthPromptDialog), findsOneWidget);
+        expect(pushedRoute, isNull);
+        expect(container.read(cartProvider).isEmpty, isTrue);
+      },
+    );
 
-      String? pushedRoute;
-      Object? pushedArgs;
+    testWidgets(
+      'GuestAuthPromptDialog Cancel button closes dialog without navigation or side effects',
+      (tester) async {
+        await container.read(authSessionProvider.notifier).enterGuestMode();
 
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: MaterialApp(
-            navigatorKey: AppNav.navigatorKey,
-            onGenerateRoute: (settings) {
-              pushedRoute = settings.name;
-              pushedArgs = settings.arguments;
-              return MaterialPageRoute(
-                settings: settings,
-                builder: (_) => Scaffold(body: Text('Route: ${settings.name}')),
-              );
-            },
+        await tester.pumpWidget(
+          buildTestApp(
             home: Builder(
               builder: (ctx) {
                 return Scaffold(
                   body: ElevatedButton(
-                    onPressed: () => GuestAuthPromptDialog.show(
-                      ctx,
-                      returnRoute: AppRoutes.product,
-                      returnArgs: {'id': 'prod-99'},
-                    ),
+                    onPressed: () => GuestAuthPromptDialog.show(ctx),
                     child: const Text('Show Dialog'),
                   ),
                 );
               },
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Show Dialog'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.text('Show Dialog'));
+        await tester.pumpAndSettle();
 
-      final loginBtn = find.text('تسجيل الدخول');
-      await tester.tap(loginBtn);
-      await tester.pumpAndSettle();
+        expect(find.byType(GuestAuthPromptDialog), findsOneWidget);
 
-      expect(pushedRoute, AppRoutes.login);
-      expect(pushedArgs, isA<Map<String, dynamic>>());
-      final args = pushedArgs as Map<String, dynamic>;
-      expect(args[AppRouteArgs.returnRoute], AppRoutes.product);
-      expect(args[AppRouteArgs.returnArgs], {'id': 'prod-99'});
-    });
+        // Tap Cancel button
+        final cancelBtn = find.text('إلغاء');
+        await tester.tap(cancelBtn);
+        await tester.pumpAndSettle();
 
-    testWidgets('Wishlist addToCart as Guest shows GuestAuthPromptDialog and does not add item', (tester) async {
-      await container.read(authSessionProvider.notifier).enterGuestMode();
+        // Dialog dismissed
+        expect(find.byType(GuestAuthPromptDialog), findsNothing);
+        expect(container.read(cartProvider).isEmpty, isTrue);
+      },
+    );
 
-      await tester.pumpWidget(
-        buildTestApp(
-          home: const Scaffold(body: Text('Wishlist Screen')),
-        ),
-      );
-      await tester.pumpAndSettle();
+    testWidgets(
+      'GuestAuthPromptDialog Login button navigates to AppRoutes.login with returnRoute',
+      (tester) async {
+        await container.read(authSessionProvider.notifier).enterGuestMode();
 
-      container.read(wishlistProvider.notifier).addToCart(_sampleItem(id: 'wish-1'));
-      await tester.pumpAndSettle();
+        String? pushedRoute;
+        Object? pushedArgs;
 
-      expect(find.byType(GuestAuthPromptDialog), findsOneWidget);
-      expect(container.read(cartProvider).isEmpty, isTrue);
-    });
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              navigatorKey: AppNav.navigatorKey,
+              onGenerateRoute: (settings) {
+                pushedRoute = settings.name;
+                pushedArgs = settings.arguments;
+                return MaterialPageRoute(
+                  settings: settings,
+                  builder: (_) =>
+                      Scaffold(body: Text('Route: ${settings.name}')),
+                );
+              },
+              home: Builder(
+                builder: (ctx) {
+                  return Scaffold(
+                    body: ElevatedButton(
+                      onPressed: () => GuestAuthPromptDialog.show(
+                        ctx,
+                        returnRoute: AppRoutes.product,
+                        returnArgs: {'id': 'prod-99'},
+                      ),
+                      child: const Text('Show Dialog'),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-    testWidgets('Wishlist addAllToCart as Guest shows GuestAuthPromptDialog and does not add items', (tester) async {
-      await container.read(authSessionProvider.notifier).enterGuestMode();
+        await tester.tap(find.text('Show Dialog'));
+        await tester.pumpAndSettle();
 
-      stubWishlistRepo.items = [_sampleItem(id: 'wish-1'), _sampleItem(id: 'wish-2')];
+        final loginBtn = find.text('تسجيل الدخول');
+        await tester.tap(loginBtn);
+        await tester.pumpAndSettle();
 
-      await tester.pumpWidget(
-        buildTestApp(
-          home: const Scaffold(body: Text('Wishlist Screen')),
-        ),
-      );
-      await tester.pumpAndSettle();
+        expect(pushedRoute, AppRoutes.login);
+        expect(pushedArgs, isA<Map<String, dynamic>>());
+        final args = pushedArgs as Map<String, dynamic>;
+        expect(args[AppRouteArgs.returnRoute], AppRoutes.product);
+        expect(args[AppRouteArgs.returnArgs], {'id': 'prod-99'});
+      },
+    );
 
-      container.read(wishlistProvider.notifier).addAllToCart();
-      await tester.pumpAndSettle();
+    testWidgets(
+      'Wishlist addToCart as Guest shows GuestAuthPromptDialog and does not add item',
+      (tester) async {
+        await container.read(authSessionProvider.notifier).enterGuestMode();
 
-      expect(find.byType(GuestAuthPromptDialog), findsOneWidget);
-      expect(container.read(cartProvider).isEmpty, isTrue);
-    });
+        await tester.pumpWidget(
+          buildTestApp(home: const Scaffold(body: Text('Wishlist Screen'))),
+        );
+        await tester.pumpAndSettle();
+
+        container
+            .read(wishlistProvider.notifier)
+            .addToCart(_sampleItem(id: 'wish-1'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(GuestAuthPromptDialog), findsOneWidget);
+        expect(container.read(cartProvider).isEmpty, isTrue);
+      },
+    );
+
+    testWidgets(
+      'Wishlist addAllToCart as Guest shows GuestAuthPromptDialog and does not add items',
+      (tester) async {
+        await container.read(authSessionProvider.notifier).enterGuestMode();
+
+        stubWishlistRepo.items = [
+          _sampleItem(id: 'wish-1'),
+          _sampleItem(id: 'wish-2'),
+        ];
+
+        await tester.pumpWidget(
+          buildTestApp(home: const Scaffold(body: Text('Wishlist Screen'))),
+        );
+        await tester.pumpAndSettle();
+
+        container.read(wishlistProvider.notifier).addAllToCart();
+        await tester.pumpAndSettle();
+
+        expect(find.byType(GuestAuthPromptDialog), findsOneWidget);
+        expect(container.read(cartProvider).isEmpty, isTrue);
+      },
+    );
   });
 
   group('FIX-GUEST-03 — Part 4: Session Isolation & Cleansing', () {
     test('Switching from Authenticated to Guest immediately clears Cart and Orders', () async {
       // 1. Authenticated session
-      await container.read(authSessionProvider.notifier).startSession(
+      await container
+          .read(authSessionProvider.notifier)
+          .startSession(
             accessToken: 'active_token',
-            customerPayload: const CustomerModel(id: 10, email: 'active@rwnaqk.com'),
+            customerPayload: const CustomerModel(
+              id: 10,
+              email: 'active@rwnaqk.com',
+            ),
           );
 
-      container.read(cartProvider.notifier).addToCart(_sampleItem(id: 'item-10'));
-      container.read(ordersProvider.notifier).addOrder(
+      container
+          .read(cartProvider.notifier)
+          .addToCart(_sampleItem(id: 'item-10'));
+      container
+          .read(ordersProvider.notifier)
+          .addOrder(
             OrderModel(
               id: 'AUTH-ORD-1',
               createdAt: DateTime.now(),
@@ -636,4 +828,3 @@ void main() {
     });
   });
 }
-

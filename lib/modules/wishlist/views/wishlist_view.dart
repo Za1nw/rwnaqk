@@ -18,11 +18,14 @@ class WishlistScreen extends ConsumerWidget {
     // جلب عناصر المفضلة الحقيقية من السيرفر بشكل كسول فقط عند دخول هذه الشاشة
     ref.read(wishlistProvider.notifier).ensureLoaded();
 
-    final isWishlist = ref.watch(wishlistProvider.select((s) => s.tabIndex == 0));
+    final isWishlist = ref.watch(
+      wishlistProvider.select((s) => s.tabIndex == 0),
+    );
 
     return Scaffold(
       backgroundColor: context.background,
       body: SafeArea(
+        bottom: false,
         child: Padding(
           padding: const EdgeInsetsDirectional.fromSTEB(18, 10, 18, 0),
           child: Column(
@@ -30,11 +33,7 @@ class WishlistScreen extends ConsumerWidget {
             children: [
               WishlistTopBar(title: Tk.wishlistTitle.tr),
               const SizedBox(height: 14),
-              Expanded(
-                child: WishlistTabAnimatedBody(
-                  isWishlist: isWishlist,
-                ),
-              ),
+              Expanded(child: WishlistTabAnimatedBody(isWishlist: isWishlist)),
             ],
           ),
         ),

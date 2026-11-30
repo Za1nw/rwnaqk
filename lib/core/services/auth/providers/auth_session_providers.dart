@@ -5,13 +5,16 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rwnaqk_frontend/core/constants/app_env.dart';
+import 'package:rwnaqk_frontend/core/constants/local_storage_keys.dart';
 import 'package:rwnaqk_frontend/core/di/core_providers.dart';
-import 'package:rwnaqk_frontend/core/errors/exceptions.dart' show CacheException;
+import 'package:rwnaqk_frontend/core/errors/exceptions.dart'
+    show CacheException;
 import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
 import 'package:rwnaqk_frontend/core/network/api_exceptions.dart';
 import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/core/services/auth/auth_token_storage.dart';
 import 'package:rwnaqk_frontend/core/services/auth/models/auth_session_state.dart';
+import 'package:rwnaqk_frontend/core/services/firebase/firebase_app_check_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rwnaqk_frontend/modules/cart/providers/cart_providers.dart';
 import 'package:rwnaqk_frontend/modules/checkout/providers/checkout_providers.dart';
@@ -19,13 +22,12 @@ import 'package:rwnaqk_frontend/modules/customer/data/models/customer_model.dart
 import 'package:rwnaqk_frontend/modules/orders/providers/orders_providers.dart';
 import 'package:rwnaqk_frontend/modules/wishlist/providers/wishlist_providers.dart';
 import 'package:rwnaqk_frontend/routes/app_routes.dart';
-import 'package:sentry_flutter/sentry_flutter.dart';
 
 /// الموفر المركزي والمتحكم الأوحد لجلسة المصادقة [AuthSessionNotifier]
 final authSessionProvider =
     NotifierProvider<AuthSessionNotifier, AuthSessionState>(
-  AuthSessionNotifier.new,
-);
+      AuthSessionNotifier.new,
+    );
 
 /// موفر العميل الحالي المسجل
 final currentCustomerProvider = Provider<CustomerModel?>((ref) {
@@ -40,6 +42,30 @@ final isAuthenticatedProvider = Provider<bool>((ref) {
 /// موفر حالة وضع الضيف
 final isGuestModeProvider = Provider<bool>((ref) {
   return ref.watch(authSessionProvider).isGuest;
+});
+
+/// حالة عرض واجهات الحساب المشتقة من حالة جلسة المصادقة الفعلية
+enum AccountViewAccessState {
+  /// جاري التحقق من الجلسة (يمنع إظهار خيارات المستخدم المسجل بشكل مؤقت)
+  checkingSession,
+
+  /// مستخدم مسجل الدخول ومؤكد الجلسة بالكامل
+  authenticated,
+
+  /// زائر أو جلسة غير مصادقة / منتهية
+  guestOrUnauthenticated,
+}
+
+/// موفر حالة الوصول لواجهات الحساب بناءً على الحالة الفعلية للجلسة في Riverpod
+final accountViewAccessProvider = Provider<AccountViewAccessState>((ref) {
+  final session = ref.watch(authSessionProvider);
+  if (session.isCheckingSession) {
+    return AccountViewAccessState.checkingSession;
+  }
+  if (session.isVerifiedAuthenticated) {
+    return AccountViewAccessState.authenticated;
+  }
+  return AccountViewAccessState.guestOrUnauthenticated;
 });
 
 /// موفر حالة الجلسة التفصيلية
@@ -83,21 +109,15 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
   }
 
   void _reportError(Object error, StackTrace stackTrace, String operation) {
-    try {
-      Sentry.captureException(
-        error,
-        stackTrace: stackTrace,
-        withScope: (scope) {
-          scope.setTag('auth_operation', operation);
-          scope.setTag('session_status', state.status.name);
-        },
-      );
-    } catch (_) {
-      // Sentry failure must never crash the app
+    if (AppEnv.enableDebugLogs) {
+      debugPrint('[AuthSession][$operation] Error: $error\n$stackTrace');
     }
   }
 
-  Future<void> _saveCustomerProfile(CustomerModel customer, [SharedPreferences? preferences]) async {
+  Future<void> _saveCustomerProfile(
+    CustomerModel customer, [
+    SharedPreferences? preferences,
+  ]) async {
     return _enqueueStorageOp(() async {
       try {
         SharedPreferences? prefs = preferences;
@@ -105,7 +125,9 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
           try {
             prefs = ref.read(sharedPreferencesInstanceProvider);
           } catch (e, st) {
-            debugPrint('[AuthSession] Error reading sharedPreferencesInstanceProvider in _saveCustomerProfile: $e\n$st');
+            debugPrint(
+              '[AuthSession] Error reading sharedPreferencesInstanceProvider in _saveCustomerProfile: $e\n$st',
+            );
             return;
           }
         }
@@ -122,11 +144,14 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
         );
         await prefs.setString(_kLastAuthUserIdKey, customer.id.toString());
         await prefs.remove(_kSessionInvalidatedKey);
+        await prefs.remove(LocalStorageKeys.guestMode);
         if (prefs.containsKey(_kLegacyCachedProfileKey)) {
           await prefs.remove(_kLegacyCachedProfileKey);
         }
       } catch (e, st) {
-        debugPrint('[AuthSession] Error saving isolated customer cache: $e\n$st');
+        debugPrint(
+          '[AuthSession] Error saving isolated customer cache: $e\n$st',
+        );
       }
     });
   }
@@ -138,7 +163,9 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
         try {
           prefs = ref.read(sharedPreferencesInstanceProvider);
         } catch (e, st) {
-          debugPrint('[AuthSession] Error reading sharedPreferencesInstanceProvider in _getIsolatedCachedCustomer: $e\n$st');
+          debugPrint(
+            '[AuthSession] Error reading sharedPreferencesInstanceProvider in _getIsolatedCachedCustomer: $e\n$st',
+          );
           return null;
         }
       }
@@ -155,16 +182,21 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
       final customerData = decoded['customer'];
 
       // التحقق الصارم من تطابق هوية المستخدم مع الكاش قبل الاسترجاع
-      if (envelopeUserId == lastUserId && customerData is Map<String, dynamic>) {
+      if (envelopeUserId == lastUserId &&
+          customerData is Map<String, dynamic>) {
         return CustomerModel.fromJson(customerData);
       }
     } catch (e, st) {
-      debugPrint('[AuthSession] Error reading isolated customer cache: $e\n$st');
+      debugPrint(
+        '[AuthSession] Error reading isolated customer cache: $e\n$st',
+      );
     }
     return null;
   }
 
-  Future<void> _clearCustomerProfileCache([SharedPreferences? preferences]) async {
+  Future<void> _clearCustomerProfileCache([
+    SharedPreferences? preferences,
+  ]) async {
     return _enqueueStorageOp(() async {
       try {
         SharedPreferences? prefs = preferences;
@@ -172,7 +204,9 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
           try {
             prefs = ref.read(sharedPreferencesInstanceProvider);
           } catch (e, st) {
-            debugPrint('[AuthSession] Error reading sharedPreferencesInstanceProvider in _clearCustomerProfileCache: $e\n$st');
+            debugPrint(
+              '[AuthSession] Error reading sharedPreferencesInstanceProvider in _clearCustomerProfileCache: $e\n$st',
+            );
             return;
           }
         }
@@ -183,11 +217,21 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
         }
         await prefs.remove(_kLastAuthUserIdKey);
         await prefs.remove(_kLegacyCachedProfileKey);
+        await prefs.remove(LocalStorageKeys.guestMode);
         await prefs.setBool(_kSessionInvalidatedKey, true);
       } catch (e, st) {
         debugPrint('[AuthSession] Error clearing customer cache: $e\n$st');
       }
     });
+  }
+
+  /// تهيئة صريحة لحالة بدء التشغيل قبل حسم المصادقة أو وضع الزائر
+  void beginInitialization() {
+    state = state.copyWith(
+      status: AuthSessionStatus.initializing,
+      isBootstrapping: true,
+      clearErrorMessage: true,
+    );
   }
 
   /// تهيئة فورية ومحلية للتوكن في الذاكرة دون حظر واجهة المستخدم
@@ -201,6 +245,18 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
     }
   }
 
+  /// تهيئة فورية لوضع الضيف في الذاكرة عند الإقلاع إذا كان محفوظاً مسبقاً
+  void primeGuestSession() {
+    state = state.copyWith(
+      status: AuthSessionStatus.guest,
+      clearToken: true,
+      clearCustomer: true,
+      clearTwoFactorPayload: true,
+      clearErrorMessage: true,
+      isBootstrapping: false,
+    );
+  }
+
   /// تهيئة الجلسة وفحص التوكن المحفوظ في التخزين الآمن عند تشغيل التطبيق
   Future<void> bootstrapSession({String? initialToken}) async {
     final storage = ref.read(authTokenStorageProvider);
@@ -211,42 +267,68 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
           ? initialToken
           : (await storage.readToken() ?? '');
     } on PlatformException catch (e, st) {
-      debugPrint('[AuthSession] PlatformException reading storage on bootstrap: ${e.code} - ${e.message}\n$st');
+      debugPrint(
+        '[AuthSession] PlatformException reading storage on bootstrap: ${e.code} - ${e.message}\n$st',
+      );
       state = state.copyWith(
         status: AuthSessionStatus.serverError,
         errorMessage: 'تعذر الوصول إلى التخزين الآمن في الجهاز',
+        isBootstrapping: false,
       );
       return;
     } on CacheException catch (e, st) {
-      debugPrint('[AuthSession] CacheException reading storage on bootstrap: ${e.message}\n$st');
+      debugPrint(
+        '[AuthSession] CacheException reading storage on bootstrap: ${e.message}\n$st',
+      );
       state = state.copyWith(
         status: AuthSessionStatus.serverError,
         errorMessage: 'تعذر الوصول إلى التخزين الآمن في الجهاز',
+        isBootstrapping: false,
       );
       return;
     } catch (e, st) {
-      debugPrint('[AuthSession] Unexpected error reading storage on bootstrap: $e\n$st');
+      debugPrint(
+        '[AuthSession] Unexpected error reading storage on bootstrap: $e\n$st',
+      );
       state = state.copyWith(
         status: AuthSessionStatus.serverError,
         errorMessage: 'تعذر قراءة بيانات الجلسة',
+        isBootstrapping: false,
       );
       return;
     }
 
     final token = rawToken.trim();
 
-    // التحقق هل الجلسة السابقة تم إبطالها (مثلاً خروج أو دخول ضيف سابق مع تعثر في مسح التخزين)
     SharedPreferences? bootstrapPrefs;
     try {
       bootstrapPrefs = ref.read(sharedPreferencesInstanceProvider);
     } catch (_) {}
-    final isSessionInvalidated = bootstrapPrefs?.getBool(_kSessionInvalidatedKey) ?? false;
+    final isPersistedGuest =
+        bootstrapPrefs?.getBool(LocalStorageKeys.guestMode) ?? false;
+    final isSessionInvalidated =
+        bootstrapPrefs?.getBool(_kSessionInvalidatedKey) ?? false;
+
     if (isSessionInvalidated) {
-      debugPrint('[AuthSession] Stored session was invalidated previously. Wiping stale token.');
+      debugPrint(
+        '[AuthSession] Stored session was invalidated previously. Wiping stale token.',
+      );
       try {
         await storage.clearToken();
+        await bootstrapPrefs?.remove(_kSessionInvalidatedKey);
       } catch (e, st) {
-        debugPrint('[AuthSession] Error retrying clearToken on bootstrap: $e\n$st');
+        debugPrint(
+          '[AuthSession] Error retrying clearToken on bootstrap: $e\n$st',
+        );
+      }
+      if (isPersistedGuest || state.isGuest) {
+        state = state.copyWith(
+          status: AuthSessionStatus.guest,
+          clearToken: true,
+          clearCustomer: true,
+          isBootstrapping: false,
+        );
+        return;
       }
       state = state.copyWith(
         status: AuthSessionStatus.unauthenticated,
@@ -266,6 +348,16 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
     }
 
     if (token.isEmpty) {
+      if (isPersistedGuest || state.isGuest) {
+        state = state.copyWith(
+          status: AuthSessionStatus.guest,
+          clearToken: true,
+          clearCustomer: true,
+          isBootstrapping: false,
+        );
+        return;
+      }
+
       state = state.copyWith(
         status: AuthSessionStatus.unauthenticated,
         isBootstrapping: false,
@@ -311,6 +403,7 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
         status: AuthSessionStatus.authenticated,
         customer: mockCustomer,
         sessionGeneration: nextGen,
+        isBootstrapping: false,
       );
       _syncSessionScopedProviders(
         userId: mockCustomer.id.toString(),
@@ -365,12 +458,19 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
           customer = CustomerModel.fromJson(bannedEx.customerData!);
         } catch (_) {}
       }
-      await markAsBanned(
-        customerPayload: customer,
-        reason: bannedEx.message,
-      );
+      await markAsBanned(customerPayload: customer, reason: bannedEx.message);
     } on UnauthorizedException {
       await _clearSessionAndRedirectToLogin();
+    } on AppCheckException catch (appCheckEx) {
+      debugPrint('[AuthSession] bootstrapSession App Check failure: $appCheckEx');
+      state = state.copyWith(
+        status: AuthSessionStatus.appCheckFailed,
+        errorMessage: appCheckEx.message,
+        isBootstrapping: false,
+      );
+      if (AppNav.context != null) {
+        AppNav.offAllNamed(AppRoutes.appCheckError);
+      }
     } catch (e) {
       debugPrint('[AuthSession] bootstrapSession transient error: $e');
       state = state.copyWith(
@@ -386,6 +486,9 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
 
   /// إعادة محاولة الاتصال بالخادم والتحقق من الجلسة
   Future<bool> retryBootstrap() async {
+    final wasAppCheckFailed = state.isAppCheckFailed ||
+        (state.errorMessage?.contains('أمان التطبيق') ?? false);
+
     state = state.copyWith(
       status: AuthSessionStatus.authenticating,
       isBootstrapping: true,
@@ -393,6 +496,13 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
     );
 
     try {
+      // إذا كان الفشل بسبب App Check، نطلب تجديد التوكن أولاً قبل تكرار الطلب
+      if (wasAppCheckFailed) {
+        try {
+          await FirebaseAppCheckService.instance.getToken(forceRefresh: true);
+        } catch (_) {}
+      }
+
       final authRepo = ref.read(authRepositoryProvider);
       final customer = await authRepo.me();
 
@@ -441,13 +551,18 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
           customer = CustomerModel.fromJson(bannedEx.customerData!);
         } catch (_) {}
       }
-      await markAsBanned(
-        customerPayload: customer,
-        reason: bannedEx.message,
-      );
+      await markAsBanned(customerPayload: customer, reason: bannedEx.message);
       return false;
     } on UnauthorizedException {
       await _clearSessionAndRedirectToLogin();
+      return false;
+    } on AppCheckException catch (appCheckEx) {
+      debugPrint('[AuthSession] retryBootstrap App Check error: $appCheckEx');
+      state = state.copyWith(
+        status: AuthSessionStatus.appCheckFailed,
+        errorMessage: appCheckEx.message,
+        isBootstrapping: false,
+      );
       return false;
     } catch (e) {
       debugPrint('[AuthSession] retryBootstrap failed: $e');
@@ -506,7 +621,9 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
       } on CacheException {
         rethrow;
       } catch (e, st) {
-        debugPrint('[AuthSession] Error persisting token in startSession: $e\n$st');
+        debugPrint(
+          '[AuthSession] Error persisting token in startSession: $e\n$st',
+        );
         _reportError(e, st, 'writeToken_startSession');
         Error.throwWithStackTrace(
           const CacheException(message: 'تعذر حفظ بيانات الجلسة بشكل آمن.'),
@@ -555,8 +672,11 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
 
       // حماية من العمليات القديمة (Stale Write Guard):
       // إذا تغير جيل الجلسة (مثلاً سجل المستخدم خروجه أثناء انتظار الاستجابة)، نتجاهل النتيجة فوراً
-      if (state.sessionGeneration != callingGeneration || !state.isAuthenticated) {
-        debugPrint('[AuthSession] Stale recoverCustomerProfile ignored: generation changed');
+      if (state.sessionGeneration != callingGeneration ||
+          !state.isAuthenticated) {
+        debugPrint(
+          '[AuthSession] Stale recoverCustomerProfile ignored: generation changed',
+        );
         return null;
       }
 
@@ -592,7 +712,9 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
     try {
       storage = ref.read(authTokenStorageProvider);
     } catch (e, st) {
-      debugPrint('[AuthSession] Error obtaining storage in bootstrapLoginVerification: $e\n$st');
+      debugPrint(
+        '[AuthSession] Error obtaining storage in bootstrapLoginVerification: $e\n$st',
+      );
     }
 
     final activeStorage = storage;
@@ -610,12 +732,16 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
         }
       });
     } on CacheException catch (e, st) {
-      debugPrint('[AuthSession] Storage cache error in bootstrapLoginVerification: ${e.message}\n$st');
+      debugPrint(
+        '[AuthSession] Storage cache error in bootstrapLoginVerification: ${e.message}\n$st',
+      );
       _reportError(e, st, 'writeToken_bootstrapLoginVerification_cache');
       await clearSession();
       return null;
     } catch (e, st) {
-      debugPrint('[AuthSession] Unexpected error writing token in bootstrapLoginVerification: $e\n$st');
+      debugPrint(
+        '[AuthSession] Unexpected error writing token in bootstrapLoginVerification: $e\n$st',
+      );
       _reportError(e, st, 'writeToken_bootstrapLoginVerification_unexpected');
       await clearSession();
       return null;
@@ -639,7 +765,9 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
 
       // التحقق من تداخل الجلسات
       if (state.sessionGeneration != callingGen) {
-        debugPrint('[AuthSession] Stale bootstrapLoginVerification ignored: generation mismatch');
+        debugPrint(
+          '[AuthSession] Stale bootstrapLoginVerification ignored: generation mismatch',
+        );
         return null;
       }
 
@@ -694,7 +822,9 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
       );
       return null;
     } catch (e, st) {
-      debugPrint('[AuthSession] Verification me() failed in bootstrapLoginVerification: $e\n$st');
+      debugPrint(
+        '[AuthSession] Verification me() failed in bootstrapLoginVerification: $e\n$st',
+      );
       await clearSession();
       return null;
     }
@@ -743,16 +873,15 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
       isBootstrapping: false,
     );
 
-    _syncSessionScopedProviders(
-      userId: 'guest',
-      generation: nextGen,
-    );
+    _syncSessionScopedProviders(userId: 'guest', generation: nextGen);
 
     // تنظيف متسلسل في التخزين عبر الـ queue مع حماية generation وعدم كتم الأخطاء
     await _safeClearTokenAndProfileCache(targetGeneration: nextGen);
   }
 
-  Future<void> _safeClearTokenAndProfileCache({required int targetGeneration}) async {
+  Future<void> _safeClearTokenAndProfileCache({
+    required int targetGeneration,
+  }) async {
     IAuthTokenStorage? storage;
     SharedPreferences? prefs;
     try {
@@ -767,7 +896,9 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
       // حماية جيل الجلسة: إذا تغير جيل الجلسة أو تم التخلص من الموفر نتجاهل العملية
       try {
         if (state.sessionGeneration != targetGeneration) {
-          debugPrint('[AuthSession] Stale _safeClearTokenAndProfileCache skipped: generation changed');
+          debugPrint(
+            '[AuthSession] Stale _safeClearTokenAndProfileCache skipped: generation changed',
+          );
           return;
         }
       } catch (_) {
@@ -775,23 +906,33 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
       }
 
       // 1. مسح التوكن من التخزين الآمن دون ابتلاع صامت للخطأ
+      var tokenCleared = true;
       if (activeStorage != null) {
         try {
           await activeStorage.clearToken();
         } on PlatformException catch (e, st) {
-          debugPrint('[AuthSession] PlatformException clearing token in guest mode: ${e.code} - ${e.message}\n$st');
+          tokenCleared = false;
+          debugPrint(
+            '[AuthSession] PlatformException clearing token in guest mode: ${e.code} - ${e.message}\n$st',
+          );
           _reportError(e, st, 'clearToken_guestMode_platform');
           try {
             await activePrefs?.setBool(_kSessionInvalidatedKey, true);
           } catch (_) {}
         } on CacheException catch (e, st) {
-          debugPrint('[AuthSession] CacheException clearing token in guest mode: ${e.message}\n$st');
+          tokenCleared = false;
+          debugPrint(
+            '[AuthSession] CacheException clearing token in guest mode: ${e.message}\n$st',
+          );
           _reportError(e, st, 'clearToken_guestMode_cache');
           try {
             await activePrefs?.setBool(_kSessionInvalidatedKey, true);
           } catch (_) {}
         } catch (e, st) {
-          debugPrint('[AuthSession] Unexpected error clearing token in guest mode: $e\n$st');
+          tokenCleared = false;
+          debugPrint(
+            '[AuthSession] Unexpected error clearing token in guest mode: $e\n$st',
+          );
           _reportError(e, st, 'clearToken_guestMode_unexpected');
           try {
             await activePrefs?.setBool(_kSessionInvalidatedKey, true);
@@ -802,7 +943,9 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
       // التحقق مجدداً من الجيل قبل مسح كاش الملف الشخصي
       try {
         if (state.sessionGeneration != targetGeneration) {
-          debugPrint('[AuthSession] Stale profile cache clear skipped: generation changed');
+          debugPrint(
+            '[AuthSession] Stale profile cache clear skipped: generation changed',
+          );
           return;
         }
       } catch (_) {
@@ -818,8 +961,14 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
           }
           await activePrefs.remove(_kLastAuthUserIdKey);
           await activePrefs.remove(_kLegacyCachedProfileKey);
+          if (tokenCleared) {
+            await activePrefs.remove(_kSessionInvalidatedKey);
+          }
+          await activePrefs.setBool(LocalStorageKeys.guestMode, true);
         } catch (e, st) {
-          debugPrint('[AuthSession] Error clearing customer cache in guest mode: $e\n$st');
+          debugPrint(
+            '[AuthSession] Error clearing customer cache in guest mode: $e\n$st',
+          );
           _reportError(e, st, 'clearCustomerProfile_guestMode');
         }
       }
@@ -863,7 +1012,8 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
       rethrow;
     } catch (e, st) {
       debugPrint(
-          '[AuthSession] Error persisting token on completeEmailVerification: $e\n$st');
+        '[AuthSession] Error persisting token on completeEmailVerification: $e\n$st',
+      );
       Error.throwWithStackTrace(
         const CacheException(message: 'تعذر حفظ بيانات الجلسة بشكل آمن.'),
         st,
@@ -877,7 +1027,10 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
   }
 
   /// وسم الحساب كمحظور وإعادة توجيهه بشكل فوري إلى شاشة الحظر
-  Future<void> markAsBanned({CustomerModel? customerPayload, String? reason}) async {
+  Future<void> markAsBanned({
+    CustomerModel? customerPayload,
+    String? reason,
+  }) async {
     final nextGen = state.sessionGeneration + 1;
 
     state = state.copyWith(
@@ -885,15 +1038,13 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
       clearToken: true,
       isBootstrapping: false,
       customer: customerPayload ?? state.customer,
-      errorMessage: reason ??
+      errorMessage:
+          reason ??
           'تم حظر حسابك. يرجى التواصل مع إدارة المتجر لمزيد من التفاصيل.',
       sessionGeneration: nextGen,
     );
 
-    _syncSessionScopedProviders(
-      userId: null,
-      generation: nextGen,
-    );
+    _syncSessionScopedProviders(userId: null, generation: nextGen);
 
     AppNav.offAllNamed(AppRoutes.banned);
 
@@ -902,9 +1053,13 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
       final storage = ref.read(authTokenStorageProvider);
       await storage.clearToken();
     } on CacheException catch (e, st) {
-      debugPrint('[AuthSession] Storage cache error clearing token on markAsBanned: ${e.message}\n$st');
+      debugPrint(
+        '[AuthSession] Storage cache error clearing token on markAsBanned: ${e.message}\n$st',
+      );
     } catch (e, st) {
-      debugPrint('[AuthSession] Unexpected error clearing token on markAsBanned: $e\n$st');
+      debugPrint(
+        '[AuthSession] Unexpected error clearing token on markAsBanned: $e\n$st',
+      );
     }
   }
 
@@ -930,10 +1085,7 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
       sessionGeneration: nextGen,
     );
 
-    _syncSessionScopedProviders(
-      userId: null,
-      generation: nextGen,
-    );
+    _syncSessionScopedProviders(userId: null, generation: nextGen);
 
     final activeStorage = storage;
     if (activeStorage != null) {
@@ -986,7 +1138,8 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
     }
 
     // إذا كانت الجلسة منتهية بالفعل وغير مصادقة، نتجنب إعادة التطهير
-    if ((state.token == null || state.token!.isEmpty) && !state.isAuthenticated) {
+    if ((state.token == null || state.token!.isEmpty) &&
+        !state.isAuthenticated) {
       return;
     }
 
@@ -1082,7 +1235,9 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
     // 2. بعد التطهير، نقوم بمزامنة الموفرات بهوية الحساب الجديد (أو تفريغها إذا كان userId == null)
     // مزامنة المفضلة والمشاهدات الأخيرة
     try {
-      ref.read(wishlistProvider.notifier).syncWithSession(
+      ref
+          .read(wishlistProvider.notifier)
+          .syncWithSession(
             userId: userId,
             generation: generation,
             isLogin: isLogin,
@@ -1098,10 +1253,9 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
 
     // مزامنة عناوين الشحن والتوصيل بهوية المستخدم الجديد
     try {
-      ref.read(addressesProvider.notifier).syncWithSession(
-            userId: userId,
-            generation: generation,
-          );
+      ref
+          .read(addressesProvider.notifier)
+          .syncWithSession(userId: userId, generation: generation);
     } catch (e, st) {
       if (e is! StateError && e is! UnimplementedError) {
         debugPrint(
@@ -1112,10 +1266,9 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
 
     // مزامنة الطلبات بهوية المستخدم الجديد
     try {
-      ref.read(ordersProvider.notifier).syncWithSession(
-            userId: userId,
-            generation: generation,
-          );
+      ref
+          .read(ordersProvider.notifier)
+          .syncWithSession(userId: userId, generation: generation);
     } catch (e, st) {
       if (e is! StateError && e is! UnimplementedError) {
         debugPrint(

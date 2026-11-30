@@ -39,6 +39,10 @@ class CartNotifier extends Notifier<CartState> {
       return false;
     }
 
+    if (item.isOutOfStock) {
+      return false;
+    }
+
     final qty = quantity > 0 ? quantity : 1;
     final vText = (variantText ?? '').trim();
     final stableKey = (stableVariantId != null && stableVariantId.trim().isNotEmpty)
@@ -48,9 +52,7 @@ class CartNotifier extends Notifier<CartState> {
     final lineId = stableKey.isNotEmpty ? '${realProductId}_$stableKey' : realProductId;
 
     // حساب سعر الوحدة المباشر
-    final unitPrice = (item.discountPercent != null && item.discountPercent! > 0)
-        ? item.price * (1 - (item.discountPercent! / 100))
-        : item.price;
+    final unitPrice = item.salePrice;
 
     final existingIndex = state.items.indexWhere((e) => e.id == lineId);
     final updatedList = List<CartLineItem>.from(state.items);

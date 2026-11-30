@@ -5,7 +5,6 @@ import 'package:rwnaqk_frontend/core/di/core_providers.dart';
 import 'package:rwnaqk_frontend/modules/auth/controllers/login_service.dart';
 import 'package:rwnaqk_frontend/modules/auth/data/repositories/auth_repository.dart';
 import 'package:rwnaqk_frontend/modules/customer/data/models/customer_model.dart';
-import 'package:rwnaqk_frontend/modules/customer/data/models/passkey_model.dart';
 import 'package:rwnaqk_frontend/modules/customer/data/models/user_session_model.dart';
 import 'package:rwnaqk_frontend/modules/customer/views/password_and_security_view.dart';
 import 'package:rwnaqk_frontend/modules/customer/views/settings_view.dart';
@@ -29,20 +28,9 @@ class FakeAuthRepository implements IAuthRepository {
     ),
   ];
 
-  final List<PasskeyModel> passkeys = [
-    PasskeyModel(
-      id: 201,
-      name: 'بصمة الإصبع - Galaxy S24',
-      lastUsedAt: DateTime.now(),
-      createdAt: DateTime.now().subtract(const Duration(days: 1)),
-    ),
-  ];
-
   bool changePasswordCalled = false;
   int? revokedSessionId;
   bool revokedOthersCalled = false;
-  String? storedPasskeyName;
-  int? deletedPasskeyId;
 
   @override
   Future<void> changePassword({
@@ -71,44 +59,24 @@ class FakeAuthRepository implements IAuthRepository {
   }
 
   @override
-  Future<List<PasskeyModel>> getPasskeys() async {
-    return List.from(passkeys);
-  }
-
-  @override
-  Future<PasskeyModel> storePasskey({
-    required String name,
-    String? credentialId,
-    Map<String, dynamic>? credential,
-  }) async {
-    storedPasskeyName = name;
-    final pk = PasskeyModel(
-      id: 202,
-      name: name,
-      createdAt: DateTime.now(),
-      lastUsedAt: DateTime.now(),
+  Future<CustomerModel> me() async {
+    return const CustomerModel(
+      id: 1,
+      email: 'customer@rwnaqk.com',
     );
-    passkeys.add(pk);
-    return pk;
   }
 
   @override
-  Future<LoginResult> passkeyLogin({
-    required String credentialId,
-    String? secret,
+  Future<CustomerModel> updateProfile({
+    String? firstName,
+    String? lastName,
+    String? name,
     String? email,
-  }) async =>
-      const LoginResult(
-        isSuccess: true,
-        token: 'fake-passkey-token',
-        requiresTwoFactor: false,
-        requiresEmailVerification: false,
-      );
-
-  @override
-  Future<void> deletePasskey(int id) async {
-    deletedPasskeyId = id;
-    passkeys.removeWhere((p) => p.id == id);
+    String? mobile,
+    String? gender,
+    String? avatarFilePath,
+  }) async {
+    return const CustomerModel(id: 1, email: 'customer@rwnaqk.com');
   }
 
   @override
@@ -118,12 +86,14 @@ class FakeAuthRepository implements IAuthRepository {
     String? code,
     String? recoveryCode,
     String? deviceName,
-  }) async =>
-      const LoginResult(
-        isSuccess: true,
-        requiresTwoFactor: false,
-        requiresEmailVerification: false,
-      );
+  }) async {
+    return const LoginResult(
+      isSuccess: true,
+      requiresTwoFactor: false,
+      requiresEmailVerification: false,
+      token: 'fake-token',
+    );
+  }
 
   @override
   Future<LoginResult> register({
@@ -139,22 +109,14 @@ class FakeAuthRepository implements IAuthRepository {
     required bool privacyPolicyAccepted,
     String? gender,
     String? deviceName,
-  }) async =>
-      const LoginResult(
-        isSuccess: true,
-        requiresTwoFactor: false,
-        requiresEmailVerification: false,
-      );
-
-  @override
-  Future<CustomerModel> me() async => const CustomerModel(
-        id: 1,
-        fullName: 'أحمد يحيى',
-        firstName: 'أحمد',
-        lastName: 'يحيى',
-        email: 'ahmed@example.com',
-        mobile: '771508902',
-      );
+  }) async {
+    return const LoginResult(
+      isSuccess: true,
+      requiresTwoFactor: false,
+      requiresEmailVerification: false,
+      token: 'fake-token',
+    );
+  }
 
   @override
   Future<void> logout() async {}
@@ -181,23 +143,30 @@ class FakeAuthRepository implements IAuthRepository {
   @override
   Future<void> verifyEmailCode({required String code}) async {}
 
-  @override
-  Future<CustomerModel> updateProfile({
-    String? firstName,
-    String? lastName,
-    String? name,
-    String? email,
-    String? mobile,
-    String? gender,
-    String? avatarFilePath,
-  }) async =>
-      me();
+  Future<Map<String, dynamic>> getTwoFactorStatus() async => {
+    'enabled': false,
+    'confirmed': false,
+  };
+
+  Future<void> enableTwoFactor() async {}
+
+  Future<bool> confirmTwoFactor(String code) async => true;
+
+  Future<void> disableTwoFactor({String? password}) async {}
+
+  Future<String> getTwoFactorQrCode() async => '<svg></svg>';
+
+  Future<String> getTwoFactorSecretKey() async => 'JBSWY3DPEHPK3PXP';
+
+  Future<List<String>> getTwoFactorRecoveryCodes() async => ['code-1', 'code-2'];
+
+  Future<List<String>> regenerateTwoFactorRecoveryCodes() async => ['new-1', 'new-2'];
 }
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('UserSessionModel and PasskeyModel Unit Tests', () {
+  group('UserSessionModel Unit Tests', () {
     test('UserSessionModel parses JSON correctly', () {
       final json = {
         'id': 10,
@@ -212,20 +181,6 @@ void main() {
       expect(model.isCurrent, true);
       expect(model.lastUsedAt, isNotNull);
       expect(model.createdAt, isNotNull);
-    });
-
-    test('PasskeyModel parses JSON correctly', () {
-      final json = {
-        'id': 25,
-        'name': 'بصمة الإصبع Mac',
-        'created_at': '2026-11-11T10:00:00.000Z',
-        'last_used_at': '2026-11-11T11:00:00.000Z',
-      };
-      final model = PasskeyModel.fromJson(json);
-      expect(model.id, 25);
-      expect(model.name, 'بصمة الإصبع Mac');
-      expect(model.createdAt, isNotNull);
-      expect(model.lastUsedAt, isNotNull);
     });
   });
 
@@ -267,7 +222,7 @@ void main() {
   });
 
   group('TwoFactorAndPasskeysScreen Widget Tests', () {
-    testWidgets('renders passkeys section and activation button', (tester) async {
+    testWidgets('renders 2FA section and does NOT render any passkeys UI', (tester) async {
       final fakeRepo = FakeAuthRepository();
 
       await tester.pumpWidget(
@@ -283,15 +238,19 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('المصادقة الثنائية ومفاتيح المرور'), findsOneWidget);
-      expect(find.text('تسجيل الدخول بالبصمة وقفل الجهاز'), findsOneWidget);
-      expect(find.text('تفعيل مفتاح مرور لهذا الجهاز'), findsOneWidget);
-      expect(find.text('بصمة الإصبع - Galaxy S24'), findsOneWidget);
+      // Verify 2FA header is rendered
+      expect(find.text('المصادقة الثنائية'), findsOneWidget);
+      expect(find.text('التحقق بخطوتين (2FA)'), findsOneWidget);
+
+      // Verify Passkeys UI is completely absent
+      expect(find.text('تسجيل الدخول بالبصمة وقفل الجهاز'), findsNothing);
+      expect(find.text('تفعيل مفتاح مرور لهذا الجهاز'), findsNothing);
+      expect(find.text('بصمة الإصبع - Galaxy S24'), findsNothing);
     });
   });
 
   group('SettingsScreen Security Tiles Test', () {
-    testWidgets('SettingsScreen displays Password & Security and 2FA & Passkeys tiles',
+    testWidgets('SettingsScreen displays Password & Security and 2FA tiles without passkeys label',
         (tester) async {
       final fakeRepo = FakeAuthRepository();
 
@@ -310,7 +269,8 @@ void main() {
 
       expect(find.text('كلمة المرور والأمان'), findsOneWidget);
       expect(find.text('تغيير كلمة المرور وإدارة الجلسات والأجهزة النشطة'), findsOneWidget);
-      expect(find.text('المصادقة الثنائية ومفاتيح المرور'), findsOneWidget);
+      expect(find.text('المصادقة الثنائية'), findsOneWidget);
+      expect(find.textContaining('مفاتيح المرور'), findsNothing);
     });
   });
 }

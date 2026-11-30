@@ -118,6 +118,7 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
               : const SizedBox.shrink())
           : _BottomBar(
               isFavorite: state.isFavorite,
+              isOutOfStock: state.isOutOfStock,
               onFavorite: () => notifier.toggleFavorite(context),
               onAdd: () => notifier.addToCart(context),
               onBuy: () => notifier.buyNow(context),
@@ -189,7 +190,7 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
               oldPriceText: state.hasDiscount
                   ? AppMoneyUtils.riyal(state.price)
                   : null,
-              discountText: state.hasDiscount ? '-${state.discount}%' : null,
+              discountText: state.discountBadgeText,
               timerWidget: null,
               rating: state.hasReviews ? state.averageRating : null,
               reviewsCount: state.hasReviews ? state.reviewsCount : null,
@@ -201,6 +202,8 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
               attributeGroups: state.attributeGroups,
               selectedAttributes: state.selectedAttributes,
               onSelectAttribute: notifier.selectAttribute,
+              isOptionCompatible: state.isOptionCompatible,
+              isOptionInStock: state.isOptionInStock,
               hasSizeGuide: state.hasSizeGuide,
               onSizeGuideTap: state.hasSizeGuide
                   ? () => ProductSizeGuideSheet.show(
@@ -447,12 +450,14 @@ class _ProductDetailsAppBar extends ConsumerWidget
 
 class _BottomBar extends StatelessWidget {
   final bool isFavorite;
+  final bool isOutOfStock;
   final VoidCallback onFavorite;
   final VoidCallback onAdd;
   final VoidCallback onBuy;
 
   const _BottomBar({
     required this.isFavorite,
+    this.isOutOfStock = false,
     required this.onFavorite,
     required this.onAdd,
     required this.onBuy,
@@ -518,30 +523,43 @@ class _BottomBar extends StatelessWidget {
             Expanded(
               flex: 5,
               child: OutlinedButton.icon(
-                onPressed: () {
-                  HapticFeedback.mediumImpact();
-                  onAdd();
-                },
+                onPressed: isOutOfStock
+                    ? null
+                    : () {
+                        HapticFeedback.mediumImpact();
+                        onAdd();
+                      },
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size.fromHeight(48),
                   padding: const EdgeInsets.symmetric(horizontal: 8),
-                  side: BorderSide(color: context.primary, width: 1.5),
+                  side: BorderSide(
+                    color: isOutOfStock
+                        ? context.border.withValues(alpha: 0.6)
+                        : context.primary,
+                    width: 1.5,
+                  ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  backgroundColor: context.primary.withValues(alpha: 0.06),
+                  backgroundColor: isOutOfStock
+                      ? context.muted.withValues(alpha: 0.4)
+                      : context.primary.withValues(alpha: 0.06),
                 ),
                 icon: Icon(
                   Icons.add_shopping_cart_rounded,
                   size: 19,
-                  color: context.primary,
+                  color: isOutOfStock
+                      ? context.mutedForeground
+                      : context.primary,
                 ),
                 label: Text(
-                  Tk.productDetailsAddToCart.tr,
+                  isOutOfStock ? 'غير متوفر' : Tk.productDetailsAddToCart.tr,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: context.primary,
+                    color: isOutOfStock
+                        ? context.mutedForeground
+                        : context.primary,
                     fontWeight: FontWeight.w900,
                     fontSize: 13.5,
                   ),
@@ -554,15 +572,19 @@ class _BottomBar extends StatelessWidget {
             Expanded(
               flex: 5,
               child: ElevatedButton.icon(
-                onPressed: () {
-                  HapticFeedback.heavyImpact();
-                  onBuy();
-                },
+                onPressed: isOutOfStock
+                    ? null
+                    : () {
+                        HapticFeedback.heavyImpact();
+                        onBuy();
+                      },
                 style: ElevatedButton.styleFrom(
                   minimumSize: const Size.fromHeight(48),
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   backgroundColor: context.primary,
                   foregroundColor: context.primaryForeground,
+                  disabledBackgroundColor: context.muted,
+                  disabledForegroundColor: context.mutedForeground,
                   elevation: 0,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),

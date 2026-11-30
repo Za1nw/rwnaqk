@@ -8,6 +8,7 @@ import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
 import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:rwnaqk_frontend/modules/catalog/controllers/products_listing_service.dart';
+import 'package:rwnaqk_frontend/modules/catalog/data/models/product_collection_item.dart';
 import 'package:rwnaqk_frontend/modules/home/controllers/home_service.dart';
 import 'package:rwnaqk_frontend/modules/home/data/home_local_cache.dart';
 import 'package:rwnaqk_frontend/modules/home/data/models/home_banner_item.dart';
@@ -53,7 +54,9 @@ enum HomeSection {
 class HomeContentState {
   const HomeContentState({
     this.banners = const [],
+    this.bannerPlacements = const {},
     this.categories = const [],
+    this.collections = const [],
     this.topProducts = const [],
     this.newItems = const [],
     this.flashSale = const [],
@@ -73,7 +76,9 @@ class HomeContentState {
   });
 
   final List<HomeBannerItem> banners;
+  final Map<String, List<HomeBannerItem>> bannerPlacements;
   final List<HomeCategoryItem> categories;
+  final List<ProductCollectionItem> collections;
   final List<HomeProductItem> topProducts;
   final List<HomeProductItem> newItems;
   final List<HomeProductItem> flashSale;
@@ -94,9 +99,33 @@ class HomeContentState {
   bool isSectionLoading(HomeSection section) =>
       loadingSections.contains(section) || (!hasLoaded && !isRefreshing);
 
+  /// إرجاع البانرات الصالحة لموضع ظهور محدد مع احترام الترتيب الخاص بالموضع ومنع التكرار
+  List<HomeBannerItem> bannersFor(String placement) {
+    final explicit = bannerPlacements[placement];
+    if (explicit != null) {
+      return explicit;
+    }
+
+    final filtered = banners
+        .where((b) => b.placements.contains(placement))
+        .toList();
+    if (filtered.isEmpty) {
+      return const [];
+    }
+
+    filtered.sort(
+      (a, b) => a
+          .orderForPlacement(placement)
+          .compareTo(b.orderForPlacement(placement)),
+    );
+    return filtered;
+  }
+
   HomeContentState copyWith({
     List<HomeBannerItem>? banners,
+    Map<String, List<HomeBannerItem>>? bannerPlacements,
     List<HomeCategoryItem>? categories,
+    List<ProductCollectionItem>? collections,
     List<HomeProductItem>? topProducts,
     List<HomeProductItem>? newItems,
     List<HomeProductItem>? flashSale,
@@ -116,7 +145,9 @@ class HomeContentState {
   }) {
     return HomeContentState(
       banners: banners ?? this.banners,
+      bannerPlacements: bannerPlacements ?? this.bannerPlacements,
       categories: categories ?? this.categories,
+      collections: collections ?? this.collections,
       topProducts: topProducts ?? this.topProducts,
       newItems: newItems ?? this.newItems,
       flashSale: flashSale ?? this.flashSale,
@@ -235,9 +266,11 @@ class HomeContentNotifier extends Notifier<HomeContentState> {
       if (bootstrap != null) {
         if (_disposed) return;
 
-        final topProductsList = bootstrap.popularItems.isNotEmpty
-            ? bootstrap.popularItems
-            : bootstrap.newItems;
+        final topProductsList = bootstrap.topProducts.isNotEmpty
+            ? bootstrap.topProducts
+            : (bootstrap.popularItems.isNotEmpty
+                  ? bootstrap.popularItems
+                  : bootstrap.newItems);
 
         state = state.copyWith(
           isLoading: false,
@@ -245,7 +278,9 @@ class HomeContentNotifier extends Notifier<HomeContentState> {
           hasLoaded: true,
           hasError: false,
           banners: bootstrap.banners,
+          bannerPlacements: bootstrap.bannerPlacements,
           categories: bootstrap.categories,
+          collections: bootstrap.collections,
           topProducts: topProductsList,
           newItems: bootstrap.newItems,
           flashSale: bootstrap.flashSale,
@@ -256,42 +291,86 @@ class HomeContentNotifier extends Notifier<HomeContentState> {
       }
 
       // 2. خطة بديلة فائقة التزامن باستخدام Dart 3 Records مع عزل الأخطاء الجزئية
-      final (fetchedBanners, fetchedCategories, newestProducts, popularProducts, discountProducts) = await (
+      final (
+        fetchedBanners,
+        fetchedCategories,
+        newestProducts,
+        popularProducts,
+        ratedProducts,
+        discountProducts,
+      ) = await (
         service.fetchBanners(apiClient, cancelToken: cancelToken),
-        repo.getCategories(parentId: 'null', cancelToken: cancelToken).then((cats) async {
-          if (cats.isEmpty) {
-            return await repo.getCategories(cancelToken: cancelToken);
-          }
-          return cats;
-        }).catchError((e) {
-          debugPrint('[HomeContentNotifier] Error fetching categories: $e');
-          return <HomeCategoryItem>[];
-        }),
-        repo.getProducts(limit: 15, sort: ListingSort.newest, cancelToken: cancelToken).catchError((e) {
-          debugPrint('[HomeContentNotifier] Error fetching newest products: $e');
-          return <HomeProductItem>[];
-        }),
-        repo.getProducts(limit: 10, sort: ListingSort.popular, cancelToken: cancelToken).catchError((e) {
-          debugPrint('[HomeContentNotifier] Error fetching popular products: $e');
-          return <HomeProductItem>[];
-        }),
-        repo.getProducts(limit: 10, sort: ListingSort.discountHigh, cancelToken: cancelToken).catchError((e) {
-          debugPrint('[HomeContentNotifier] Error fetching discount products: $e');
-          return <HomeProductItem>[];
-        }),
+        repo
+            .getCategories(parentId: 'null', cancelToken: cancelToken)
+            .then((cats) async {
+              if (cats.isEmpty) {
+                return await repo.getCategories(cancelToken: cancelToken);
+              }
+              return cats;
+            })
+            .catchError((e) {
+              debugPrint('[HomeContentNotifier] Error fetching categories: $e');
+              return <HomeCategoryItem>[];
+            }),
+        repo
+            .getProducts(
+              limit: 15,
+              sort: ListingSort.newest,
+              cancelToken: cancelToken,
+            )
+            .catchError((e) {
+              debugPrint(
+                '[HomeContentNotifier] Error fetching newest products: $e',
+              );
+              return <HomeProductItem>[];
+            }),
+        repo
+            .getProducts(
+              limit: 10,
+              sort: ListingSort.popular,
+              cancelToken: cancelToken,
+            )
+            .catchError((e) {
+              debugPrint(
+                '[HomeContentNotifier] Error fetching popular products: $e',
+              );
+              return <HomeProductItem>[];
+            }),
+        repo
+            .getProducts(
+              limit: 10,
+              sort: ListingSort.rating,
+              cancelToken: cancelToken,
+            )
+            .catchError((e) {
+              debugPrint(
+                '[HomeContentNotifier] Error fetching top rated products: $e',
+              );
+              return <HomeProductItem>[];
+            }),
+        repo
+            .getProducts(
+              limit: 10,
+              sort: ListingSort.discountHigh,
+              isFlashSale: true,
+              cancelToken: cancelToken,
+            )
+            .catchError((e) {
+              debugPrint(
+                '[HomeContentNotifier] Error fetching discount products: $e',
+              );
+              return <HomeProductItem>[];
+            }),
       ).wait;
 
-      // فلترة المنتجات التي تحتوي على خصومات فعلية للـ Flash Sale
-      final discountOnly = discountProducts
-          .where((p) => p.hasDiscount)
+      // فلترة المنتجات المخصصة للـ Flash Sale
+      final flashSaleList = discountProducts
+          .where((p) => p.isFlashSale || p.hasDiscount)
           .toList();
-      final flashSaleList = discountOnly.isNotEmpty
-          ? discountOnly
-          : discountProducts;
 
-      final topProductsList = popularProducts.isNotEmpty
-          ? popularProducts
-          : newestProducts;
+      final topProductsList = ratedProducts.isNotEmpty
+          ? ratedProducts
+          : (popularProducts.isNotEmpty ? popularProducts : newestProducts);
 
       if (_disposed) return;
 
@@ -301,12 +380,20 @@ class HomeContentNotifier extends Notifier<HomeContentState> {
         hasLoaded: true,
         hasError: false,
         banners: fetchedBanners.isNotEmpty ? fetchedBanners : state.banners,
-        categories: fetchedCategories.isNotEmpty ? fetchedCategories : state.categories,
-        topProducts: topProductsList.isNotEmpty ? topProductsList : state.topProducts,
+        categories: fetchedCategories.isNotEmpty
+            ? fetchedCategories
+            : state.categories,
+        topProducts: topProductsList.isNotEmpty
+            ? topProductsList
+            : state.topProducts,
         newItems: newestProducts.isNotEmpty ? newestProducts : state.newItems,
         flashSale: flashSaleList.isNotEmpty ? flashSaleList : state.flashSale,
-        mostPopular: popularProducts.isNotEmpty ? popularProducts : state.mostPopular,
-        justForYou: newestProducts.isNotEmpty ? newestProducts : state.justForYou,
+        mostPopular: popularProducts.isNotEmpty
+            ? popularProducts
+            : state.mostPopular,
+        justForYou: newestProducts.isNotEmpty
+            ? newestProducts
+            : state.justForYou,
       );
     } catch (e, st) {
       if (_disposed) return;
@@ -348,33 +435,51 @@ class HomeContentNotifier extends Notifier<HomeContentState> {
           state = state.copyWith(banners: banners);
           break;
         case HomeSection.categories:
-          final cats = await repo.getCategories(parentId: 'null').then((list) async {
+          final cats = await repo.getCategories(parentId: 'null').then((
+            list,
+          ) async {
             if (list.isEmpty) return await repo.getCategories();
             return list;
           });
           state = state.copyWith(categories: cats);
           break;
         case HomeSection.flashSale:
-          final prods = await repo.getProducts(limit: 10, sort: ListingSort.discountHigh);
-          final discountOnly = prods.where((p) => p.hasDiscount).toList();
-          state = state.copyWith(
-            flashSale: discountOnly.isNotEmpty ? discountOnly : prods,
+          final prods = await repo.getProducts(
+            limit: 10,
+            sort: ListingSort.discountHigh,
+            isFlashSale: true,
           );
+          final discountOnly = prods
+              .where((p) => p.isFlashSale || p.hasDiscount)
+              .toList();
+          state = state.copyWith(flashSale: discountOnly);
           break;
         case HomeSection.topProducts:
-          final prods = await repo.getProducts(limit: 10, sort: ListingSort.popular);
+          final prods = await repo.getProducts(
+            limit: 10,
+            sort: ListingSort.popular,
+          );
           state = state.copyWith(topProducts: prods);
           break;
         case HomeSection.newItems:
-          final prods = await repo.getProducts(limit: 15, sort: ListingSort.newest);
+          final prods = await repo.getProducts(
+            limit: 15,
+            sort: ListingSort.newest,
+          );
           state = state.copyWith(newItems: prods);
           break;
         case HomeSection.mostPopular:
-          final prods = await repo.getProducts(limit: 10, sort: ListingSort.popular);
+          final prods = await repo.getProducts(
+            limit: 10,
+            sort: ListingSort.popular,
+          );
           state = state.copyWith(mostPopular: prods);
           break;
         case HomeSection.justForYou:
-          final prods = await repo.getProducts(limit: 15, sort: ListingSort.newest);
+          final prods = await repo.getProducts(
+            limit: 15,
+            sort: ListingSort.newest,
+          );
           state = state.copyWith(justForYou: prods);
           break;
       }
@@ -422,6 +527,17 @@ class HomeContentNotifier extends Notifier<HomeContentState> {
     );
   }
 
+  void onSeeAllTopProducts() {
+    AppNav.toNamed(
+      AppRoutes.listing,
+      arguments: {
+        'title': Tk.homeTopProducts.tr,
+        'source': 'top_products',
+        'items': state.topProducts,
+      },
+    );
+  }
+
   void onSeeAllJustForYou() {
     AppNav.toNamed(
       AppRoutes.listing,
@@ -461,6 +577,4 @@ class HomeContentNotifier extends Notifier<HomeContentState> {
       },
     );
   }
-
-  void openCamera() {}
 }

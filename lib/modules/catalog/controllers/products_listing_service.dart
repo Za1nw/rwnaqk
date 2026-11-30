@@ -50,6 +50,7 @@ class ProductsListingService {
         );
         return out;
       case ListingSort.popular:
+      case ListingSort.rating:
         return out;
     }
   }
@@ -75,4 +76,4 @@ class ProductsListingService {
   }
 }
 
-enum ListingSort { newest, priceLow, priceHigh, discountHigh, popular }
+enum ListingSort { newest, priceLow, priceHigh, discountHigh, popular, rating }

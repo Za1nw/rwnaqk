@@ -2,24 +2,52 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
 import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
+import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:rwnaqk_frontend/core/utils/app_breakpoints.dart';
-import 'package:rwnaqk_frontend/core/utils/app_date_utils.dart';
+import 'package:rwnaqk_frontend/core/widgets/common/app_action_icon_button.dart';
 import 'package:rwnaqk_frontend/core/widgets/common/app_empty_state.dart';
-import 'package:rwnaqk_frontend/core/widgets/common/app_section_header.dart';
+import 'package:rwnaqk_frontend/core/widgets/common/app_error_state.dart';
+import 'package:rwnaqk_frontend/modules/cart/providers/cart_providers.dart';
 import 'package:rwnaqk_frontend/modules/catalog/providers/catalog_providers.dart';
-import 'package:rwnaqk_frontend/modules/catalog/widgets/app_categories_filter_sheet.dart';
-import 'package:rwnaqk_frontend/modules/catalog/widgets/app_filter_button.dart';
+import 'package:rwnaqk_frontend/modules/catalog/widgets/active_filters_strip.dart';
+import 'package:rwnaqk_frontend/modules/catalog/widgets/flash_sale_campaign_banner.dart';
+import 'package:rwnaqk_frontend/modules/catalog/widgets/listing_controls_bar.dart';
+import 'package:rwnaqk_frontend/modules/catalog/widgets/listing_sort_sheet.dart';
 import 'package:rwnaqk_frontend/modules/checkout/widgets/product_grid_section.dart';
+import 'package:rwnaqk_frontend/modules/home/data/models/home_banner_item.dart';
+import 'package:rwnaqk_frontend/modules/home/providers/home_providers.dart';
+import 'package:rwnaqk_frontend/modules/home/widgets/banner_navigation.dart';
 import 'package:rwnaqk_frontend/modules/home/widgets/home_layout.dart';
+import 'package:rwnaqk_frontend/modules/home/widgets/home_skeletons.dart';
+import 'package:rwnaqk_frontend/routes/app_routes.dart';
 
+/// شاشة التخفيضات السريعة بتصميم موحّد مع شاشة المنتجات وإعلان مدمج وأدوات ترتيب وتصفية مستقلة
 class FlashSaleScreen extends ConsumerWidget {
   const FlashSaleScreen({super.key});
+
+  Future<void> _openSort(
+    BuildContext context,
+    FlashSaleState state,
+    FlashSaleNotifier notifier,
+  ) async {
+    final selected = await ListingSortSheet.show(context, current: state.sort);
+    if (selected != null) {
+      notifier.setSort(selected);
+    }
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(flashSaleProvider);
     final notifier = ref.read(flashSaleProvider.notifier);
+    final cartCount = ref.watch(cartProvider.select((s) => s.itemCount));
+    final rawFlashBanners = ref.watch(
+      homeContentProvider.select(
+        (s) => s.bannersFor(BannerPlacements.flashSaleScreen),
+      ),
+    );
+    final flashBanners = filterValidBanners(rawFlashBanners);
 
     return Scaffold(
       backgroundColor: context.background,
@@ -28,81 +56,144 @@ class FlashSaleScreen extends ConsumerWidget {
           builder: (context, c) {
             final w = c.maxWidth;
             final cols = AppBreakpoints.productGridColumns(w);
-
-            final d = state.selectedDiscount;
-            final title = d == 0
-                ? Tk.flashSaleAllDiscount.tr
-                : Tk.flashSaleDiscountValue.trParams({'value': '$d'});
-
             final items = state.products;
 
-            return SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsetsDirectional.fromSTEB(18, 12, 18, 18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _FlashSaleHeroHeader(
-                    hh: state.hh,
-                    mm: state.mm,
-                    ss: state.ss,
-                  ),
-                  const SizedBox(height: 12),
+            return Column(
+              children: [
+                // 1. شريط التنقل العلوي المتناسق (رجوع + عنوان + بحث + سلة)
+                _FlashSaleTopBar(
+                  cartCount: cartCount,
+                  onBack: () => Navigator.of(context).maybePop(),
+                  onSearch: () => AppNav.toNamed(AppRoutes.search),
+                  onCart: () => AppNav.toNamed(AppRoutes.cart),
+                ),
 
-                  _FlashSaleDiscountTabs(
-                    discounts: state.discounts,
-                    selected: state.selectedDiscount,
-                    onChanged: notifier.selectDiscount,
-                  ),
-
-                  const SizedBox(height: 14),
-
-                  Row(
-                    children: [
-                      Expanded(
-                        child: AppSectionHeader(
-                          title: title,
-                          titleFontSize: 18,
-                          titleFontWeight: FontWeight.w900,
-                        ),
+                // 2. محتوى الصفحة القابل للتمرير والتحديث
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: () => notifier.refresh(forceRefresh: true),
+                    color: context.primary,
+                    backgroundColor: context.card,
+                    child: SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(
+                        parent: BouncingScrollPhysics(),
                       ),
-                      const SizedBox(width: 10),
-                      AppFilterButton(
-                        onTap: () {
-                          showModalBottomSheet(
-                            context: context,
-                            isScrollControlled: true,
-                            backgroundColor: Colors.transparent,
-                            elevation: 0,
-                            builder: (_) => const AppCategoriesFilterSheet(),
-                          );
-                        },
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        16,
+                        8,
+                        16,
+                        24,
                       ),
-                    ],
-                  ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // القسم الإعلاني الخاص بالعروض (تصميم حملة ترويجية خاص بـ flash_sale_screen)
+                          if (flashBanners.isNotEmpty) ...[
+                            FlashSaleCampaignBanner(banners: flashBanners),
+                            const SizedBox(height: 14),
+                          ],
 
-                  const SizedBox(height: 12),
+                          // شريط اختيار نسب الخصم
+                          _FlashSaleDiscountSelector(
+                            discounts: state.discounts,
+                            selected: state.selectedDiscount,
+                            onChanged: notifier.selectDiscount,
+                          ),
 
-                  if (items.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 16),
-                      child: AppEmptyState(
-                        title: Tk.flashSaleNoOffersTitle.tr,
-                        subtitle: Tk.flashSaleNoOffersSubtitle.tr,
-                        icon: Icons.local_offer_outlined,
+                          const SizedBox(height: 8),
+
+                          // شريط التحكم الموحد (عدد العروض + ترتيب مستقل + تصفية مستقلة)
+                          ListingControlsBar(
+                            count: items.length,
+                            isLoading: state.isLoading && items.isEmpty,
+                            sort: state.sort,
+                            filterCount: state.activeFiltersCount,
+                            onSortTap: () => _openSort(context, state, notifier),
+                            onFilterTap: () => notifier.openFilters(context),
+                          ),
+
+                          if (state.filterResult != null &&
+                              state.activeFiltersCount > 0)
+                            ActiveFiltersStrip(
+                              filter: state.filterResult!,
+                              facets: state.facets,
+                              resultsCount: state.isLoading
+                                  ? null
+                                  : items.length,
+                              onUpdateFilter: notifier.setFilter,
+                              onClearAll: notifier.clearFilters,
+                              onOpenFilterSheet: () =>
+                                  notifier.openFilters(context),
+                              padding: const EdgeInsets.only(top: 6, bottom: 4),
+                            ),
+
+                          const SizedBox(height: 12),
+
+                          // عرض المنتجات أو حالة التحميل / الخطأ / الفراغ
+                          if (state.isLoading && items.isEmpty)
+                            HomeProductGridSkeleton(crossAxisCount: cols)
+                          else if (state.errorMessage != null && items.isEmpty)
+                            AppErrorState(
+                              title: state.errorMessage!,
+                              subtitle: Tk.commonPleaseTryAgain.tr,
+                              buttonText: Tk.commonRetry.tr,
+                              onRetry: () =>
+                                  notifier.refresh(forceRefresh: true),
+                              expanded: false,
+                            )
+                          else if (items.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 24),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  AppEmptyState(
+                                    title: Tk.flashSaleNoOffersTitle.tr,
+                                    subtitle: Tk.flashSaleNoOffersSubtitle.tr,
+                                    icon: Icons.local_offer_outlined,
+                                  ),
+                                  if (state.selectedDiscount > 0 ||
+                                      state.activeFiltersCount > 0) ...[
+                                    const SizedBox(height: 14),
+                                    TextButton.icon(
+                                      onPressed: () {
+                                        if (state.selectedDiscount > 0) {
+                                          notifier.selectDiscount(0);
+                                        }
+                                        if (state.activeFiltersCount > 0) {
+                                          notifier.clearFilters();
+                                        }
+                                      },
+                                      icon: const Icon(
+                                        Icons.restart_alt_rounded,
+                                        size: 18,
+                                      ),
+                                      label: Text(
+                                        Tk.flashSaleAllDiscount.tr,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            )
+                          else
+                            ProductGridSection(
+                              items: items,
+                              crossAxisCount: cols,
+                              crossAxisSpacing: HomeLayout.gridSpacing,
+                              mainAxisSpacing: HomeLayout.gridSpacing,
+                              childAspectRatio: 0.84,
+                              onTap: notifier.openProduct,
+                            ),
+                        ],
                       ),
-                    )
-                  else
-                    ProductGridSection(
-                      items: items,
-                      crossAxisCount: cols,
-                      crossAxisSpacing: HomeLayout.gridSpacing,
-                      mainAxisSpacing: HomeLayout.gridSpacing,
-                      childAspectRatio: 1.0,
-                      onTap: notifier.openProduct,
                     ),
-                ],
-              ),
+                  ),
+                ),
+              ],
             );
           },
         ),
@@ -111,172 +202,124 @@ class FlashSaleScreen extends ConsumerWidget {
   }
 }
 
-class _FlashSaleHeroHeader extends StatelessWidget {
-  final int hh;
-  final int mm;
-  final int ss;
+/// شريط التنقل العلوي بتصميم موحد وأنيق
+class _FlashSaleTopBar extends StatelessWidget {
+  final int cartCount;
+  final VoidCallback onBack;
+  final VoidCallback onSearch;
+  final VoidCallback onCart;
 
-  const _FlashSaleHeroHeader({
-    required this.hh,
-    required this.mm,
-    required this.ss,
+  const _FlashSaleTopBar({
+    this.cartCount = 0,
+    required this.onBack,
+    required this.onSearch,
+    required this.onCart,
   });
 
   @override
   Widget build(BuildContext context) {
-    final primary = context.primary;
-    final accent = context.accent;
-    final headerBg = context.isDark
-        ? context.card.withValues(alpha: 0.96)
-        : context.background;
-    final softCircle = context.isDark
-        ? accent.withValues(alpha: 0.18)
-        : accent.withValues(alpha: 0.90);
-    final deepCircle = context.isDark
-        ? primary.withValues(alpha: 0.85)
-        : primary;
-
-    final hhStr = AppDateUtils.pad2(hh);
-    final mmStr = AppDateUtils.pad2(mm);
-    final ssStr = AppDateUtils.pad2(ss);
-
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(18),
-      child: Container(
-        height: 140,
-        color: headerBg,
-        child: Stack(
-          children: [
-            PositionedDirectional(
-              start: 40,
-              top: -120,
-              child: Container(
-                width: 220,
-                height: 220,
-                decoration: BoxDecoration(
-                  color: softCircle,
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ),
-            PositionedDirectional(
-              end: -90,
-              top: -140,
-              child: Container(
-                width: 320,
-                height: 320,
-                decoration: BoxDecoration(
-                  color: deepCircle,
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(16, 18, 16, 14),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          Tk.flashSaleTitle.tr,
-                          style: TextStyle(
-                            color: context.foreground,
-                            fontSize: 24,
-                            fontWeight: FontWeight.w900,
-                            height: 1.0,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          Tk.flashSaleSubtitle.tr,
-                          style: TextStyle(
-                            color: context.mutedForeground.withValues(
-                              alpha: context.isDark ? 0.9 : 0.85,
-                            ),
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                            height: 1.1,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.alarm, color: context.primary, size: 18),
-                      const SizedBox(width: 8),
-                      _FlashSaleCountdownBox(text: hhStr),
-                      const SizedBox(width: 6),
-                      _FlashSaleCountdownBox(text: mmStr),
-                      const SizedBox(width: 6),
-                      _FlashSaleCountdownBox(text: ssStr),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _FlashSaleCountdownBox extends StatelessWidget {
-  final String text;
-
-  const _FlashSaleCountdownBox({required this.text});
-
-  @override
-  Widget build(BuildContext context) {
-    final bg = context.isDark
-        ? context.background.withValues(alpha: 0.35)
-        : context.background;
-    final border = context.border.withValues(
-      alpha: context.isDark ? 0.55 : 0.35,
-    );
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
 
     return Container(
-      width: 32,
-      height: 26,
-      alignment: Alignment.center,
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 10),
       decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(7),
-        border: Border.all(color: border),
-        boxShadow: [
-          BoxShadow(
-            color: context.shadow.withValues(
-              alpha: context.isDark ? 0.20 : 0.12,
+        color: context.background,
+        border: Border(
+          bottom: BorderSide(
+            color: context.border.withValues(alpha: 0.35),
+            width: 1,
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          AppActionIconButton(
+            icon: isRtl
+                ? Icons.arrow_forward_rounded
+                : Icons.arrow_back_rounded,
+            onTap: onBack,
+            backgroundColor: context.card,
+            iconColor: context.foreground,
+            borderColor: context.border.withValues(alpha: 0.55),
+            size: 40,
+            radius: 12,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              Tk.flashSaleTitle.tr,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: context.foreground,
+                fontSize: 18,
+                fontWeight: FontWeight.w900,
+              ),
             ),
-            blurRadius: 10,
-            offset: const Offset(0, 6),
+          ),
+          AppActionIconButton(
+            icon: Icons.search_rounded,
+            onTap: onSearch,
+            size: 38,
+            iconSize: 19,
+            backgroundColor: context.card,
+            borderColor: context.border.withValues(alpha: 0.7),
+            iconColor: context.foreground,
+          ),
+          const SizedBox(width: 8),
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              AppActionIconButton(
+                icon: Icons.shopping_bag_outlined,
+                onTap: onCart,
+                size: 38,
+                iconSize: 19,
+                backgroundColor: context.card,
+                borderColor: context.border.withValues(alpha: 0.7),
+                iconColor: context.foreground,
+              ),
+              if (cartCount > 0)
+                PositionedDirectional(
+                  top: -2,
+                  end: -2,
+                  child: Container(
+                    constraints: const BoxConstraints(
+                      minWidth: 16,
+                      minHeight: 16,
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    decoration: BoxDecoration(
+                      color: context.primary,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      cartCount > 99 ? '99+' : '$cartCount',
+                      style: TextStyle(
+                        color: context.primaryForeground,
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w900,
+                        height: 1.1,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
         ],
       ),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: context.foreground,
-          fontWeight: FontWeight.w900,
-          fontSize: 12,
-          height: 1.0,
-        ),
-      ),
     );
   }
 }
 
-class _FlashSaleDiscountTabs extends StatelessWidget {
+/// شريط فلاتر نسب الخصم بنمط رقائق أفقية سهلة الاستخدام
+class _FlashSaleDiscountSelector extends StatelessWidget {
   final List<int> discounts;
   final int selected;
   final ValueChanged<int> onChanged;
 
-  const _FlashSaleDiscountTabs({
+  const _FlashSaleDiscountSelector({
     required this.discounts,
     required this.selected,
     required this.onChanged,
@@ -284,72 +327,102 @@ class _FlashSaleDiscountTabs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final railBg = context.isDark
-        ? context.muted.withValues(alpha: 0.55)
-        : context.muted.withValues(alpha: 0.35);
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: railBg,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        alignment: WrapAlignment.spaceBetween,
-        children: discounts.map((d) {
-          final isOn = d == selected;
-          final label = d == 0 ? Tk.commonAll.tr : '$d%';
-
-          if (!isOn) {
-            return GestureDetector(
-              onTap: () => onChanged(d),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    color: context.foreground.withValues(alpha: 0.85),
-                    fontWeight: FontWeight.w800,
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-            );
-          }
-
-          return InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: () => onChanged(d),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
-                color: context.card,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: context.primary, width: 2),
-                boxShadow: [
-                  BoxShadow(
-                    color: context.primary.withValues(
-                      alpha: context.isDark ? 0.22 : 0.20,
-                    ),
-                    blurRadius: 12,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
-              ),
-              child: Text(
-                label,
-                style: TextStyle(
-                  color: context.primary,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 12,
-                ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.tune_rounded, size: 16, color: context.primary),
+            const SizedBox(width: 6),
+            Text(
+              Tk.flashSaleSubtitle.tr,
+              style: TextStyle(
+                color: context.foreground,
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
               ),
             ),
-          );
-        }).toList(),
-      ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 42,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            itemCount: discounts.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (context, i) {
+              final d = discounts[i];
+              final isSelected = d == selected;
+              final label = d == 0 ? Tk.flashSaleAllDiscount.tr : 'خصم $d%+';
+
+              return Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () => onChanged(d),
+                  borderRadius: BorderRadius.circular(12),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOutCubic,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: isSelected ? context.primary : context.card,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: isSelected
+                            ? context.primary
+                            : context.border.withValues(alpha: 0.45),
+                        width: isSelected ? 1.5 : 1.0,
+                      ),
+                      boxShadow: isSelected
+                          ? [
+                              BoxShadow(
+                                color: context.primary.withValues(
+                                  alpha: context.isDark ? 0.3 : 0.2,
+                                ),
+                                blurRadius: 8,
+                                offset: const Offset(0, 4),
+                              ),
+                            ]
+                          : null,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (isSelected) ...[
+                          Icon(
+                            Icons.check_rounded,
+                            size: 14,
+                            color: context.primaryForeground,
+                          ),
+                          const SizedBox(width: 5),
+                        ],
+                        Text(
+                          label,
+                          style: TextStyle(
+                            color: isSelected
+                                ? context.primaryForeground
+                                : context.foreground.withValues(alpha: 0.85),
+                            fontWeight: isSelected
+                                ? FontWeight.w900
+                                : FontWeight.w700,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }

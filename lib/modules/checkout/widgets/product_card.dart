@@ -45,11 +45,9 @@ class ProductCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final hasDiscount = (item.discountPercent ?? 0) > 0;
+    final hasDiscount = item.hasDiscount;
     final originalPrice = item.price;
-    final discountedPrice = hasDiscount
-        ? originalPrice * (1 - (item.discountPercent! / 100))
-        : originalPrice;
+    final discountedPrice = item.salePrice;
 
     final brandName = item.brand.trim().isNotEmpty
         ? item.brand.tr
@@ -64,10 +62,10 @@ class ProductCard extends ConsumerWidget {
 
         final titleSize = w < 165 ? 12.0 : 13.0;
         final brandSize = w < 165 ? 9.5 : 10.5;
-        final priceSize = w < 165 ? 12.5 : 13.5;
-        final oldPriceSize = w < 165 ? 9.5 : 10.0;
+        final priceSize = w < 165 ? 13.0 : 14.0;
+        final oldPriceSize = w < 165 ? 9.5 : 10.5;
         final cardPadding = w < 165 ? 8.0 : 10.0;
-        final titleMaxLines = w < 155 ? 2 : 3;
+        final titleMaxLines = 2;
 
         return Material(
           color: Colors.transparent,
@@ -77,14 +75,12 @@ class ProductCard extends ConsumerWidget {
             child: Container(
               clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
-                color: context.isDark
-                    ? const Color(0xFF24111F)
-                    : Colors.white,
+                color: context.card,
                 borderRadius: BorderRadius.circular(radius),
                 border: Border.all(
                   color: context.isDark
                       ? BrandColors.gold.withValues(alpha: 0.18)
-                      : const Color(0xFFEBE0E6),
+                      : context.border,
                   width: 1,
                 ),
                 boxShadow: [
@@ -110,252 +106,37 @@ class ProductCard extends ConsumerWidget {
                   // 2. Info Section (Brand, Title, Price, Add to Cart)
                   if (isBounded)
                     Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          cardPadding,
-                          6,
-                          cardPadding,
-                          8,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // Brand Name (Direction-Safe start aligned)
-                            if (brandName.isNotEmpty) ...[
-                              Text(
-                                brandName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: context.isDark
-                                      ? BrandColors.gold
-                                      : BrandColors.burgundy,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: brandSize,
-                                  fontFamily: 'Cairo',
-                                  letterSpacing: 0.2,
-                                  height: 1.1,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                            ],
-
-                            // Product Title (Flexibly fills the middle space without overflowing)
-                            Expanded(
-                              child: Text(
-                                item.title.tr,
-                                maxLines: titleMaxLines,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: context.isDark
-                                      ? Colors.white
-                                      : const Color(0xFF1E0A17),
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: titleSize,
-                                  fontFamily: 'Cairo',
-                                  height: 1.25,
-                                ),
-                              ),
-                            ),
-
-                            const SizedBox(height: 4),
-
-                            // Price & Action Button Row (Pinned at bottom)
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                // Prices Column
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      // Discounted / Current Price
-                                      Text(
-                                        AppMoneyUtils.formatCurrency(
-                                          discountedPrice,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: context.isDark
-                                              ? const Color(0xFFFAAD01)
-                                              : const Color(0xFF6E0131),
-                                          fontWeight: FontWeight.w900,
-                                          fontSize: priceSize,
-                                          fontFamily: 'Cairo',
-                                          height: 1.1,
-                                        ),
-                                      ),
-
-                                      // Original Price (if discounted)
-                                      if (hasDiscount) ...[
-                                        const SizedBox(height: 1),
-                                        Text(
-                                          AppMoneyUtils.formatCurrency(
-                                            originalPrice,
-                                          ),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            color: context.isDark
-                                                ? Colors.white38
-                                                : const Color(0xFF9E8E98),
-                                            decoration:
-                                                TextDecoration.lineThrough,
-                                            fontSize: oldPriceSize,
-                                            fontWeight: FontWeight.w600,
-                                            fontFamily: 'Cairo',
-                                            height: 1.1,
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-
-                                // Add To Cart Quick Action
-                                if (showAddToCart)
-                                  AppActionIconButton(
-                                    icon: Icons.add_shopping_cart_rounded,
-                                    onTap: () => _addToCart(context, ref),
-                                    size: 30,
-                                    iconSize: 15,
-                                    backgroundColor: context.isDark
-                                        ? BrandColors.gold
-                                        : BrandColors.burgundy,
-                                    iconColor: context.isDark
-                                        ? const Color(0xFF1E0A17)
-                                        : Colors.white,
-                                  ),
-                              ],
-                            ),
-                          ],
-                        ),
+                      child: _buildInfoSection(
+                        context: context,
+                        ref: ref,
+                        isBounded: true,
+                        cardPadding: cardPadding,
+                        brandName: brandName,
+                        brandSize: brandSize,
+                        titleSize: titleSize,
+                        titleMaxLines: titleMaxLines,
+                        priceSize: priceSize,
+                        oldPriceSize: oldPriceSize,
+                        discountedPrice: discountedPrice,
+                        originalPrice: originalPrice,
+                        hasDiscount: hasDiscount,
                       ),
                     )
                   else
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        cardPadding,
-                        6,
-                        cardPadding,
-                        8,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          // Brand Name (Direction-Safe start aligned)
-                          if (brandName.isNotEmpty) ...[
-                            Text(
-                              brandName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: context.isDark
-                                    ? BrandColors.gold
-                                    : BrandColors.burgundy,
-                                fontWeight: FontWeight.w700,
-                                fontSize: brandSize,
-                                fontFamily: 'Cairo',
-                                letterSpacing: 0.2,
-                                height: 1.1,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                          ],
-
-                          // Product Title
-                          Text(
-                            item.title.tr,
-                            maxLines: titleMaxLines,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: context.isDark
-                                  ? Colors.white
-                                  : const Color(0xFF1E0A17),
-                              fontWeight: FontWeight.w800,
-                              fontSize: titleSize,
-                              fontFamily: 'Cairo',
-                              height: 1.25,
-                            ),
-                          ),
-
-                          const SizedBox(height: 6),
-
-                          // Price & Action Button Row
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              // Prices Column
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    // Discounted / Current Price
-                                    Text(
-                                      AppMoneyUtils.formatCurrency(
-                                        discountedPrice,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: context.isDark
-                                            ? const Color(0xFFFAAD01)
-                                            : const Color(0xFF6E0131),
-                                        fontWeight: FontWeight.w900,
-                                        fontSize: priceSize,
-                                        fontFamily: 'Cairo',
-                                        height: 1.1,
-                                      ),
-                                    ),
-
-                                    // Original Price (if discounted)
-                                    if (hasDiscount) ...[
-                                      const SizedBox(height: 1),
-                                      Text(
-                                        AppMoneyUtils.formatCurrency(
-                                          originalPrice,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: context.isDark
-                                              ? Colors.white38
-                                              : const Color(0xFF9E8E98),
-                                          decoration:
-                                              TextDecoration.lineThrough,
-                                          fontSize: oldPriceSize,
-                                          fontWeight: FontWeight.w600,
-                                          fontFamily: 'Cairo',
-                                          height: 1.1,
-                                        ),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ),
-
-                              // Add To Cart Quick Action
-                              if (showAddToCart)
-                                AppActionIconButton(
-                                  icon: Icons.add_shopping_cart_rounded,
-                                  onTap: () => _addToCart(context, ref),
-                                  size: 30,
-                                  iconSize: 15,
-                                  backgroundColor: context.isDark
-                                      ? BrandColors.gold
-                                      : BrandColors.burgundy,
-                                  iconColor: context.isDark
-                                      ? const Color(0xFF1E0A17)
-                                      : Colors.white,
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
+                    _buildInfoSection(
+                      context: context,
+                      ref: ref,
+                      isBounded: false,
+                      cardPadding: cardPadding,
+                      brandName: brandName,
+                      brandSize: brandSize,
+                      titleSize: titleSize,
+                      titleMaxLines: titleMaxLines,
+                      priceSize: priceSize,
+                      oldPriceSize: oldPriceSize,
+                      discountedPrice: discountedPrice,
+                      originalPrice: originalPrice,
+                      hasDiscount: hasDiscount,
                     ),
                 ],
               ),
@@ -363,6 +144,128 @@ class ProductCard extends ConsumerWidget {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildInfoSection({
+    required BuildContext context,
+    required WidgetRef ref,
+    required bool isBounded,
+    required double cardPadding,
+    required String brandName,
+    required double brandSize,
+    required double titleSize,
+    required int titleMaxLines,
+    required double priceSize,
+    required double oldPriceSize,
+    required double discountedPrice,
+    required double originalPrice,
+    required bool hasDiscount,
+  }) {
+    const tightHeight = TextHeightBehavior(
+      applyHeightToFirstAscent: false,
+      applyHeightToLastDescent: false,
+    );
+
+    final titleWidget = Text(
+      item.title.tr,
+      maxLines: titleMaxLines,
+      overflow: TextOverflow.ellipsis,
+      textHeightBehavior: tightHeight,
+      style: TextStyle(
+        color: context.foreground,
+        fontWeight: FontWeight.w800,
+        fontSize: titleSize,
+        fontFamily: 'Cairo',
+        height: 1.25,
+      ),
+    );
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(cardPadding, 6, cardPadding, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: isBounded ? MainAxisSize.max : MainAxisSize.min,
+        children: [
+          if (brandName.isNotEmpty) ...[
+            Text(
+              brandName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textHeightBehavior: tightHeight,
+              style: TextStyle(
+                color: context.primary,
+                fontWeight: FontWeight.w700,
+                fontSize: brandSize,
+                fontFamily: 'Cairo',
+                letterSpacing: 0.2,
+                height: 1.1,
+              ),
+            ),
+            const SizedBox(height: 2),
+          ],
+          if (isBounded) Expanded(child: titleWidget) else titleWidget,
+          SizedBox(height: isBounded ? 4 : 6),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      AppMoneyUtils.formatCurrency(discountedPrice),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textHeightBehavior: tightHeight,
+                      style: TextStyle(
+                        color: context.primary,
+                        fontWeight: FontWeight.w900,
+                        fontSize: priceSize,
+                        fontFamily: 'Cairo',
+                        height: 1.1,
+                      ),
+                    ),
+                    if (hasDiscount) ...[
+                      const SizedBox(height: 1),
+                      Text(
+                        AppMoneyUtils.formatCurrency(originalPrice),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textHeightBehavior: tightHeight,
+                        style: TextStyle(
+                          color: context.mutedForeground,
+                          decoration: TextDecoration.lineThrough,
+                          fontSize: oldPriceSize,
+                          fontWeight: FontWeight.w600,
+                          fontFamily: 'Cairo',
+                          height: 1.1,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (showAddToCart)
+                AppActionIconButton(
+                  icon: item.isOutOfStock
+                      ? Icons.remove_shopping_cart_outlined
+                      : Icons.add_shopping_cart_rounded,
+                  onTap: item.isOutOfStock ? null : () => _addToCart(context, ref),
+                  size: 30,
+                  iconSize: 15,
+                  backgroundColor: item.isOutOfStock
+                      ? context.muted
+                      : context.primary,
+                  iconColor: item.isOutOfStock
+                      ? context.mutedForeground
+                      : context.primaryForeground,
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

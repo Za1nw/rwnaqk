@@ -283,34 +283,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                             ),
                             const SizedBox(height: 12),
 
-                            // صف أزرار تسجيل الدخول: الزر الرئيسي وبجانبه زر البصمة / قفل الهاتف
-                            Row(
-                              children: [
-                                // الزر الملكي لتسجيل الدخول
-                                Expanded(
-                                  child: AppButton(
-                                    text: Tk.loginSignIn.tr,
-                                    icon: Icons.arrow_forward_rounded,
-                                    isLoading: state.isLoading,
-                                    height: 52,
-                                    borderRadius: 16,
-                                    onPressed: (state.isLoading ||
-                                            state.isBiometricLoading)
-                                        ? null
-                                        : () => notifier.login(key: _formKey),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-
-                                // زر الدخول بالبصمة أو كلمة مرور الهاتف
-                                _buildBiometricButton(
-                                  context: context,
-                                  isDark: isDark,
-                                  isLoading: state.isBiometricLoading,
-                                  isDisabled: state.isLoading,
-                                  onPressed: notifier.loginWithBiometrics,
-                                ),
-                              ],
+                            // زر تسجيل الدخول الرئيسي
+                            AppButton(
+                              text: Tk.loginSignIn.tr,
+                              icon: Icons.arrow_forward_rounded,
+                              isLoading: state.isLoading,
+                              height: 52,
+                              borderRadius: 16,
+                              onPressed: state.isLoading
+                                  ? null
+                                  : () => notifier.login(key: _formKey),
                             ),
                           ],
                         ),
@@ -464,84 +446,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           ),
         ),
       ],
-    );
-  }
-
-  /// زر صغير فاخر للدخول بالبصمة أو كلمة مرور / قفل الهاتف
-  Widget _buildBiometricButton({
-    required BuildContext context,
-    required bool isDark,
-    required bool isLoading,
-    required bool isDisabled,
-    required VoidCallback onPressed,
-  }) {
-    return Tooltip(
-      message: 'الدخول ببصمة الإصبع أو رمز قفل الهاتف',
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: (isLoading || isDisabled)
-              ? null
-              : () {
-                  HapticFeedback.mediumImpact();
-                  onPressed();
-                },
-          borderRadius: BorderRadius.circular(16),
-          child: Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: isDark
-                    ? [
-                        const Color(0xFF450622),
-                        const Color(0xFF280314),
-                      ]
-                    : [
-                        BrandColors.burgundy,
-                        const Color(0xFF4E0123),
-                      ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: BrandColors.gold.withValues(
-                  alpha: isDark ? 0.65 : 0.50,
-                ),
-                width: 1.4,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: BrandColors.burgundy.withValues(
-                    alpha: isDark ? 0.40 : 0.22,
-                  ),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-            ),
-            child: Center(
-              child: isLoading
-                  ? const SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.2,
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                          BrandColors.gold,
-                        ),
-                      ),
-                    )
-                  : const Icon(
-                      Icons.fingerprint_rounded,
-                      size: 28,
-                      color: BrandColors.gold,
-                    ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 

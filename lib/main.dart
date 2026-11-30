@@ -1,9 +1,9 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/constants/app_env.dart';
@@ -11,8 +11,10 @@ import 'core/constants/local_storage_keys.dart';
 import 'core/di/core_providers.dart';
 import 'core/localization/app_localizations.dart';
 import 'core/routing/app_nav.dart';
+import 'core/services/auth/models/auth_session_state.dart';
 import 'core/services/cache/app_image_storage_service.dart';
-import 'core/services/monitoring/sentry_event_sanitizer.dart';
+import 'core/services/firebase/app_firebase_service.dart';
+import 'core/services/firebase/firebase_analytics_service.dart';
 import 'core/theme/dark_theme.dart';
 import 'core/theme/light_theme.dart';
 import 'modules/customer/providers/customer_profile_providers.dart';
@@ -25,6 +27,13 @@ Future<void> main() async {
   // ضبط سياسة كاش الذاكرة (RAM) لمحرك فلاتر لحماية الأجهزة الضعيفة من استهلاك الذاكرة
   AppImageStorageService.instance.configureImageMemoryCache();
 
+  // تهيئة خدمات Firebase الأساسية وتفعيل App Check مع انتظار اكتمالهما قبل بدء طلبات API
+  try {
+    await AppFirebaseService.initialize();
+  } catch (e) {
+    debugPrint('[main] Firebase initialization error: $e');
+  }
+
   try {
     await dotenv.load(fileName: ".env");
   } catch (e) {
@@ -34,70 +43,65 @@ Future<void> main() async {
   final prefs = await SharedPreferences.getInstance();
   final hasSeenOnboarding =
       prefs.getBool(LocalStorageKeys.onboardingSeen) ?? false;
-  final hasSavedSession = prefs.getBool('has_auth_session') ?? false;
-
-  final initialRoute = !hasSeenOnboarding
-      ? AppRoutes.onboarding
-      : (hasSavedSession ? AppRoutes.main : AppRoutes.login);
 
   final container = ProviderContainer(
-    overrides: [
-      sharedPreferencesInstanceProvider.overrideWithValue(prefs),
-    ],
+    overrides: [sharedPreferencesInstanceProvider.overrideWithValue(prefs)],
   );
   globalProviderContainer = container;
 
-  // تهيئة فورية لحالة الجلسة في الذاكرة لتفادي استدعاء KeyStore وحظر الإقلاع
-  if (hasSavedSession) {
-    container
-        .read(authSessionProvider.notifier)
-        .primeSession(token: 'cached_session');
+  // حسم حالة الجلسة (مسجل / زائر / غير مسجل) قبل رسم أول شاشة لمنع أي وميض أو شاشة تحميل وسيطة
+  container.read(authSessionProvider.notifier).beginInitialization();
+  if (hasSeenOnboarding) {
+    await container.read(authSessionProvider.notifier).bootstrapSession();
   }
+
+  final initialRoute = resolveInitialRoute(
+    hasSeenOnboarding: hasSeenOnboarding,
+    session: container.read(authSessionProvider),
+  );
 
   Widget buildRootApp() {
     return UncontrolledProviderScope(
       container: container,
-      child: MyApp(
-        initialRoute: initialRoute,
-      ),
+      child: MyApp(initialRoute: initialRoute),
     );
   }
 
-  final dsn = AppEnv.sentryDsn;
+  runApp(buildRootApp());
+}
 
-  // 1. إطلاق واجهة التطبيق فوراً لإنهاء شاشة الشعار (Splash) فوراً دون أي حظر
-  if (dsn.isNotEmpty) {
-    await SentryFlutter.init(
-      (options) {
-        options.dsn = dsn;
-        options.environment = AppEnv.appEnv;
-        options.sendDefaultPii = false;
-        options.tracesSampleRate = null;
-        options.debug = false;
-        options.enableLogs = false;
-        options.enableMetrics = false;
-        options.recordHttpBreadcrumbs = false;
-        options.replay.sessionSampleRate = null;
-        options.replay.onErrorSampleRate = null;
-        options.beforeSend = SentryEventSanitizer.sanitize;
-      },
-      appRunner: () => runApp(buildRootApp()),
-    );
-  } else {
-    runApp(buildRootApp());
+/// تحديد الشاشة الأولى للتطبيق انطلاقاً من حالة المصادقة المركزية المحسومة
+String resolveInitialRoute({
+  required bool hasSeenOnboarding,
+  required AuthSessionState session,
+}) {
+  if (!hasSeenOnboarding) {
+    return AppRoutes.onboarding;
   }
 
-  // 2. قراءة التخزين المشفر والتحقق من التوكن في الخلفية بعد رسم أول إطار بالكامل
-  unawaited(
-    container.read(authSessionProvider.notifier).bootstrapSession(),
-  );
+  switch (session.status) {
+    case AuthSessionStatus.authenticated:
+    case AuthSessionStatus.guest:
+      return AppRoutes.main;
+    case AuthSessionStatus.emailVerificationRequired:
+      return AppRoutes.emailVerify;
+    case AuthSessionStatus.twoFactorChallengeRequired:
+      return AppRoutes.twoFactorChallenge;
+    case AuthSessionStatus.banned:
+      return AppRoutes.banned;
+    case AuthSessionStatus.serverError:
+      return AppRoutes.networkError;
+    case AuthSessionStatus.appCheckFailed:
+      return AppRoutes.appCheckError;
+    case AuthSessionStatus.initializing:
+    case AuthSessionStatus.authenticating:
+    case AuthSessionStatus.unauthenticated:
+      return AppRoutes.login;
+  }
 }
 
 class MyApp extends ConsumerWidget {
-  const MyApp({
-    super.key,
-    this.initialRoute = AppRoutes.onboarding,
-  });
+  const MyApp({super.key, this.initialRoute = AppRoutes.onboarding});
 
   final String initialRoute;
 
@@ -112,6 +116,9 @@ class MyApp extends ConsumerWidget {
       title: AppEnv.appName,
       debugShowCheckedModeBanner: false,
       initialRoute: initialRoute,
+      navigatorObservers: [
+        FirebaseAnalyticsService.instance.observer,
+      ],
       onGenerateRoute: AppRouter.onGenerateRoute,
       theme: lightTheme,
       darkTheme: darkTheme,

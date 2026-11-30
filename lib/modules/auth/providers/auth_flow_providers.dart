@@ -242,17 +242,10 @@ class LoginFormNotifier extends Notifier<LoginFormState> {
         return;
       }
 
-      // 2. فحص وجود تسجيل بيومتري مسبق
-      final hasRegistration = await bioService.hasSavedBiometricRegistration();
-      final credentialId = await bioService.getSavedCredentialId();
-      final secret = await bioService.getSavedCredentialSecret();
-      final savedEmail = await bioService.getSavedBiometricEmail();
+      // 2. فحص وجود جلسة بيومترية محلية محفوظة مسبقاً
+      final savedToken = await bioService.getSavedBiometricToken();
 
-      final inputEmail = emailController.text.trim();
-      final inputPassword = passwordController.text;
-
-      // إذا لم يكن هناك تسجيل مسبق ولم يدخل المستخدم بياناته
-      if (!hasRegistration && (inputEmail.isEmpty || inputPassword.isEmpty)) {
+      if (savedToken == null || savedToken.isEmpty) {
         if (AppEnv.enableMockData) {
           final authenticated = await bioService.authenticate(
             reason:
@@ -281,64 +274,36 @@ class LoginFormNotifier extends Notifier<LoginFormState> {
         return;
       }
 
-      // 4. تسجيل الدخول عبر مفتاح المرور والاعتماد البيومتري في الباك إند
-      if (credentialId != null && credentialId.isNotEmpty) {
-        final authRepo = ref.read(authRepositoryProvider);
-        try {
-          final result = await authRepo.passkeyLogin(
-            credentialId: credentialId,
-            secret: secret,
-            email: savedEmail ?? (inputEmail.isNotEmpty ? inputEmail : null),
-          );
+      // 4. استعادة الجلسة والتحقق من صلاحية التوكن المحفوظ
+      final storage = ref.read(authTokenStorageProvider);
+      await storage.writeToken(savedToken);
+      final authRepo = ref.read(authRepositoryProvider);
 
-          if (result.token != null && result.token!.isNotEmpty) {
-            await bioService.saveBiometricSession(
-              token: result.token!,
-              email: result.customer?.email ?? savedEmail ?? inputEmail,
-            );
-
-            ref.read(authSessionProvider.notifier).startSession(
-                  accessToken: result.token!,
-                  customerPayload: result.customer,
-                );
-
-            AppNotifier.success('أهلاً بك مجدداً، تم تسجيل الدخول بنجاح');
-            AppNav.offAllNamed(AppRoutes.main);
-            return;
-          }
-        } catch (e) {
-          debugPrint(
-              '[LoginFormNotifier] passkeyLogin error, trying fallback token: $e');
-        }
-      }
-
-      // 5. محاولة احتياطية عبر التوكن المحفوظ مسبقاً
-      final savedToken = await bioService.getSavedBiometricToken();
-      if (savedToken != null && savedToken.isNotEmpty) {
-        final storage = ref.read(authTokenStorageProvider);
-        await storage.writeToken(savedToken);
-        final authRepo = ref.read(authRepositoryProvider);
-
-        try {
-          final customer = await authRepo.me();
-          if (customer.isBanned == true) {
-            ref
-                .read(authSessionProvider.notifier)
-                .markAsBanned(customerPayload: customer);
-            return;
-          }
-
-          ref.read(authSessionProvider.notifier).startSession(
-                accessToken: savedToken,
-                customerPayload: customer,
-              );
-          AppNotifier.success('أهلاً بك مجدداً، تم تسجيل الدخول بنجاح');
-          AppNav.offAllNamed(AppRoutes.main);
+      try {
+        final customer = await authRepo.me();
+        if (customer.isBanned == true) {
+          ref
+              .read(authSessionProvider.notifier)
+              .markAsBanned(customerPayload: customer);
           return;
-        } catch (_) {}
+        }
+
+        ref.read(authSessionProvider.notifier).startSession(
+              accessToken: savedToken,
+              customerPayload: customer,
+            );
+        AppNotifier.success('أهلاً بك مجدداً، تم تسجيل الدخول بنجاح');
+        AppNav.offAllNamed(AppRoutes.main);
+        return;
+      } catch (e, st) {
+        debugPrint('[LoginFormNotifier] Error restoring biometric session token: $e\n$st');
+        await storage.clearToken();
+        AppNotifier.error('انتهت صلاحية جلسة البصمة المحفوظة، يرجى تسجيل الدخول بكلمة المرور مجدداً.');
       }
 
       // 6. إذا قام المستخدم بكتابة بيانات الحساب
+      final inputEmail = emailController.text.trim();
+      final inputPassword = passwordController.text;
       if (inputEmail.isNotEmpty && inputPassword.isNotEmpty) {
         await login();
         return;

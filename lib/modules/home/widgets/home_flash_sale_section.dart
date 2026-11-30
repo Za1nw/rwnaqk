@@ -12,7 +12,7 @@ class HomeFlashSaleSection extends ConsumerWidget {
   const HomeFlashSaleSection({
     super.key,
     this.itemWidth = 165,
-    this.height = 275,
+    this.height = 318,
   });
 
   @override
@@ -22,6 +22,11 @@ class HomeFlashSaleSection extends ConsumerWidget {
       homeContentProvider.select((s) => s.isSectionLoading(HomeSection.flashSale)),
     );
     final notifier = ref.read(homeContentProvider.notifier);
+
+    // إذا لم تكن هناك تخفيضات سريعة وليست قيد التحميل، يختفي القسم بالكامل
+    if (flashSale.isEmpty && !isLoading) {
+      return const SizedBox.shrink();
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -33,43 +38,30 @@ class HomeFlashSaleSection extends ConsumerWidget {
             itemWidth: itemWidth,
             height: height,
           )
-        else if (flashSale.isNotEmpty)
+        else
           ProductHorizontalList(
             items: flashSale,
             itemWidth: itemWidth,
             height: height,
             onTap: notifier.openProduct,
-          )
-        else
-          HomeSectionEmptyWidget(
-            message: 'لا توجد عروض وتخفيضات فلاش متاحة حالياً',
-            icon: Icons.flash_off_rounded,
-            height: 125,
-            onRetry: () => notifier.retrySection(HomeSection.flashSale),
           ),
       ],
     );
   }
 }
 
-/// ودجت معزولة لاستهلاك العداد التنازلي دون إعادة بناء قائمة المنتجات الثقيلة كل ثانية
+/// ودجت معزولة لاستهلاك عنوان التخفيضات السريعة
 class _HomeFlashSaleHeaderConsumer extends ConsumerWidget {
   const _HomeFlashSaleHeaderConsumer();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final (hh, mm, ss) = ref.watch(
-      homeContentProvider.select((s) => (s.hh, s.mm, s.ss)),
-    );
     final hasItems = ref.watch(
       homeContentProvider.select((s) => s.flashSale.isNotEmpty),
     );
     final notifier = ref.read(homeContentProvider.notifier);
 
     return FlashSaleHeader(
-      hh: hh,
-      mm: mm,
-      ss: ss,
       onSeeAll: hasItems ? notifier.openFlashSaleScreen : null,
     );
   }

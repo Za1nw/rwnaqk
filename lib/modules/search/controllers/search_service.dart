@@ -1,13 +1,9 @@
 import 'package:rwnaqk_frontend/modules/home/data/models/home_product_item.dart';
 
 class SearchService {
-  List<String> initialHistory() {
-    return ['Socks', 'Red Dress', 'Sunglasses', 'Mustard Pants', '80-s Skirt'];
-  }
+  List<String> initialHistory() => const [];
 
-  List<String> initialRecommendations() {
-    return ['Skirt', 'Accessories', 'Black T-Shirt', 'Jeans', 'White Shoes'];
-  }
+  List<String> initialRecommendations() => const [];
 
   List<HomeProductItem> sampleProducts(int count, {required int seed}) {
     return const [];

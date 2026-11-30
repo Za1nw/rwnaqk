@@ -34,13 +34,18 @@ class _MainScreenState extends ConsumerState<MainScreen> {
     final wishlistCount = ref.watch(
       wishlistProvider.select((s) => s.itemCount),
     );
-    final customer = ref.watch(currentCustomerProvider);
+    final isAuthenticated =
+        ref.watch(accountViewAccessProvider) ==
+        AccountViewAccessState.authenticated;
+    final customer = isAuthenticated
+        ? ref.watch(currentCustomerProvider)
+        : null;
 
     final pages = [
       const HomeScreen(),
       const WishlistScreen(),
       const OrdersScreen(),
-      const CartScreen(),
+      const CartScreen(hasBottomNav: true),
       const SettingsScreen(),
     ];
 
@@ -53,26 +58,36 @@ class _MainScreenState extends ConsumerState<MainScreen> {
               : 'رَوْنَقُك');
 
     return Scaffold(
-      extendBody: true,
-      body: IndexedStack(
-        index: currentIndex,
-        children: List.generate(
-          pages.length,
-          (index) => _activatedTabs.contains(index)
-              ? pages[index]
-              : const SizedBox.shrink(),
-        ),
-      ),
-      bottomNavigationBar: AppBottomNav(
-        currentIndex: currentIndex,
-        onChanged: (index) {
-          navNotifier.changeTab(index);
-        },
-        profileName: displayName,
-        profileAvatarPath: '',
-        profileAvatarUrl: customer?.avatarUrl ?? '',
-        cartBadgeCount: cartCount,
-        wishlistBadgeCount: wishlistCount,
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: IndexedStack(
+              index: currentIndex,
+              children: List.generate(
+                pages.length,
+                (index) => _activatedTabs.contains(index)
+                    ? pages[index]
+                    : const SizedBox.shrink(),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: AppBottomNav(
+              currentIndex: currentIndex,
+              onChanged: (index) {
+                navNotifier.changeTab(index);
+              },
+              profileName: displayName,
+              profileAvatarPath: '',
+              profileAvatarUrl: customer?.avatarUrl ?? '',
+              cartBadgeCount: cartCount,
+              wishlistBadgeCount: wishlistCount,
+            ),
+          ),
+        ],
       ),
     );
   }
