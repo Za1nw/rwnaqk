@@ -8,7 +8,6 @@ import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/core/services/auth/providers/auth_session_providers.dart';
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:rwnaqk_frontend/core/widgets/app_button.dart';
-import 'package:rwnaqk_frontend/core/widgets/app_link_button.dart';
 import 'package:rwnaqk_frontend/core/widgets/app_toggles.dart';
 import 'package:rwnaqk_frontend/modules/auth/widgets/auth_blob_background.dart';
 import 'package:rwnaqk_frontend/modules/onboarding/controllers/onboarding_service.dart';
@@ -48,13 +47,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     });
   }
 
-  void _onSkip(int totalSlides) {
-    if (totalSlides <= 0) return;
-    _pageCtrl.animateToPage(
-      totalSlides - 1,
-      duration: const Duration(milliseconds: 320),
-      curve: Curves.easeOut,
-    );
+  void _onSkip() {
+    _onGetStarted();
   }
 
   void _onNext(bool isLast) {
@@ -102,52 +96,47 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       backgroundColor: context.background,
       body: SafeArea(
         child: AuthBlobBackground(
-          child: SizedBox.expand(
-            child: Material(
-              color: Colors.transparent,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: context.card.withValues(
-                    alpha: context.isDark ? .62 : .48,
-                  ),
-                  border: Border.all(
-                    color: context.border.withValues(alpha: .18),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(
-                        alpha: context.isDark ? .25 : .10,
-                      ),
-                      offset: const Offset(0, 18),
-                      blurRadius: 32,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(30),
+              child: Material(
+                color: Colors.transparent,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: context.card.withValues(
+                      alpha: context.isDark ? .76 : .86,
                     ),
-                  ],
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
-                  child: Column(
-                    children: [
-                      _TopBar(
-                        isLast: isLast,
-                        onSkip: () => _onSkip(slides.length),
+                    borderRadius: BorderRadius.circular(30),
+                    border: Border.all(
+                      color: context.border.withValues(
+                        alpha: context.isDark ? .30 : .50,
                       ),
-                      const SizedBox(height: 10),
-                      Expanded(
-                        child: _Content(
-                          pageCtrl: _pageCtrl,
-                          slides: slides,
-                          onPageChanged: _onPageChanged,
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                    child: Column(
+                      children: [
+                        _TopBar(isLast: isLast, onSkip: _onSkip),
+                        const SizedBox(height: 8),
+                        Expanded(
+                          child: _Content(
+                            pageCtrl: _pageCtrl,
+                            slides: slides,
+                            onPageChanged: _onPageChanged,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 14),
-                      _BottomBar(
-                        pageIndex: _pageIndex,
-                        totalSlides: slides.length,
-                        isLast: isLast,
-                        onNext: () => _onNext(isLast),
-                        onHaveAccount: _onHaveAccount,
-                      ),
-                    ],
+                        const SizedBox(height: 12),
+                        _BottomBar(
+                          pageIndex: _pageIndex,
+                          totalSlides: slides.length,
+                          isLast: isLast,
+                          onNext: () => _onNext(isLast),
+                          onHaveAccount: _onHaveAccount,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -170,21 +159,49 @@ class _TopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        const AppToggles(alignment: Alignment.centerLeft),
-        const Spacer(),
-        if (isLast)
-          const SizedBox(width: 86, height: 40)
-        else
+        const AppToggles(alignment: Alignment.centerLeft, enableShadow: false),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                Tk.onboardingTitle.tr,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: context.foreground,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: .3,
+                ),
+              ),
+              Text(
+                Tk.onboardingSubtitle.tr,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: context.mutedForeground,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 4),
+        if (!isLast)
           TextButton(
             onPressed: onSkip,
             style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              minimumSize: const Size(48, 40),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
               splashFactory: NoSplash.splashFactory,
               foregroundColor: context.mutedForeground,
             ),
             child: Text(
               Tk.onboardingSkip.tr,
-              style: const TextStyle(fontWeight: FontWeight.w900),
+              style: const TextStyle(fontWeight: FontWeight.w800),
             ),
           ),
       ],
@@ -211,15 +228,17 @@ class _Content extends StatelessWidget {
         final h = c.maxHeight;
 
         final compact = h < 520;
-        final iconSize = compact ? 108.0 : 140.0;
-        final innerSize = compact ? 94.0 : 124.0;
-        final titleSize = compact ? 26.0 : 30.0;
-        final subSize = compact ? 13.8 : 15.0;
+        final veryCompact = h < 360;
+        final iconSize = veryCompact ? 84.0 : (compact ? 112.0 : 148.0);
+        final innerSize = veryCompact ? 64.0 : (compact ? 88.0 : 116.0);
+        final titleSize = veryCompact ? 22.0 : (compact ? 25.0 : 30.0);
+        final subSize = veryCompact ? 12.5 : (compact ? 13.5 : 15.0);
 
         return PageView.builder(
           controller: pageCtrl,
           onPageChanged: onPageChanged,
           itemCount: slides.length,
+          physics: const BouncingScrollPhysics(),
           itemBuilder: (_, i) {
             final s = slides[i];
 
@@ -227,6 +246,10 @@ class _Content extends StatelessWidget {
               icon: s.icon,
               title: s.titleKey.tr,
               subtitle: s.subtitleKey.tr,
+              step:
+                  '${(i + 1).toString().padLeft(2, '0')} / ${slides.length.toString().padLeft(2, '0')}',
+              availableHeight: h,
+              veryCompact: veryCompact,
               iconWrap: iconSize,
               iconInner: innerSize,
               titleSize: titleSize,
@@ -243,6 +266,9 @@ class _OnboardingPage extends StatelessWidget {
   final IconData icon;
   final String title;
   final String subtitle;
+  final String step;
+  final double availableHeight;
+  final bool veryCompact;
 
   final double iconWrap;
   final double iconInner;
@@ -253,6 +279,9 @@ class _OnboardingPage extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.subtitle,
+    required this.step,
+    required this.availableHeight,
+    required this.veryCompact,
     required this.iconWrap,
     required this.iconInner,
     required this.titleSize,
@@ -261,40 +290,85 @@ class _OnboardingPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
+    return SingleChildScrollView(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 360),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            _IconBadge(icon: icon, size: iconWrap, inner: iconInner),
-            const SizedBox(height: 20),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: titleSize,
-                fontWeight: FontWeight.w900,
-                color: context.foreground,
-                height: 1.10,
-                letterSpacing: -0.4,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Text(
-                subtitle,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: subtitleSize,
-                  height: 1.55,
-                  color: context.mutedForeground,
-                  fontWeight: FontWeight.w600,
+        constraints: BoxConstraints(minHeight: availableHeight),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: context.primary.withValues(
+                      alpha: context.isDark ? .18 : .08,
+                    ),
+                    borderRadius: BorderRadius.circular(30),
+                    border: Border.all(
+                      color: context.primary.withValues(
+                        alpha: context.isDark ? .28 : .16,
+                      ),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: Text(
+                          step,
+                          style: TextStyle(
+                            color: context.primary,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: .7,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
+                SizedBox(height: veryCompact ? 8 : 14),
+                _IconBadge(icon: icon, size: iconWrap, inner: iconInner),
+                SizedBox(height: veryCompact ? 14 : 22),
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: titleSize,
+                    fontWeight: FontWeight.w900,
+                    color: context.foreground,
+                    height: 1.10,
+                    letterSpacing: -0.4,
+                  ),
+                ),
+                SizedBox(height: veryCompact ? 8 : 12),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Text(
+                    subtitle,
+                    textAlign: TextAlign.center,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: subtitleSize,
+                      height: 1.55,
+                      color: context.mutedForeground,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -319,35 +393,30 @@ class _IconBadge extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: context.card,
-        border: Border.all(color: context.border.withValues(alpha: .18)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.white.withValues(alpha: context.isDark ? .08 : .55),
-            offset: const Offset(-8, -8),
-            blurRadius: 18,
-          ),
-          BoxShadow(
-            color: Colors.black.withValues(alpha: context.isDark ? .35 : .12),
-            offset: const Offset(12, 12),
-            blurRadius: 22,
+        gradient: BrandGradients.royalBurgundy,
+        border: Border.all(
+          color: BrandColors.gold.withValues(alpha: context.isDark ? .62 : .48),
+          width: 1.4,
+        ),
+      ),
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [
+          Container(
+            width: inner,
+            height: inner,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.white.withValues(alpha: .08),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: .20),
+                width: 1.2,
+              ),
+            ),
+            child: Icon(icon, color: BrandColors.gold, size: inner * 0.48),
           ),
         ],
-      ),
-      child: Center(
-        child: Container(
-          width: inner,
-          height: inner,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: context.background.withValues(alpha: .12),
-            border: Border.all(
-              color: context.primary.withValues(alpha: .18),
-              width: 1.2,
-            ),
-          ),
-          child: Icon(icon, color: context.primary, size: inner * 0.52),
-        ),
       ),
     );
   }
@@ -378,11 +447,19 @@ class _BottomBar extends StatelessWidget {
         AppButton(
           text: (isLast ? Tk.onboardingGetStarted : Tk.onboardingNext).tr,
           onPressed: onNext,
+          enableShadow: false,
         ),
         const SizedBox(height: 10),
-        AppLinkButton(
-          text: Tk.onboardingHaveAccount.tr,
+        TextButton(
           onPressed: onHaveAccount,
+          style: TextButton.styleFrom(
+            foregroundColor: context.mutedForeground,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          ),
+          child: Text(
+            Tk.onboardingHaveAccount.tr,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          ),
         ),
       ],
     );
@@ -412,15 +489,6 @@ class _Dots extends StatelessWidget {
                 ? context.primary
                 : context.border.withValues(alpha: .55),
             borderRadius: BorderRadius.circular(99),
-            boxShadow: active
-                ? [
-                    BoxShadow(
-                      color: context.primary.withValues(alpha: .18),
-                      offset: const Offset(0, 6),
-                      blurRadius: 14,
-                    ),
-                  ]
-                : [],
           ),
         );
       }),

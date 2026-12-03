@@ -76,9 +76,12 @@ class AppCheckoutUtils {
   static String paymentItemSubtitle(
     HomeProductItem item, {
     required int quantity,
+    String? variantText,
   }) {
     final parts = <String>[];
-    final variant = AppProductUtils.variantText(item);
+    final variant = (variantText != null && variantText.trim().isNotEmpty)
+        ? variantText.trim()
+        : AppProductUtils.variantText(item);
 
     if (variant != null) {
       parts.add(variant);

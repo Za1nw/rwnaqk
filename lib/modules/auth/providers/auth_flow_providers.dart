@@ -192,7 +192,6 @@ class LoginFormNotifier extends Notifier<LoginFormState> {
       }
 
       if (result.requiresEmailVerification) {
-        AppNotifier.success(Tk.loginVerifyEmailHint);
         AppNav.offAllNamed(
           AppRoutes.emailVerify,
           arguments: <String, dynamic>{'email': email},
@@ -208,7 +207,6 @@ class LoginFormNotifier extends Notifier<LoginFormState> {
         );
       }
 
-      AppNotifier.success(Tk.loginSuccess);
       _navigateAfterSuccessfulAuth();
     } catch (error) {
       AppNotifier.errorFrom(error);
@@ -232,7 +230,6 @@ class LoginFormNotifier extends Notifier<LoginFormState> {
       if (!isAvailable) {
         if (AppEnv.enableMockData) {
           ref.read(authSessionProvider.notifier).enterGuestMode();
-          AppNotifier.success('تم تسجيل الدخول السريع (الوضع التجريبي)');
           AppNav.offAllNamed(AppRoutes.main);
           return;
         }
@@ -253,7 +250,6 @@ class LoginFormNotifier extends Notifier<LoginFormState> {
           );
           if (!authenticated) return;
           ref.read(authSessionProvider.notifier).enterGuestMode();
-          AppNotifier.success('تم تسجيل الدخول بالبصمة بنجاح');
           AppNav.offAllNamed(AppRoutes.main);
           return;
         }
@@ -292,7 +288,6 @@ class LoginFormNotifier extends Notifier<LoginFormState> {
               accessToken: savedToken,
               customerPayload: customer,
             );
-        AppNotifier.success('أهلاً بك مجدداً، تم تسجيل الدخول بنجاح');
         AppNav.offAllNamed(AppRoutes.main);
         return;
       } catch (e, st) {
@@ -520,7 +515,6 @@ class RegisterFormNotifier extends Notifier<RegisterFormState> {
       }
 
       if (result.requiresEmailVerification) {
-        AppNotifier.success(Tk.registerVerifyEmailHint);
         AppNav.offAllNamed(
           AppRoutes.emailVerify,
           arguments: <String, dynamic>{'email': emailController.text.trim()},
@@ -528,7 +522,6 @@ class RegisterFormNotifier extends Notifier<RegisterFormState> {
         return;
       }
 
-      AppNotifier.success(Tk.registerSuccess);
       AppNav.offAllNamed(AppRoutes.main);
     } catch (error) {
       AppNotifier.errorFrom(error);
@@ -827,7 +820,6 @@ class TwoFactorChallengeFlowNotifier
       }
 
       if (result.requiresEmailVerification) {
-        AppNotifier.success(Tk.loginVerifyEmailHint);
         AppNav.offAllNamed(
           AppRoutes.emailVerify,
           arguments: <String, dynamic>{'email': loginEmail},
@@ -845,7 +837,6 @@ class TwoFactorChallengeFlowNotifier
         } catch (_) {}
       }
 
-      AppNotifier.success(Tk.loginSuccess);
       _navigateAfterSuccessfulAuth();
     } catch (error) {
       AppNotifier.errorFrom(error);

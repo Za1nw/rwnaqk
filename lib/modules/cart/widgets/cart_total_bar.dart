@@ -42,26 +42,31 @@ class CartTotalBar extends StatelessWidget {
         buttonFg ?? (isDark ? const Color(0xFF1E0A17) : Colors.white);
 
     return Container(
-      padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 16),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF24111F) : Colors.white,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
         border: Border(
           top: BorderSide(
             color: isDark
-                ? BrandColors.gold.withValues(alpha: 0.20)
-                : BrandColors.burgundy.withValues(alpha: 0.08),
+                ? BrandColors.gold.withValues(alpha: 0.25)
+                : BrandColors.burgundy.withValues(alpha: 0.12),
             width: 1.2,
           ),
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.06),
-            blurRadius: 18,
+            color: (isDark ? Colors.black : BrandColors.burgundy)
+                .withValues(alpha: isDark ? 0.38 : 0.08),
+            blurRadius: 20,
             offset: const Offset(0, -6),
           ),
         ],
       ),
-      child: Row(
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 14),
+          child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           // Total Details
@@ -134,6 +139,8 @@ class CartTotalBar extends StatelessWidget {
             ),
           ),
         ],
+      ),
+        ),
       ),
     );
   }

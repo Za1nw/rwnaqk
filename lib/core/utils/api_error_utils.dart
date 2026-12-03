@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
 import 'package:rwnaqk_frontend/core/network/api_exceptions.dart';
 import 'package:rwnaqk_frontend/core/services/auth/customer_auth_api_service.dart';
@@ -27,7 +28,28 @@ class ApiErrorUtils {
       return error.message;
     }
 
+    if (error is ServerException) {
+      if (kDebugMode) {
+        debugPrint('[ApiErrorUtils] Sanitized ServerException (${error.statusCode ?? 500}).');
+      }
+      return _serverErrorMessageForStatus(error.statusCode);
+    }
+
     if (error is ApiException) {
+      if (error is! NetworkException &&
+          error.statusCode != null &&
+          error.statusCode! >= 500) {
+        if (kDebugMode) {
+          debugPrint('[ApiErrorUtils] Sanitized ApiException (${error.statusCode}).');
+        }
+        return _serverErrorMessageForStatus(error.statusCode);
+      }
+      if (_looksLikeInternalServerLeak(error.message)) {
+        if (kDebugMode) {
+          debugPrint('[ApiErrorUtils] Sanitized internal ApiException leak.');
+        }
+        return Tk.commonServerError.tr;
+      }
       if (_isInvalidCredentials(error.message)) {
         return Tk.loginInvalidCredentials.tr;
       }
@@ -97,7 +119,19 @@ class ApiErrorUtils {
   }
 
   static String _fromDioException(DioException error) {
-    // أ) فحص الاستثناء المربوط بداخل DioException إن وجد
+    final statusCode = error.response?.statusCode;
+
+    // أ) حماية المستخدم من تسريب تفاصيل أخطاء الخادم الداخلية (5xx / SQL / Stack Traces)
+    if (statusCode != null && statusCode >= 500) {
+      if (kDebugMode) {
+        debugPrint(
+          '[ApiErrorUtils] Sanitized HTTP $statusCode error for ${error.requestOptions.path}.',
+        );
+      }
+      return _serverErrorMessageForStatus(statusCode);
+    }
+
+    // ب) فحص الاستثناء المربوط بداخل DioException إن وجد
     final innerError = error.error;
     if (innerError is ValidationException) {
       return _fromValidationException(innerError);
@@ -105,14 +139,25 @@ class ApiErrorUtils {
     if (innerError is AccountBannedException) {
       return innerError.message;
     }
+    if (innerError is ServerException) {
+      return _serverErrorMessageForStatus(innerError.statusCode);
+    }
     if (innerError is ApiException) {
+      if (innerError is! NetworkException &&
+          innerError.statusCode != null &&
+          innerError.statusCode! >= 500) {
+        return _serverErrorMessageForStatus(innerError.statusCode);
+      }
+      if (_looksLikeInternalServerLeak(innerError.message)) {
+        return Tk.commonServerError.tr;
+      }
       if (_isInvalidCredentials(innerError.message)) {
         return Tk.loginInvalidCredentials.tr;
       }
       return innerError.message;
     }
 
-    // ب) فحص بيانات الاستجابة من السيرفر rawResponse
+    // ج) فحص بيانات الاستجابة من السيرفر rawResponse (عند حالات 4xx غير 5xx)
     final data = error.response?.data;
     if (data is Map<String, dynamic>) {
       // 1. أخطاء التحقق (Validation Errors)
@@ -122,6 +167,9 @@ class ApiErrorUtils {
           final val = entry.value;
           if (val is List && val.isNotEmpty) {
             final firstMsg = val.first.toString();
+            if (_looksLikeInternalServerLeak(firstMsg)) {
+              return Tk.commonServerError.tr;
+            }
             if (_isInvalidCredentials(firstMsg) ||
                 _isInvalidCredentials(entry.key.toString())) {
               return Tk.loginInvalidCredentials.tr;
@@ -129,6 +177,9 @@ class ApiErrorUtils {
             return firstMsg;
           } else if (val != null) {
             final msg = val.toString();
+            if (_looksLikeInternalServerLeak(msg)) {
+              return Tk.commonServerError.tr;
+            }
             if (_isInvalidCredentials(msg)) {
               return Tk.loginInvalidCredentials.tr;
             }
@@ -140,6 +191,9 @@ class ApiErrorUtils {
       // 2. رسالة الخطأ المباشرة من السيرفر
       if (data['message'] is String && (data['message'] as String).isNotEmpty) {
         final msg = data['message'] as String;
+        if (_looksLikeInternalServerLeak(msg)) {
+          return Tk.commonServerError.tr;
+        }
         if (_isInvalidCredentials(msg)) {
           return Tk.loginInvalidCredentials.tr;
         }
@@ -147,8 +201,7 @@ class ApiErrorUtils {
       }
     }
 
-    // ج) فحص رمز الحالة HTTP
-    final statusCode = error.response?.statusCode;
+    // د) فحص رمز الحالة HTTP
     if (statusCode == 422) {
       return Tk.loginInvalidCredentials.tr;
     }
@@ -161,11 +214,8 @@ class ApiErrorUtils {
     if (statusCode == 404) {
       return Tk.commonNotFound.tr;
     }
-    if (statusCode != null && statusCode >= 500) {
-      return Tk.commonServerError.tr;
-    }
 
-    // د) فحص نوع خطأ الشبكة
+    // هـ) فحص نوع خطأ الشبكة
     if (error.type == DioExceptionType.connectionTimeout ||
         error.type == DioExceptionType.sendTimeout ||
         error.type == DioExceptionType.receiveTimeout) {
@@ -176,6 +226,28 @@ class ApiErrorUtils {
     }
 
     return Tk.commonUnknownApiError.tr;
+  }
+
+  static String _serverErrorMessageForStatus(int? statusCode) {
+    if (statusCode == 503) {
+      return Tk.commonServiceUnavailable.tr;
+    }
+    return Tk.commonServerError.tr;
+  }
+
+  static bool _looksLikeInternalServerLeak(String text) {
+    final lower = text.toLowerCase();
+    return lower.contains('sqlstate[') ||
+        lower.contains('base table or view not found') ||
+        lower.contains('unknown column') ||
+        lower.contains('syntax error or access violation') ||
+        lower.contains('(connection: mysql') ||
+        lower.contains('select * from ') ||
+        lower.contains('insert into ') ||
+        lower.contains('delete from ') ||
+        lower.contains('call to undefined') ||
+        lower.contains('stack trace') ||
+        lower.contains('.php on line');
   }
 
   static String _fromValidationException(ValidationException error) {

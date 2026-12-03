@@ -102,6 +102,59 @@ void main() {
       final message = ApiErrorUtils.toMessage(timeoutError);
       expect(message, Tk.commonTimeoutError.tr);
     });
+
+    test('redacts raw SQLSTATE 500 DioException message from Laravel debug responses', () {
+      final sqlLeakError = DioException(
+        requestOptions: RequestOptions(path: '/api/v1/customer/payment-methods'),
+        response: Response(
+          requestOptions: RequestOptions(path: '/api/v1/customer/payment-methods'),
+          statusCode: 500,
+          data: {
+            'message':
+                "SQLSTATE[42S02]: Base table or view not found: 1146 Table 'rwnaqk.wallet_payment_accounts' doesn't exist (SQL: select * from `wallet_payment_accounts`)",
+          },
+        ),
+        type: DioExceptionType.badResponse,
+      );
+
+      final message = ApiErrorUtils.toMessage(sqlLeakError);
+      expect(message, Tk.commonServerError.tr);
+      expect(message, isNot(contains('SQLSTATE')));
+      expect(message, isNot(contains('wallet_payment_accounts')));
+      expect(message, isNot(contains('select * from')));
+    });
+
+    test('redacts ServerException carrying internal SQL message even inside DioException', () {
+      final wrappedServerError = DioException(
+        requestOptions: RequestOptions(path: '/api/v1/customer/payment-methods'),
+        response: Response(
+          requestOptions: RequestOptions(path: '/api/v1/customer/payment-methods'),
+          statusCode: 500,
+        ),
+        error: const ServerException(
+          statusCode: 500,
+          message:
+              "SQLSTATE[42S02]: Base table or view not found: 1146 Table 'rwnaqk.wallet_payment_accounts' doesn't exist",
+        ),
+        type: DioExceptionType.badResponse,
+      );
+
+      final message = ApiErrorUtils.toMessage(wrappedServerError);
+      expect(message, Tk.commonServerError.tr);
+      expect(message, isNot(contains('SQLSTATE')));
+    });
+
+    test('maps direct 503 ServerException to service unavailable without leaking stack trace', () {
+      const serviceDown = ServerException(
+        statusCode: 503,
+        message: 'Stack trace: FatalError in /var/www/app.php on line 42',
+      );
+
+      final message = ApiErrorUtils.toMessage(serviceDown);
+      expect(message, Tk.commonServiceUnavailable.tr);
+      expect(message, isNot(contains('Stack trace')));
+      expect(message, isNot(contains('.php on line')));
+    });
   });
 }
 

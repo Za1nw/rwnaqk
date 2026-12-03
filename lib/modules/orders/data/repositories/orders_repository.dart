@@ -24,8 +24,11 @@ abstract class IOrdersRepository {
     required String paymentMethod,
     String? couponCode,
     String? shippingOptionId,
+    String? deliveryTypeCode,
+    int? deliveryTypeId,
     double? expectedGrandTotal,
     Map<String, dynamic>? walletAccount,
+    String? receiptUploadId,
     String? receiptImageUrl,
     String? notes,
     String? idempotencyKey,
@@ -33,6 +36,17 @@ abstract class IOrdersRepository {
 
   /// إلغاء الطلب المتاح إلغاؤه للعميل واستعادة المخزون ذرياً
   Future<OrderModel> cancelOrder(String orderId);
+
+  /// موافقة العميل على رسوم التوصيل الخاص المقترحة
+  Future<OrderModel> acceptCustomDelivery(String orderId);
+
+  /// رفع أو إعادة رفع إيصال الدفع اليدوي للطلب
+  Future<OrderModel> reuploadReceipt(
+    String orderId, {
+    String? receiptUploadId,
+    String? receiptImageUrl,
+    Map<String, dynamic>? walletAccount,
+  });
 
   /// تفريغ الكاش المحلي المؤقت للطلبات لضمان عزل الجلسة عند تسجيل الخروج
   /// (تنظيف محلي فقط ولا يفرض دلالة حذف دائم على خادم Backend)

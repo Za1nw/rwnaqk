@@ -27,6 +27,7 @@ class SettingsScreen extends ConsumerWidget {
       title: Tk.settingsLogout.tr,
       message: Tk.settingsLogoutSubtitle.tr,
       confirmLabel: Tk.settingsLogout.tr,
+      icon: Icons.logout_rounded,
       isDestructive: true,
     );
     if (confirmed == true) {
@@ -82,12 +83,12 @@ class SettingsScreen extends ConsumerWidget {
           physics: const AlwaysScrollableScrollPhysics(
             parent: BouncingScrollPhysics(),
           ),
-          // حشوة سفلية كافية تضمن عدم تغطية شريط التنقل السفلي العائم لأي عنصر
+          // مساحة سفلية تكفي لشريط التنقل السفلي العائم مع تقليل الفراغ الزائد.
           padding: EdgeInsets.fromLTRB(
             16,
             12,
             16,
-            120 + MediaQuery.paddingOf(context).bottom,
+            88 + MediaQuery.paddingOf(context).bottom,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -335,14 +336,14 @@ class SettingsScreen extends ConsumerWidget {
                   onLogout: () => _confirmLogout(context, ref),
                 ),
               ],
-              const SizedBox(height: 26),
+              const SizedBox(height: 14),
 
               // 9. تذييل وهوية المتجر
               Center(
                 child: Column(
                   children: [
                     Text(
-                      'رَوْنَقُك • RAWNAQK',
+                      'رَوْنَقُك • RWNQK',
                       style: AppTextTheme.cairo(
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
@@ -353,7 +354,7 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      'الإصدار 1.0.0 (Royal Boutique Edition)',
+                      'الإصدار 1.0.0',
                       style: AppTextTheme.cairo(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,

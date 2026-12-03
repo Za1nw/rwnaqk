@@ -60,8 +60,11 @@ class StubOrdersRepository implements IOrdersRepository {
     required String paymentMethod,
     String? couponCode,
     String? shippingOptionId,
+    String? deliveryTypeCode,
+    int? deliveryTypeId,
     double? expectedGrandTotal,
     Map<String, dynamic>? walletAccount,
+    String? receiptUploadId,
     String? receiptImageUrl,
     String? notes,
     String? idempotencyKey,
@@ -71,6 +74,21 @@ class StubOrdersRepository implements IOrdersRepository {
 
   @override
   Future<OrderModel> cancelOrder(String orderId) async {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<OrderModel> acceptCustomDelivery(String orderId) async {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<OrderModel> reuploadReceipt(
+    String orderId, {
+    String? receiptUploadId,
+    String? receiptImageUrl,
+    Map<String, dynamic>? walletAccount,
+  }) async {
     throw UnimplementedError();
   }
 

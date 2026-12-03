@@ -52,18 +52,18 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyC7IGbPG5yxqVT9zxJ7qUFXL6B2jWP8hUU',
-    appId: '1:355512001190:android:849563c031940ec1e4ca67',
+    appId: '1:355512001190:android:dcc435cdbf3184bee4ca67',
     messagingSenderId: '355512001190',
     projectId: 'rwnaqk-516119',
     storageBucket: 'rwnaqk-516119.firebasestorage.app',
   );
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyBR81_uaXThaqgykn1XQNIaLAmXSCRPJBk',
-    appId: '1:355512001190:ios:f81b3ad0ae98ce23e4ca67',
+    appId: '1:355512001190:ios:859ad80104bc4afde4ca67',
     messagingSenderId: '355512001190',
     projectId: 'rwnaqk-516119',
     storageBucket: 'rwnaqk-516119.firebasestorage.app',
-    iosBundleId: 'com.example.rwnaqkFrontend',
+    iosBundleId: 'com.rwnaqk.app',
   );
   static const FirebaseOptions macos = FirebaseOptions(
     apiKey: 'AIzaSyBR81_uaXThaqgykn1XQNIaLAmXSCRPJBk',

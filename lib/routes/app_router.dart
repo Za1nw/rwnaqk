@@ -21,6 +21,7 @@ import 'package:rwnaqk_frontend/modules/cart/views/cart_view.dart';
 import 'package:rwnaqk_frontend/modules/checkout/views/order_confirmation_view.dart';
 import 'package:rwnaqk_frontend/modules/checkout/views/order_success_view.dart';
 import 'package:rwnaqk_frontend/modules/checkout/views/payment_view.dart';
+import 'package:rwnaqk_frontend/modules/checkout/views/shipping_screen.dart';
 
 // Catalog & Search Views
 import 'package:rwnaqk_frontend/modules/catalog/views/collection_details_view.dart';
@@ -97,6 +98,7 @@ abstract final class AppRouter {
 
   /// مسارات محمية حصراً (تتطلب مستخدماً موثقاً isAuthenticated == true؛ يُمنع الزائر والضيف تماماً)
   static const Set<String> _protectedRoutes = {
+    AppRoutes.shipping,
     AppRoutes.payment,
     AppRoutes.orderConfirmation,
     AppRoutes.orderSuccess,
@@ -283,6 +285,8 @@ abstract final class AppRouter {
         return (_) => const CartScreen();
       case AppRoutes.payment:
         return (_) => const PaymentScreen();
+      case AppRoutes.shipping:
+        return (_) => const ShippingScreen();
       case AppRoutes.orderConfirmation:
         return (_) => const OrderConfirmationScreen();
       case AppRoutes.orderSuccess:

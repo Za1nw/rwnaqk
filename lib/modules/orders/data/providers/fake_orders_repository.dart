@@ -48,8 +48,11 @@ class FakeOrdersRepository implements IOrdersRepository {
     required String paymentMethod,
     String? couponCode,
     String? shippingOptionId,
+    String? deliveryTypeCode,
+    int? deliveryTypeId,
     double? expectedGrandTotal,
     Map<String, dynamic>? walletAccount,
+    String? receiptUploadId,
     String? receiptImageUrl,
     String? notes,
     String? idempotencyKey,
@@ -72,6 +75,31 @@ class FakeOrdersRepository implements IOrdersRepository {
       final updated = _inMemoryOrders[index].copyWith(status: 'cancelled');
       _inMemoryOrders[index] = updated;
       return updated;
+    }
+    throw Exception('Order not found');
+  }
+
+  @override
+  Future<OrderModel> acceptCustomDelivery(String orderId) async {
+    final index = _inMemoryOrders.indexWhere((o) => o.id == orderId);
+    if (index != -1) {
+      final updated = _inMemoryOrders[index].copyWith(status: 'order_placed');
+      _inMemoryOrders[index] = updated;
+      return updated;
+    }
+    throw Exception('Order not found');
+  }
+
+  @override
+  Future<OrderModel> reuploadReceipt(
+    String orderId, {
+    String? receiptUploadId,
+    String? receiptImageUrl,
+    Map<String, dynamic>? walletAccount,
+  }) async {
+    final index = _inMemoryOrders.indexWhere((o) => o.id == orderId);
+    if (index != -1) {
+      return _inMemoryOrders[index];
     }
     throw Exception('Order not found');
   }

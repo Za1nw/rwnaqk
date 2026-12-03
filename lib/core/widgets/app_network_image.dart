@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
+import 'package:rwnaqk_frontend/core/constants/app_env.dart';
 import 'package:rwnaqk_frontend/core/services/cache/app_image_cache_manager.dart';
 import 'package:rwnaqk_frontend/core/services/cache/app_image_storage_service.dart';
 import 'package:rwnaqk_frontend/core/services/cache/image_cache_config.dart';
@@ -102,7 +103,7 @@ class AppNetworkImage extends StatelessWidget {
       );
     }
 
-    var resolvedUrl = url.trim();
+    var resolvedUrl = _resolveImageUrl(url);
     if (resolvedUrl.contains('format=svg')) {
       resolvedUrl = resolvedUrl.replaceAll('format=svg', 'format=png');
     }
@@ -139,5 +140,34 @@ class AppNetworkImage extends StatelessWidget {
       borderRadius: borderRadius!,
       child: imageWidget,
     );
+  }
+
+  String _resolveImageUrl(String value) {
+    final rawUrl = value.trim();
+    final apiBase = Uri.tryParse(AppEnv.apiBaseUrl);
+    final imageUri = Uri.tryParse(rawUrl);
+    if (apiBase == null || apiBase.host.isEmpty || imageUri == null) {
+      return rawUrl;
+    }
+
+    if (!imageUri.hasScheme && !imageUri.hasAuthority) {
+      return apiBase.resolveUri(imageUri).toString();
+    }
+
+    final imageHost = imageUri.host.toLowerCase();
+    final isLocalHost =
+        imageHost == 'localhost' ||
+        imageHost == '0.0.0.0' ||
+        imageHost == '::1' ||
+        imageHost.startsWith('127.');
+    if (!isLocalHost) return rawUrl;
+
+    return imageUri
+        .replace(
+          scheme: apiBase.scheme,
+          host: apiBase.host,
+          port: apiBase.hasPort ? apiBase.port : null,
+        )
+        .toString();
   }
 }

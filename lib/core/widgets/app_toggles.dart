@@ -10,12 +10,14 @@ class AppToggles extends ConsumerWidget {
   /// التحكم في الأزرار
   final bool showLanguage;
   final bool showTheme;
+  final bool enableShadow;
 
   const AppToggles({
     super.key,
     this.alignment = Alignment.topRight,
     this.showLanguage = true,
     this.showTheme = true,
+    this.enableShadow = true,
   });
 
   @override
@@ -41,13 +43,15 @@ class AppToggles extends ConsumerWidget {
                 : AppColors.borderLight,
             width: 1,
           ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.06),
-              offset: const Offset(0, 4),
-              blurRadius: 12,
-            ),
-          ],
+          boxShadow: enableShadow
+              ? [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.06),
+                    offset: const Offset(0, 4),
+                    blurRadius: 12,
+                  ),
+                ]
+              : null,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -56,6 +60,7 @@ class AppToggles extends ConsumerWidget {
             if (showLanguage)
               _ToggleButton(
                 icon: Icons.language_rounded,
+                enableShadow: enableShadow,
                 onTap: () {
                   final next = locale.languageCode == 'ar'
                       ? const Locale('en', 'US')
@@ -73,6 +78,7 @@ class AppToggles extends ConsumerWidget {
                 icon: isDarkMode
                     ? Icons.dark_mode_rounded
                     : Icons.light_mode_rounded,
+                enableShadow: enableShadow,
                 onTap: () {
                   ref.read(appThemeModeProvider.notifier).setThemeMode(
                         isDarkMode ? ThemeMode.light : ThemeMode.dark,
@@ -89,8 +95,13 @@ class AppToggles extends ConsumerWidget {
 class _ToggleButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
+  final bool enableShadow;
 
-  const _ToggleButton({required this.icon, required this.onTap});
+  const _ToggleButton({
+    required this.icon,
+    required this.onTap,
+    required this.enableShadow,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -111,13 +122,15 @@ class _ToggleButton extends StatelessWidget {
                 : AppColors.borderLight,
             width: 1,
           ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.04),
-              offset: const Offset(0, 2),
-              blurRadius: 4,
-            ),
-          ],
+          boxShadow: enableShadow
+              ? [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.04),
+                    offset: const Offset(0, 2),
+                    blurRadius: 4,
+                  ),
+                ]
+              : null,
         ),
         child: Icon(icon, size: 19, color: context.primary),
       ),

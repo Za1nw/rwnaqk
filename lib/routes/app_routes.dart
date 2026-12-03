@@ -20,6 +20,7 @@ abstract class AppRoutes {
   static const main = '/main';
   static const cart = '/cart';
   static const payment = '/payment';
+  static const shipping = '/shipping';
   static const settings = '/settings';
   static const profile = '/profile';
   static const passwordAndSecurity = '/password-and-security';

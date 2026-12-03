@@ -6,6 +6,7 @@ import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:rwnaqk_frontend/core/utils/app_breakpoints.dart';
 import 'package:rwnaqk_frontend/modules/cart/providers/cart_providers.dart';
+import 'package:rwnaqk_frontend/modules/customer/providers/addresses_providers.dart';
 import 'package:rwnaqk_frontend/modules/home/data/models/home_banner_item.dart';
 import 'package:rwnaqk_frontend/modules/home/providers/home_providers.dart';
 import 'package:rwnaqk_frontend/modules/home/widgets/home_banner_section.dart';
@@ -98,7 +99,19 @@ class HomeScreen extends ConsumerWidget {
                         AppNav.toNamed(AppRoutes.search);
                       },
                       showBrandHeader: true,
-                      locationText: 'التوصيل إلى: صنعاء / عدن',
+                      locationText: () {
+                        final activeAddress =
+                            ref.watch(selectedAddressProvider) ??
+                            ref.watch(defaultAddressProvider);
+                        if (activeAddress == null || activeAddress.isEmpty) {
+                          return 'اختر عنوان التوصيل';
+                        }
+                        final addressSummary =
+                            activeAddress.address.trim().isNotEmpty
+                                ? activeAddress.address.trim()
+                                : activeAddress.formatted.trim();
+                        return 'التوصيل إلى: $addressSummary';
+                      }(),
                       onLocationTap: () => AppNav.toNamed(AppRoutes.addresses),
                       onNotifications: () => AppNav.toNamed(AppRoutes.settings),
                       onCart: () => AppNav.toNamed(AppRoutes.cart),

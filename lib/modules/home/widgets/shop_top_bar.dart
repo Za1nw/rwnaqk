@@ -125,45 +125,22 @@ class ShopTopBar extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'رَوْنَقُك',
-                          style: TextStyle(
-                            color: context.primary,
-                            fontSize: 23,
-                            fontWeight: FontWeight.w900,
-                            fontFamily: 'Cairo',
-                            height: 1.05,
-                            letterSpacing: -0.4,
-                          ),
+                    Image.asset(
+                      context.isDark
+                          ? 'assets/logos/dark/Primary Logo.png'
+                          : 'assets/logos/light/Primary Logo.png',
+                      height: 40,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) => Text(
+                        'رَوْنَقُك',
+                        style: TextStyle(
+                          color: context.primary,
+                          fontSize: 23,
+                          fontWeight: FontWeight.w900,
+                          fontFamily: 'Cairo',
+                          height: 1.05,
                         ),
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: BrandColors.gold.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(
-                              color: BrandColors.gold.withValues(alpha: 0.45),
-                              width: 0.8,
-                            ),
-                          ),
-                          child: const Text(
-                            'PREMIUM',
-                            style: TextStyle(
-                              color: BrandColors.gold,
-                              fontSize: 8.5,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                     if (locationText != null && locationText!.isNotEmpty) ...[
                       const SizedBox(height: 4),
@@ -360,14 +337,13 @@ class _SearchPillState extends State<_SearchPill> {
       decoration: BoxDecoration(
         color: surfaceColor,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: borderColor,
-          width: activeBorder ? 1.5 : 1.0,
-        ),
+        border: Border.all(color: borderColor, width: activeBorder ? 1.5 : 1.0),
         boxShadow: activeBorder
             ? [
                 BoxShadow(
-                  color: context.primary.withValues(alpha: isDark ? 0.18 : 0.10),
+                  color: context.primary.withValues(
+                    alpha: isDark ? 0.18 : 0.10,
+                  ),
                   blurRadius: 12,
                   offset: const Offset(0, 3),
                 ),
@@ -393,11 +369,7 @@ class _SearchPillState extends State<_SearchPill> {
                   : context.primary.withValues(alpha: isDark ? 0.12 : 0.07),
               borderRadius: BorderRadius.circular(9),
             ),
-            child: Icon(
-              Icons.search_rounded,
-              size: 18,
-              color: context.primary,
-            ),
+            child: Icon(Icons.search_rounded, size: 18, color: context.primary),
           ),
           const SizedBox(width: 10),
           Expanded(

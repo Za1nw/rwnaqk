@@ -1276,12 +1276,23 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
         );
       }
     }
+
+    // مزامنة السلة واستعادة عناصرها المحفوظة للمستخدم
+    try {
+      ref.read(cartProvider.notifier).syncWithSession(userId: userId);
+    } catch (e, st) {
+      if (e is! StateError && e is! UnimplementedError) {
+        debugPrint(
+          '[AuthSession] ERROR in cartProvider.syncWithSession: $e\n$st',
+        );
+      }
+    }
   }
 
   void _purgeSessionScopedStores({int? nextGen}) {
     // تطهير سلة ومرحلة دفع Riverpod المعتمدة (SSOT)
     try {
-      ref.read(cartProvider.notifier).clearCart();
+      ref.read(cartProvider.notifier).clearCart(persist: false);
     } catch (_) {}
     try {
       ref.read(cartQuoteProvider.notifier).reset();

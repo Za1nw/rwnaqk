@@ -22,6 +22,7 @@ class AppButton extends StatefulWidget {
   final double height;
   final bool isLoading;
   final double borderRadius;
+  final bool enableShadow;
 
   const AppButton({
     super.key,
@@ -34,6 +35,7 @@ class AppButton extends StatefulWidget {
     this.height = 50,
     this.isLoading = false,
     this.borderRadius = 15,
+    this.enableShadow = true,
   });
 
   @override
@@ -59,7 +61,8 @@ class _AppButtonState extends State<AppButton> {
               (isDark ? const Color(0xFF1E0A17) : Colors.white));
 
     final bool isActionable = widget.onPressed != null && !widget.isLoading;
-    final bool showShadow = !widget.outlined && isActionable;
+    final bool showShadow =
+        widget.enableShadow && !widget.outlined && isActionable;
 
     return GestureDetector(
       onTapDown: isActionable ? (_) => setState(() => _isPressed = true) : null,

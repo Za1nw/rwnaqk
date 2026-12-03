@@ -683,6 +683,7 @@ class ProductDetailsNotifier extends Notifier<ProductDetailsState> {
             quantity: state.quantity,
             variantText: variantText.trim().isEmpty ? null : variantText,
             stableVariantId: stableKey.trim().isEmpty ? null : stableKey,
+            productVariationId: state.selectedVariation?.id,
             rating: state.hasReviews ? state.averageRating : null,
             reviewsCount: state.hasReviews ? state.reviewsCount : null,
           );
@@ -741,6 +742,7 @@ class ProductDetailsNotifier extends Notifier<ProductDetailsState> {
           quantity: state.quantity,
           variantText: variantText.trim().isEmpty ? null : variantText,
           stableVariantId: stableKey.trim().isEmpty ? null : stableKey,
+          productVariationId: state.selectedVariation?.id,
           rating: state.hasReviews ? state.averageRating : null,
           reviewsCount: state.hasReviews ? state.reviewsCount : null,
         );

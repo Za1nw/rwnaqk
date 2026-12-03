@@ -414,6 +414,14 @@ class WishlistNotifier extends Notifier<WishlistState> {
       return;
     }
 
+    if (item.hasVariation ||
+        item.variations.length > 1 ||
+        item.availableColors.isNotEmpty ||
+        item.availableSizes.isNotEmpty) {
+      openProduct(item);
+      return;
+    }
+
     final added = ref.read(cartProvider.notifier).addToCart(item);
     if (added) {
       final context = AppNav.currentContext;
@@ -443,6 +451,12 @@ class WishlistNotifier extends Notifier<WishlistState> {
     bool anyAdded = false;
     for (final item in state.items) {
       if (item.isOutOfStock) continue;
+      if (item.hasVariation ||
+          item.variations.length > 1 ||
+          item.availableColors.isNotEmpty ||
+          item.availableSizes.isNotEmpty) {
+        continue;
+      }
       if (ref.read(cartProvider.notifier).addToCart(item)) {
         anyAdded = true;
       }

@@ -84,6 +84,8 @@ flutter:
   assets:
     - assets/
     - assets/fonts/
+    - assets/logos/light/
+    - assets/logos/dark/
     - .env
 
   fonts:

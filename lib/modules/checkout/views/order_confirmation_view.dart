@@ -11,7 +11,9 @@ import 'package:rwnaqk_frontend/modules/cart/providers/cart_providers.dart';
 import 'package:rwnaqk_frontend/modules/cart/widgets/cart_checkout_stepper.dart';
 import 'package:rwnaqk_frontend/modules/cart/widgets/cart_total_bar.dart';
 import 'package:rwnaqk_frontend/modules/cart/widgets/mini_item_price_tile.dart';
+import 'package:rwnaqk_frontend/modules/checkout/data/models/wallet_transfer_account.dart';
 import 'package:rwnaqk_frontend/modules/checkout/providers/checkout_providers.dart';
+import 'package:rwnaqk_frontend/modules/checkout/providers/payment_methods_provider.dart';
 import 'package:rwnaqk_frontend/modules/customer/data/models/shipping_address.dart';
 import 'package:rwnaqk_frontend/modules/customer/providers/addresses_providers.dart';
 import 'package:rwnaqk_frontend/routes/app_routes.dart';
@@ -31,12 +33,9 @@ class OrderConfirmationScreen extends ConsumerWidget {
     required ShippingAddress address,
     required dynamic contact,
     required CheckoutState checkout,
+    required WalletTransferAccount? walletAccount,
   }) async {
     final notifier = ref.read(checkoutFlowProvider.notifier);
-
-    final walletAccount = checkout.isWalletPayment
-        ? checkout.selectedWalletAccount
-        : null;
 
     final order = await notifier.submitCheckout(
       cart: cart,
@@ -47,12 +46,10 @@ class OrderConfirmationScreen extends ConsumerWidget {
     );
 
     if (order != null) {
-      AppNav.offAllNamed(
-        AppRoutes.orderSuccess,
-        arguments: order,
-      );
+      AppNav.offAllNamed(AppRoutes.orderSuccess, arguments: order);
     } else {
-      final err = ref.read(checkoutFlowProvider).errorMessage ??
+      final err =
+          ref.read(checkoutFlowProvider).errorMessage ??
           'فشل إتمام الطلب، يرجى المحاولة لاحقاً';
       AppToast.error(err, title: 'خطأ في إتمام الطلب');
     }
@@ -63,25 +60,70 @@ class OrderConfirmationScreen extends ConsumerWidget {
     final cart = ref.watch(cartProvider);
     final quote = ref.watch(cartQuoteProvider);
     final checkout = ref.watch(checkoutFlowProvider);
-    final address = ref.watch(selectedAddressProvider) ??
+    final paymentMethods = ref.watch(paymentMethodsProvider);
+    final address =
+        ref.watch(selectedAddressProvider) ??
         ref.watch(defaultAddressProvider) ??
         ShippingAddress.empty();
     final contact = ref.watch(customerContactInfoProvider);
 
+    final accounts = paymentMethods.walletAccounts;
+    final safeWalletIdx = accounts.isEmpty
+        ? 0
+        : checkout.selectedWalletAccountIndex.clamp(0, accounts.length - 1);
+    final WalletTransferAccount? selectedWalletAccount =
+        (checkout.isWalletPayment && accounts.isNotEmpty)
+        ? accounts[safeWalletIdx]
+        : null;
+
+    final addrId = int.tryParse(address.id.trim());
+    final itemsKey = CartQuoteNotifier.buildItemsKey(cart.items);
+    final quoteMatches =
+        addrId != null &&
+        addrId > 0 &&
+        quote.matchesContext(addressId: addrId, itemsKey: itemsKey);
+    final isCustomCoord = quote.isCustomCoordination;
+    final selectedDelivery = quote.selectedDeliveryType;
+    final shippingTitle = isCustomCoord
+        ? 'تنسيق توصيل خاص'
+        : (selectedDelivery?.displayName ?? 'التوصيل المحدد');
+    final durationText = isCustomCoord
+        ? 'ستتواصل الإدارة معك لتحديد رسوم التوصيل إلى منطقتك'
+        : ((selectedDelivery?.formattedDuration.isNotEmpty ?? false)
+              ? selectedDelivery!.formattedDuration
+              : 'تُحسب المدة وفق نوع التوصيل المحدد');
+
+    final subtotal = quote.isValid ? quote.subtotal : cart.subtotal;
+    final productDiscount = quote.isValid ? quote.productDiscountTotal : 0.0;
+    final netSubtotal = quote.isValid ? quote.netSubtotal : cart.subtotal;
     final finalTotal = quote.isValid
         ? quote.grandTotal
-        : (cart.subtotal + quote.shippingFee - quote.discountAmount);
+        : (netSubtotal + quote.shippingFee - quote.discountAmount);
     final isSubmitting = checkout.isSubmitting;
+    final canConfirm =
+        !isSubmitting &&
+        cart.isNotEmpty &&
+        quoteMatches &&
+        paymentMethods.isLoaded &&
+        (!isCustomCoord || checkout.customCoordinationAccepted) &&
+        (!checkout.isWalletPayment ||
+            (selectedWalletAccount != null &&
+                (isCustomCoord || checkout.hasReceipt)));
 
     return Scaffold(
-      backgroundColor: context.background,
+      backgroundColor: context.isDark
+          ? BrandColors.deepNight
+          : const Color(0xFFFBF8FA),
       bottomNavigationBar: CartTotalBar(
         total: finalTotal,
-        enabled: !isSubmitting && cart.isNotEmpty,
-        totalLabel: Tk.cartTotal.tr,
-        helperText: 'المبلغ الإجمالي المستحق شامل الضريبة والشحن',
-        checkoutText:
-            isSubmitting ? 'جاري تأكيد الطلب...' : 'تأكيد الطلب نهائياً',
+        enabled: canConfirm,
+        totalLabel: isCustomCoord ? 'صافي المنتجات مؤقتاً' : Tk.cartTotal.tr,
+        helperText: isCustomCoord
+            ? 'طلب تنسيق خاص — لا يشمل رسوم التوصيل بعد'
+            : 'المبلغ الإجمالي المستحق من الخادم شامل الشحن',
+        checkoutText: isSubmitting
+            ? 'جاري تأكيد الطلب...'
+            : 'تأكيد الطلب نهائياً',
         checkoutIcon: Icons.check_circle_rounded,
         buttonWidth: 175,
         onCheckout: () {
@@ -93,6 +135,7 @@ class OrderConfirmationScreen extends ConsumerWidget {
             address: address,
             contact: contact,
             checkout: checkout,
+            walletAccount: selectedWalletAccount,
           );
         },
       ),
@@ -103,7 +146,7 @@ class OrderConfirmationScreen extends ConsumerWidget {
             _buildTopBar(context),
 
             // Stepper: Step 3 (التأكيد)
-            const CartCheckoutStepper(currentStep: 3),
+            const CartCheckoutStepper(currentStep: 4),
 
             // Main Content
             Expanded(
@@ -118,22 +161,18 @@ class OrderConfirmationScreen extends ConsumerWidget {
 
                     const SizedBox(height: 14),
 
-                    // 1. Delivery & Contact Review Card
-                    _buildDeliveryReviewCard(context, address, contact),
-
-                    const SizedBox(height: 12),
-
-                    // 2. Shipping Method Review Card
-                    _buildShippingMethodReviewCard(
-                      context,
-                      shippingTitle: 'توصيل قياسي',
-                      shippingFee: quote.shippingFee,
+                    _ReviewSummaryCard(
+                      address: address.formatted,
+                      shipping: shippingTitle,
+                      duration: durationText,
+                      shippingFee: isCustomCoord ? null : quote.shippingFee,
+                      payment: checkout.isWalletPayment
+                          ? 'محفظة إلكترونية'
+                          : 'الدفع عند الاستلام',
+                      receiptAttached: checkout.hasReceipt,
+                      onEditShipping: () => AppNav.toNamed(AppRoutes.shipping),
+                      onEditPayment: () => AppNav.toNamed(AppRoutes.payment),
                     ),
-
-                    const SizedBox(height: 12),
-
-                    // 3. Payment Method & Receipt Review Card
-                    _buildPaymentReviewCard(context, checkout),
 
                     const SizedBox(height: 14),
 
@@ -150,12 +189,14 @@ class OrderConfirmationScreen extends ConsumerWidget {
                     // 6. Final Financial Invoice Breakdown
                     _buildInvoiceSummaryCard(
                       context,
-                      subtotal: cart.subtotal,
+                      subtotal: subtotal,
+                      productDiscount: productDiscount,
                       hasCoupon: quote.discountAmount > 0,
                       couponCode: quote.couponCode ?? '',
                       couponDiscount: quote.discountAmount,
                       shippingFee: quote.shippingFee,
                       finalTotal: finalTotal,
+                      isCustomCoordination: isCustomCoord,
                     ),
 
                     const SizedBox(height: 24),
@@ -272,8 +313,7 @@ class OrderConfirmationScreen extends ConsumerWidget {
       ),
       child: Row(
         children: [
-          const Icon(Icons.shield_outlined,
-              size: 20, color: Color(0xFF10B981)),
+          const Icon(Icons.shield_outlined, size: 20, color: Color(0xFF10B981)),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -286,348 +326,6 @@ class OrderConfirmationScreen extends ConsumerWidget {
               ),
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDeliveryReviewCard(
-    BuildContext context,
-    ShippingAddress address,
-    dynamic contact,
-  ) {
-    final isDark = context.isDark;
-
-    return Container(
-      decoration: BoxDecoration(
-        color: context.card,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: context.border.withValues(alpha: 0.35)),
-      ),
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: context.primary.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(
-                  Icons.location_on_rounded,
-                  size: 18,
-                  color: context.primary,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'بيانات التوصيل والتواصل',
-                style: TextStyle(
-                  color: context.foreground,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 13.5,
-                  fontFamily: 'Cairo',
-                ),
-              ),
-              const Spacer(),
-              InkWell(
-                onTap: () => Navigator.of(context).pop(),
-                borderRadius: BorderRadius.circular(6),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.edit_rounded,
-                        size: 14,
-                        color: context.primary,
-                      ),
-                      const SizedBox(width: 3),
-                      Text(
-                        'تعديل',
-                        style: TextStyle(
-                          color: context.primary,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 11.5,
-                          fontFamily: 'Cairo',
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Divider(height: 1, color: context.border.withValues(alpha: 0.25)),
-          const SizedBox(height: 10),
-          _InfoLine(
-            icon: Icons.home_outlined,
-            label: 'العنوان المعتمد:',
-            value: address.formatted,
-            isDark: isDark,
-          ),
-          const SizedBox(height: 6),
-          _InfoLine(
-            icon: Icons.phone_android_rounded,
-            label: 'رقم هاتف المستلم:',
-            value: (contact.phone as String).isEmpty
-                ? 'غير محدد'
-                : contact.phone as String,
-            isDark: isDark,
-          ),
-          if ((contact.email as String).isNotEmpty) ...[
-            const SizedBox(height: 6),
-            _InfoLine(
-              icon: Icons.email_outlined,
-              label: 'البريد الإلكتروني:',
-              value: contact.email as String,
-              isDark: isDark,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildShippingMethodReviewCard(
-    BuildContext context, {
-    required String shippingTitle,
-    required double shippingFee,
-  }) {
-    final isDark = context.isDark;
-
-    return Container(
-      decoration: BoxDecoration(
-        color: context.card,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: context.border.withValues(alpha: 0.35)),
-      ),
-      padding: const EdgeInsets.all(14),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: BrandColors.gold.withValues(alpha: isDark ? 0.18 : 0.12),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: const Icon(
-              Icons.local_shipping_rounded,
-              size: 22,
-              color: BrandColors.gold,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  shippingTitle,
-                  style: TextStyle(
-                    color: context.foreground,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13,
-                    fontFamily: 'Cairo',
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'التوصيل المتوقع خلال 24 إلى 48 ساعة لكافة المدن',
-                  style: TextStyle(
-                    color: context.mutedForeground,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 11,
-                    fontFamily: 'Cairo',
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: context.primary.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              shippingFee <= 0 ? 'مجاني' : AppMoneyUtils.riyal(shippingFee),
-              style: TextStyle(
-                color: context.primary,
-                fontWeight: FontWeight.w900,
-                fontSize: 11.5,
-                fontFamily: 'Cairo',
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPaymentReviewCard(
-    BuildContext context,
-    CheckoutState checkout,
-  ) {
-    final isDark = context.isDark;
-    final isWallet = checkout.isWalletPayment;
-    final acc = checkout.selectedWalletAccount;
-    final receipt = checkout.receiptImage;
-
-    return Container(
-      decoration: BoxDecoration(
-        color: context.card,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: context.border.withValues(alpha: 0.35)),
-      ),
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: isWallet
-                      ? BrandColors.gold.withValues(alpha: 0.15)
-                      : const Color(0xFF10B981).withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(
-                  isWallet
-                      ? Icons.account_balance_wallet_rounded
-                      : Icons.payments_rounded,
-                  size: 18,
-                  color:
-                      isWallet ? BrandColors.gold : const Color(0xFF10B981),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'طريقة الدفع المختارة',
-                style: TextStyle(
-                  color: context.foreground,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 13.5,
-                  fontFamily: 'Cairo',
-                ),
-              ),
-              const Spacer(),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: (isWallet ? BrandColors.gold : const Color(0xFF10B981))
-                      .withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  checkout.paymentMethodLabel,
-                  style: TextStyle(
-                    color: isWallet
-                        ? (isDark
-                            ? BrandColors.gold
-                            : const Color(0xFFB45309))
-                        : const Color(0xFF059669),
-                    fontWeight: FontWeight.w800,
-                    fontSize: 11,
-                    fontFamily: 'Cairo',
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (isWallet) ...[
-            const SizedBox(height: 10),
-            Divider(height: 1, color: context.border.withValues(alpha: 0.25)),
-            const SizedBox(height: 10),
-            _InfoLine(
-              icon: Icons.person_outline_rounded,
-              label: 'اسم المستلم:',
-              value: acc.receiverName,
-              isDark: isDark,
-            ),
-            const SizedBox(height: 6),
-            _InfoLine(
-              icon: Icons.tag_rounded,
-              label: 'رقم الحساب/المحفظة:',
-              value: acc.walletNumber,
-              isDark: isDark,
-            ),
-            if (receipt != null) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF1E0A17)
-                      : const Color(0xFFF9F5F8),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: const Color(0xFF10B981).withValues(alpha: 0.40),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: Image.file(
-                        receipt,
-                        width: 48,
-                        height: 48,
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: const [
-                              Icon(
-                                Icons.check_circle_rounded,
-                                size: 14,
-                                color: Color(0xFF10B981),
-                              ),
-                              SizedBox(width: 4),
-                              Text(
-                                'تم إرفاق سند التحويل بنجاح',
-                                style: TextStyle(
-                                  color: Color(0xFF10B981),
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 11.5,
-                                  fontFamily: 'Cairo',
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'سيتم تدقيق الحوالة فور استلام الطلب',
-                            style: TextStyle(
-                              color: context.mutedForeground,
-                              fontSize: 10.5,
-                              fontFamily: 'Cairo',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ],
         ],
       ),
     );
@@ -683,6 +381,7 @@ class OrderConfirmationScreen extends ConsumerWidget {
               subtitle: AppCheckoutUtils.paymentItemSubtitle(
                 cart.items[i].originalProduct,
                 quantity: cart.items[i].quantity,
+                variantText: cart.items[i].variantText,
               ),
               priceText: AppMoneyUtils.riyal(cart.items[i].lineTotal),
             ),
@@ -778,11 +477,13 @@ class OrderConfirmationScreen extends ConsumerWidget {
   Widget _buildInvoiceSummaryCard(
     BuildContext context, {
     required double subtotal,
+    double productDiscount = 0.0,
     required bool hasCoupon,
     required String couponCode,
     required double couponDiscount,
     required double shippingFee,
     required double finalTotal,
+    bool isCustomCoordination = false,
   }) {
     final isDark = context.isDark;
 
@@ -840,12 +541,23 @@ class OrderConfirmationScreen extends ConsumerWidget {
             value: AppMoneyUtils.riyal(subtotal),
             isDark: isDark,
           ),
+          if (productDiscount > 0) ...[
+            const SizedBox(height: 8),
+            _InvoiceRow(
+              label: 'خصم المنتجات:',
+              value: '- ${AppMoneyUtils.riyal(productDiscount)}',
+              isDiscount: true,
+              isDark: isDark,
+            ),
+          ],
           const SizedBox(height: 8),
           _InvoiceRow(
             label: 'رسوم الشحن والتوصيل:',
-            value: shippingFee <= 0
-                ? 'مجاني'
-                : AppMoneyUtils.riyal(shippingFee),
+            value: isCustomCoordination
+                ? 'ستتواصل الإدارة معك لتحديد الرسوم إلى منطقتك'
+                : (shippingFee <= 0
+                      ? 'مجاني'
+                      : AppMoneyUtils.riyal(shippingFee)),
             isDark: isDark,
           ),
           if (hasCoupon) ...[
@@ -860,11 +572,21 @@ class OrderConfirmationScreen extends ConsumerWidget {
           const SizedBox(height: 14),
           Divider(height: 1, color: context.border.withValues(alpha: 0.45)),
           const SizedBox(height: 14),
-          _InvoiceRow(
-            label: 'المبلغ الإجمالي النهائي:',
-            value: AppMoneyUtils.riyal(finalTotal),
-            isTotal: true,
-            isDark: isDark,
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: (isDark ? BrandColors.gold : BrandColors.burgundy)
+                  .withValues(alpha: isDark ? 0.12 : 0.06),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: _InvoiceRow(
+              label: isCustomCoordination
+                  ? 'صافي المنتجات مؤقتاً (دون التوصيل):'
+                  : 'المبلغ الإجمالي النهائي:',
+              value: AppMoneyUtils.riyal(finalTotal),
+              isTotal: true,
+              isDark: isDark,
+            ),
           ),
         ],
       ),
@@ -872,54 +594,122 @@ class OrderConfirmationScreen extends ConsumerWidget {
   }
 }
 
-class _InfoLine extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-  final bool isDark;
-
-  const _InfoLine({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.isDark,
+class _ReviewSummaryCard extends StatelessWidget {
+  const _ReviewSummaryCard({
+    required this.address,
+    required this.shipping,
+    required this.duration,
+    required this.shippingFee,
+    required this.payment,
+    required this.receiptAttached,
+    required this.onEditShipping,
+    required this.onEditPayment,
   });
+  final String address;
+  final String shipping;
+  final String duration;
+  final double? shippingFee;
+  final String payment;
+  final bool receiptAttached;
+  final VoidCallback onEditShipping;
+  final VoidCallback onEditPayment;
 
   @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: context.card,
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(
+        color: context.isDark ? AppColors.borderDark : const Color(0xFFEDE3EA),
+      ),
+    ),
+    child: Column(
       children: [
-        Icon(
-          icon,
-          size: 15,
-          color: isDark ? BrandColors.gold : BrandColors.burgundy,
+        _row(
+          context,
+          icon: Icons.local_shipping_outlined,
+          title: shipping,
+          subtitle: '$address${duration.isEmpty ? '' : ' • $duration'}',
+          trailing: shippingFee == null
+              ? 'بعد التنسيق'
+              : AppMoneyUtils.riyal(shippingFee!),
+          onEdit: onEditShipping,
         ),
-        const SizedBox(width: 6),
-        Text(
-          label,
-          style: TextStyle(
-            color: context.mutedForeground,
-            fontSize: 11.5,
-            fontWeight: FontWeight.w600,
-            fontFamily: 'Cairo',
-          ),
-        ),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Text(
-            value,
-            style: TextStyle(
-              color: context.foreground,
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              fontFamily: 'Cairo',
-            ),
-          ),
+        Divider(color: context.border.withValues(alpha: .35)),
+        _row(
+          context,
+          icon: Icons.payment_rounded,
+          title: payment,
+          subtitle: receiptAttached ? 'تم إرفاق سند التحويل' : '',
+          trailing: 'تعديل',
+          onEdit: onEditPayment,
         ),
       ],
-    );
-  }
+    ),
+  );
+
+  Widget _row(
+    BuildContext context, {
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required String trailing,
+    required VoidCallback onEdit,
+  }) => Row(
+    children: [
+      Icon(
+        icon,
+        color: context.isDark ? BrandColors.gold : BrandColors.burgundy,
+        size: 20,
+      ),
+      const SizedBox(width: 9),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: context.foreground,
+                fontWeight: FontWeight.w800,
+                fontFamily: 'Cairo',
+              ),
+            ),
+            if (subtitle.isNotEmpty)
+              Text(
+                subtitle,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: context.mutedForeground,
+                  fontSize: 11,
+                  fontFamily: 'Cairo',
+                ),
+              ),
+          ],
+        ),
+      ),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (trailing.isNotEmpty)
+            Text(
+              trailing,
+              style: TextStyle(
+                color: context.foreground,
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                fontFamily: 'Cairo',
+              ),
+            ),
+          TextButton(onPressed: onEdit, child: const Text('تعديل')),
+        ],
+      ),
+    ],
+  );
 }
 
 class _InvoiceRow extends StatelessWidget {
@@ -939,20 +729,12 @@ class _InvoiceRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Color labelColor;
-    Color valueColor;
-
-    if (isTotal) {
-      labelColor = isDark ? Colors.white : const Color(0xFF1E0A17);
-      valueColor = isDark ? BrandColors.gold : BrandColors.burgundy;
-    } else if (isDiscount) {
-      labelColor = const Color(0xFF10B981);
-      valueColor = const Color(0xFF10B981);
-    } else {
-      labelColor = context.mutedForeground;
-      valueColor = context.foreground;
-    }
-
+    final labelColor = isTotal
+        ? (isDark ? Colors.white : const Color(0xFF1E0A17))
+        : (isDiscount ? const Color(0xFF10B981) : context.mutedForeground);
+    final valueColor = isTotal
+        ? (isDark ? BrandColors.gold : BrandColors.burgundy)
+        : (isDiscount ? const Color(0xFF10B981) : context.foreground);
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -960,9 +742,9 @@ class _InvoiceRow extends StatelessWidget {
           label,
           style: TextStyle(
             color: labelColor,
-            fontWeight: isTotal
+            fontWeight: isTotal || isDiscount
                 ? FontWeight.w900
-                : (isDiscount ? FontWeight.w800 : FontWeight.w700),
+                : FontWeight.w700,
             fontSize: isTotal ? 14.5 : 12.5,
             fontFamily: 'Cairo',
           ),
@@ -971,7 +753,7 @@ class _InvoiceRow extends StatelessWidget {
           value,
           style: TextStyle(
             color: valueColor,
-            fontWeight: isTotal ? FontWeight.w900 : FontWeight.w800,
+            fontWeight: FontWeight.w900,
             fontSize: isTotal ? 17.5 : 13,
             fontFamily: 'Cairo',
           ),

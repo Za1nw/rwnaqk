@@ -5,10 +5,8 @@ import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/core/theme/app_text_theme.dart';
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:rwnaqk_frontend/core/widgets/app_button.dart';
-import 'package:rwnaqk_frontend/core/widgets/dialogs/app_dialog_shell.dart';
 
-/// نافذة تأكيد ملكية فاخرة خاصة بتطبيق رَوْنَقُك
-/// تدعم الحالات التحذيرية (Destructive) والعامة مع أيقونة دائرية متدرجة
+/// نافذة تأكيد موحدة للحذف والخروج والعمليات الحساسة.
 class AppConfirmDialog extends StatelessWidget {
   final String title;
   final String message;
@@ -55,106 +53,137 @@ class AppConfirmDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primaryColor = iconColor ??
+    final accent =
+        iconColor ??
         (isDestructive
-            ? (isDark ? const Color(0xFFFFB4AB) : const Color(0xFFB42318))
+            ? (isDark ? const Color(0xFFF0A1A8) : const Color(0xFFB42318))
             : (isDark ? AppColors.gold : AppColors.burgundy));
+    final cardColor = isDark ? AppColors.surfaceDark : Colors.white;
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.10)
+        : AppColors.borderLight.withValues(alpha: 0.75);
+    final textColor = isDark
+        ? AppColors.textPrimaryDark
+        : AppColors.textPrimaryLight;
+    final mutedColor = isDark
+        ? AppColors.textSecondaryDark
+        : AppColors.textSecondaryLight;
 
-    return AppDialogShell(
-      title: title,
-      showCloseButton: true,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(height: 10),
-          // أيقونة دائرية فاخرة
-          Container(
-            width: 72,
-            height: 72,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: primaryColor.withValues(alpha: isDark ? 0.20 : 0.10),
-              border: Border.all(
-                color: primaryColor.withValues(alpha: isDark ? 0.45 : 0.25),
-                width: 1.5,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: primaryColor.withValues(alpha: isDark ? 0.25 : 0.08),
-                  blurRadius: 18,
-                  offset: const Offset(0, 6),
-                ),
-              ],
-            ),
-            child: Center(
-              child: Icon(
-                icon,
-                color: primaryColor,
-                size: 34,
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          // نص الرسالة
-          Text(
-            message.tr,
-            textAlign: TextAlign.center,
-            style: AppTextTheme.cairo(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w600,
-              color: isDark
-                  ? AppColors.textSecondaryDark
-                  : AppColors.textSecondaryLight,
-              height: 1.45,
-            ),
-          ),
-          const SizedBox(height: 24),
-          // أزرار الإجراء
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () => AppNav.back(false),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    side: BorderSide(
-                      color: isDark
-                          ? AppColors.borderDark
-                          : AppColors.borderLight,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  child: Text(
-                    (cancelLabel ?? Tk.commonCancel).tr,
-                    style: AppTextTheme.cairo(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                      color: isDark
-                          ? AppColors.textSecondaryDark
-                          : AppColors.textSecondaryLight,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: AppButton(
-                  text: (confirmLabel ?? Tk.commonYes).tr,
-                  backgroundColor: isDestructive
-                      ? (isDark
-                          ? const Color(0xFF93000A)
-                          : const Color(0xFFB42318))
-                      : null,
-                  onPressed: () => AppNav.back(true),
-                ),
+    return Dialog(
+      elevation: 0,
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 380),
+        child: Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: cardColor,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: borderColor),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.42 : 0.12),
+                blurRadius: 30,
+                offset: const Offset(0, 14),
               ),
             ],
           ),
-        ],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: isDark ? 0.14 : 0.08),
+                      borderRadius: BorderRadius.circular(15),
+                      border: Border.all(
+                        color: accent.withValues(alpha: isDark ? 0.26 : 0.16),
+                      ),
+                    ),
+                    child: Icon(icon, color: accent, size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      title.tr,
+                      style: AppTextTheme.cairo(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                        color: textColor,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: Tk.commonCancel.tr,
+                    onPressed: () => AppNav.back(false),
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(Icons.close_rounded, color: mutedColor),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  message.tr,
+                  textAlign: TextAlign.start,
+                  style: AppTextTheme.cairo(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: mutedColor,
+                    height: 1.65,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 22),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => AppNav.back(false),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(48),
+                        side: BorderSide(color: borderColor),
+                        foregroundColor: mutedColor,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: Text(
+                        (cancelLabel ?? Tk.commonCancel).tr,
+                        style: AppTextTheme.cairo(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: mutedColor,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: AppButton(
+                      text: (confirmLabel ?? Tk.commonYes).tr,
+                      backgroundColor: isDestructive
+                          ? (isDark
+                                ? const Color(0xFF71313A)
+                                : const Color(0xFFB42318))
+                          : null,
+                      foregroundColor: isDestructive ? Colors.white : null,
+                      height: 48,
+                      borderRadius: 14,
+                      onPressed: () => AppNav.back(true),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
 }
-

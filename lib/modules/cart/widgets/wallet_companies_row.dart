@@ -18,7 +18,7 @@ class WalletCompaniesRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 40,
+      height: 52,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         physics: const BouncingScrollPhysics(),
@@ -51,16 +51,16 @@ class _CompanyAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final hasAsset =
         company.assetPath != null && company.assetPath!.trim().isNotEmpty;
+    final hasLogoUrl =
+        company.logoUrl != null && company.logoUrl!.trim().isNotEmpty;
 
+    final accent = context.isDark ? BrandColors.gold : BrandColors.burgundy;
     final border = selected
-        ? context.primary.withValues(alpha: .95)
-        : context.border.withValues(alpha: .30);
+        ? accent
+        : (context.isDark ? AppColors.borderDark : const Color(0xFFEDE3EA));
     final bg = selected
-        ? context.primary.withValues(alpha: .16)
-        : context.muted.withValues(alpha: context.isDark ? .16 : .24);
-    final shadow = selected
-        ? context.primary.withValues(alpha: .14)
-        : context.shadow.withValues(alpha: context.isDark ? .18 : .06);
+        ? (context.isDark ? const Color(0xFF2F1729) : const Color(0xFFFCF2F7))
+        : context.card;
 
     return Tooltip(
       message: company.name,
@@ -75,39 +75,50 @@ class _CompanyAvatar extends StatelessWidget {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
           curve: Curves.easeOutCubic,
-          width: 40,
-          height: 40,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
-            shape: BoxShape.circle,
             color: bg,
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(color: border, width: selected ? 2.0 : 1.0),
-            boxShadow: [
-              BoxShadow(
-                color: shadow,
-                blurRadius: selected ? 14 : 12,
-                offset: const Offset(0, 6),
-              ),
-            ],
+            boxShadow: context.isDark
+                ? const []
+                : [
+                    BoxShadow(
+                      color: BrandColors.burgundy.withValues(alpha: .04),
+                      blurRadius: 10,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
           ),
-          child: Center(
-            child: AnimatedScale(
-              duration: const Duration(milliseconds: 160),
-              curve: Curves.easeOutCubic,
-              scale: selected ? 1.06 : 1.0,
-              child: Container(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
                 width: 30,
                 height: 30,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: context.card,
-                  border: Border.all(
-                    color: selected
-                        ? context.primary.withValues(alpha: .22)
-                        : context.border.withValues(alpha: .35),
-                  ),
+                  border: Border.all(color: border.withValues(alpha: .5)),
                 ),
                 child: Center(
-                  child: hasAsset
+                  child: hasLogoUrl
+                      ? ClipOval(
+                          child: Image.network(
+                            company.logoUrl!,
+                            width: 18,
+                            height: 18,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => Icon(
+                              company.icon ?? Icons.account_balance,
+                              size: 17,
+                              color: selected
+                                  ? accent
+                                  : context.mutedForeground,
+                            ),
+                          ),
+                        )
+                      : hasAsset
                       ? ClipOval(
                           child: Image.asset(
                             company.assetPath!,
@@ -119,13 +130,25 @@ class _CompanyAvatar extends StatelessWidget {
                       : Icon(
                           company.icon ?? Icons.account_balance,
                           size: 17,
-                          color: selected
-                              ? context.primary
-                              : context.mutedForeground,
+                          color: selected ? accent : context.mutedForeground,
                         ),
                 ),
               ),
-            ),
+              const SizedBox(width: 7),
+              Text(
+                company.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: context.isDark
+                      ? const Color(0xFFFCFCFC)
+                      : context.foreground,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  fontFamily: 'Cairo',
+                ),
+              ),
+            ],
           ),
         ),
       ),

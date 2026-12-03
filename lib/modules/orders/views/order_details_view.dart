@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
 import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
 import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:rwnaqk_frontend/core/utils/app_date_utils.dart';
+import 'package:rwnaqk_frontend/core/utils/app_money_utils.dart';
+import 'package:rwnaqk_frontend/core/utils/app_order_utils.dart';
 import 'package:rwnaqk_frontend/core/widgets/app_button.dart';
 import 'package:rwnaqk_frontend/core/widgets/common/app_back_header.dart';
 import 'package:rwnaqk_frontend/core/widgets/dialogs/review_dialog.dart';
+import 'package:rwnaqk_frontend/core/widgets/feedback/app_toast.dart';
 import 'package:rwnaqk_frontend/modules/orders/controllers/orders_service.dart';
+import 'package:rwnaqk_frontend/modules/orders/data/models/order_details_model.dart';
 import 'package:rwnaqk_frontend/modules/orders/data/models/order_model.dart';
 import 'package:rwnaqk_frontend/modules/orders/providers/orders_providers.dart';
 import 'package:rwnaqk_frontend/modules/orders/widgets/order_details_info_card.dart';
@@ -17,10 +22,19 @@ import 'package:rwnaqk_frontend/modules/orders/widgets/order_details_summary_car
 import 'package:rwnaqk_frontend/modules/orders/widgets/order_tracking_summary_card.dart';
 import 'package:rwnaqk_frontend/routes/app_routes.dart';
 
-class OrderDetailsScreen extends ConsumerWidget {
+class OrderDetailsScreen extends ConsumerStatefulWidget {
   const OrderDetailsScreen({super.key});
 
-  OrderModel? _getOrderFromArgs(BuildContext context, WidgetRef ref) {
+  @override
+  ConsumerState<OrderDetailsScreen> createState() => _OrderDetailsScreenState();
+}
+
+class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
+  bool _requestedDetails = false;
+  bool _isLoadingDetails = false;
+  bool _isBusyAction = false;
+
+  OrderModel? _getOrderFromArgs(BuildContext context) {
     final args = ModalRoute.of(context)?.settings.arguments;
     final orders = ref.watch(ordersProvider).orders;
 
@@ -35,8 +49,110 @@ class OrderDetailsScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final order = _getOrderFromArgs(context, ref);
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_requestedDetails) return;
+    final args = ModalRoute.of(context)?.settings.arguments;
+    final target = args is OrderModel
+        ? args
+        : (args is String
+            ? ref.read(ordersProvider).orders.where((o) => o.id == args).firstOrNull
+            : null);
+    if (target != null) {
+      _requestedDetails = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        setState(() => _isLoadingDetails = true);
+        await ref.read(ordersProvider.notifier).loadOrderDetails(target);
+        if (mounted) {
+          setState(() => _isLoadingDetails = false);
+        }
+      });
+    }
+  }
+
+  Future<void> _handleAcceptCustomDelivery(OrderModel order) async {
+    if (_isBusyAction) return;
+    setState(() => _isBusyAction = true);
+    final ok = await ref
+        .read(ordersProvider.notifier)
+        .acceptCustomDelivery(order);
+    if (!mounted) return;
+    setState(() => _isBusyAction = false);
+    if (ok) {
+      AppToast.success(
+        Tk.ordersCustomDeliveryAcceptSuccess.tr,
+        title: Tk.commonDone.tr,
+      );
+    } else {
+      AppToast.error(
+        ref.read(ordersProvider).errorMessage ??
+            Tk.ordersCustomDeliveryAcceptError.tr,
+        title: Tk.commonError.tr,
+      );
+    }
+  }
+
+  Future<void> _handleCancelOrder(OrderModel order) async {
+    if (_isBusyAction) return;
+    setState(() => _isBusyAction = true);
+    final ok = await ref
+        .read(ordersProvider.notifier)
+        .cancelOrder(order.apiOrderId);
+    if (!mounted) return;
+    setState(() => _isBusyAction = false);
+    if (ok) {
+      AppToast.success(
+        Tk.ordersCancelSuccess.tr,
+        title: Tk.commonDone.tr,
+      );
+    } else {
+      AppToast.error(
+        ref.read(ordersProvider).errorMessage ?? Tk.ordersCancelError.tr,
+        title: Tk.commonError.tr,
+      );
+    }
+  }
+
+  Future<void> _handleReuploadReceipt(OrderModel order) async {
+    if (_isBusyAction) return;
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 85,
+      );
+      if (picked == null || !mounted) return;
+
+      setState(() => _isBusyAction = true);
+      final ok = await ref
+          .read(ordersProvider.notifier)
+          .reuploadReceipt(order, filePath: picked.path);
+      if (!mounted) return;
+      setState(() => _isBusyAction = false);
+
+      if (ok) {
+        AppToast.success(
+          Tk.ordersReceiptReuploadSuccess.tr,
+          title: Tk.commonDone.tr,
+        );
+      } else {
+        AppToast.error(
+          ref.read(ordersProvider).errorMessage ??
+              Tk.ordersReceiptReuploadError.tr,
+          title: Tk.commonError.tr,
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isBusyAction = false);
+        AppToast.error('تعذر اختيار صورة الإيصال: $e', title: Tk.commonError.tr);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final order = _getOrderFromArgs(context);
 
     if (order == null) {
       return Scaffold(
@@ -98,6 +214,28 @@ class OrderDetailsScreen extends ConsumerWidget {
                   AppNav.toNamed(AppRoutes.orderTracking, arguments: order),
             ),
             const SizedBox(height: 12),
+            if (_isLoadingDetails)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: LinearProgressIndicator(minHeight: 2.5),
+              ),
+            if (details.isFeeProposed) ...[
+              _CustomDeliveryFeeCard(
+                details: details,
+                isBusy: _isBusyAction,
+                onAccept: () => _handleAcceptCustomDelivery(order),
+                onCancel: () => _handleCancelOrder(order),
+              ),
+              const SizedBox(height: 12),
+            ],
+            if (details.isReceiptRejected || details.isAwaitingReceiptUpload) ...[
+              _ReceiptActionCard(
+                details: details,
+                isBusy: _isBusyAction,
+                onReupload: () => _handleReuploadReceipt(order),
+              ),
+              const SizedBox(height: 12),
+            ],
             OrderTrackingSummaryCard(
               id: order.id,
               status: order.status,
@@ -145,6 +283,14 @@ class OrderDetailsScreen extends ConsumerWidget {
                   label: Tk.cartPaymentMethod.tr,
                   value: details.paymentMethodKey.tr,
                 ),
+                if ((details.paymentStatus ?? '').trim().isNotEmpty)
+                  OrderDetailsInfoRow(
+                    icon: Icons.verified_outlined,
+                    label: Tk.ordersPaymentStatusLabel.tr,
+                    value: AppOrderUtils.paymentStatusLabel(
+                      details.paymentStatus!,
+                    ).tr,
+                  ),
                 OrderDetailsInfoRow(
                   icon: Icons.receipt_long_outlined,
                   label: Tk.ordersDetailsOrderId.tr,
@@ -180,6 +326,32 @@ class OrderDetailsScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 16),
             ] else ...[
+              if (AppOrderUtils.canCancel(order.status) && !details.isFeeProposed) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed:
+                        _isBusyAction ? null : () => _handleCancelOrder(order),
+                    icon: const Icon(Icons.close_rounded, color: Color(0xFFDC2626)),
+                    label: Text(
+                      Tk.ordersActionCancel.tr,
+                      style: const TextStyle(
+                        color: Color(0xFFDC2626),
+                        fontWeight: FontWeight.w800,
+                        fontFamily: 'Cairo',
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      side: const BorderSide(color: Color(0xFFDC2626)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 16),
               AppButton(
                 text: Tk.ordersDetailsTrackOrder.tr,
@@ -190,6 +362,266 @@ class OrderDetailsScreen extends ConsumerWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _CustomDeliveryFeeCard extends StatelessWidget {
+  const _CustomDeliveryFeeCard({
+    required this.details,
+    required this.isBusy,
+    required this.onAccept,
+    required this.onCancel,
+  });
+
+  final OrderDetailsModel details;
+  final bool isBusy;
+  final VoidCallback onAccept;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = context.isDark;
+    final fee = details.proposedCustomShippingFee ?? 0.0;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF59E0B).withValues(alpha: isDark ? 0.14 : 0.08),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: const Color(0xFFF59E0B).withValues(alpha: 0.40),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.support_agent_rounded, color: Color(0xFFD97706)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  Tk.ordersCustomDeliveryProposedTitle.tr,
+                  style: TextStyle(
+                    color: context.foreground,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 13.5,
+                    fontFamily: 'Cairo',
+                  ),
+                ),
+              ),
+              Text(
+                AppMoneyUtils.riyal(fee),
+                style: const TextStyle(
+                  color: Color(0xFFD97706),
+                  fontWeight: FontWeight.w900,
+                  fontSize: 14,
+                  fontFamily: 'Cairo',
+                ),
+              ),
+            ],
+          ),
+          if (details.priceAcceptanceExpiresAt != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              Tk.ordersCustomDeliveryDeadline.trParams({
+                'date': AppDateUtils.formatYmdHm(
+                  details.priceAcceptanceExpiresAt!,
+                ),
+              }),
+              style: TextStyle(
+                color: context.mutedForeground,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                fontFamily: 'Cairo',
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: isBusy ? null : onAccept,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF10B981),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: Text(
+                    Tk.ordersCustomDeliveryAccept.tr,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontFamily: 'Cairo',
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: isBusy ? null : onCancel,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFFDC2626),
+                    side: const BorderSide(color: Color(0xFFDC2626)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: Text(
+                    Tk.ordersActionCancel.tr,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontFamily: 'Cairo',
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReceiptActionCard extends StatelessWidget {
+  const _ReceiptActionCard({
+    required this.details,
+    required this.isBusy,
+    required this.onReupload,
+  });
+
+  final OrderDetailsModel details;
+  final bool isBusy;
+  final VoidCallback onReupload;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = context.isDark;
+    final isRejected = details.isReceiptRejected;
+    final accent = isRejected ? const Color(0xFFEF4444) : const Color(0xFFD97706);
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: isDark ? 0.14 : 0.08),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: accent.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                isRejected
+                    ? Icons.receipt_long_rounded
+                    : Icons.upload_file_rounded,
+                color: accent,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  isRejected
+                      ? Tk.ordersReceiptRejectedTitle.tr
+                      : Tk.ordersReceiptAwaitingTitle.tr,
+                  style: TextStyle(
+                    color: context.foreground,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 13.5,
+                    fontFamily: 'Cairo',
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (isRejected &&
+              (details.receiptRejectionReason?.trim().isNotEmpty ?? false)) ...[
+            const SizedBox(height: 6),
+            Text(
+              Tk.ordersReceiptRejectionReason.trParams({
+                'reason': details.receiptRejectionReason!,
+              }),
+              style: TextStyle(
+                color: context.foreground,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                fontFamily: 'Cairo',
+              ),
+            ),
+          ],
+          const SizedBox(height: 6),
+          Text(
+            Tk.ordersReceiptRemainingAttempts.trParams({
+              'remaining': '${details.remainingReceiptAttempts}',
+              'max': '${details.maxReceiptUploadAttempts}',
+            }),
+            style: TextStyle(
+              color: context.mutedForeground,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              fontFamily: 'Cairo',
+            ),
+          ),
+          if (details.receiptUploadExpiresAt != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              Tk.ordersReceiptDeadline.trParams({
+                'date': AppDateUtils.formatYmdHm(
+                  details.receiptUploadExpiresAt!,
+                ),
+              }),
+              style: TextStyle(
+                color: context.mutedForeground,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                fontFamily: 'Cairo',
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          if (details.canUploadOrReuploadReceipt)
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: isBusy ? null : onReupload,
+                icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+                label: Text(
+                  isRejected
+                      ? Tk.ordersReceiptReupload.tr
+                      : Tk.ordersReceiptUpload.tr,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontFamily: 'Cairo',
+                  ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: context.primary,
+                  foregroundColor: context.primaryForeground,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            )
+          else
+            Text(
+              Tk.ordersReceiptMaxAttemptsReached.tr,
+              style: TextStyle(
+                color: accent,
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                fontFamily: 'Cairo',
+              ),
+            ),
+        ],
       ),
     );
   }

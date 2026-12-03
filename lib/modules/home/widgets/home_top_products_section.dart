@@ -102,6 +102,13 @@ class _RankedProductCard extends ConsumerWidget {
       );
       return;
     }
+    if (item.hasVariation ||
+        item.variations.length > 1 ||
+        item.availableColors.isNotEmpty ||
+        item.availableSizes.isNotEmpty) {
+      onTap();
+      return;
+    }
     final added = ref.read(cartProvider.notifier).addToCart(item);
     if (added) {
       CartAddedDialog.show(context);

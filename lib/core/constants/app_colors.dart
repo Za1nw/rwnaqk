@@ -22,11 +22,7 @@ class BrandGradients {
     begin: Alignment(-0.71, -0.71),
     end: Alignment(0.71, 0.71),
     stops: [0.0, 0.55, 1.0],
-    colors: [
-      Color(0xFF33091F),
-      Color(0xFF6E0131),
-      Color(0xFF920B4E),
-    ],
+    colors: [Color(0xFF33091F), Color(0xFF6E0131), Color(0xFF920B4E)],
   );
 
   /// Luxury Gold 110° (#D78D00 0% / #FAAD01 55% / #FFD669 100%)
@@ -34,11 +30,7 @@ class BrandGradients {
     begin: Alignment(-0.87, -0.50),
     end: Alignment(0.87, 0.50),
     stops: [0.0, 0.55, 1.0],
-    colors: [
-      Color(0xFFD78D00),
-      Color(0xFFFAAD01),
-      Color(0xFFFFD669),
-    ],
+    colors: [Color(0xFFD78D00), Color(0xFFFAAD01), Color(0xFFFFD669)],
   );
 
   /// Convenient alias for luxuryGold
@@ -49,10 +41,7 @@ class BrandGradients {
     begin: Alignment(-0.57, -0.82),
     end: Alignment(0.57, 0.82),
     stops: [0.0, 1.0],
-    colors: [
-      Color(0xFF140A13),
-      Color(0xFF33091F),
-    ],
+    colors: [Color(0xFF140A13), Color(0xFF33091F)],
   );
 }
 
@@ -62,7 +51,9 @@ class AppColors {
 
   // 1. Core Brand Colors (Table 5 & 10)
   static const Color burgundy = Color(0xFF6E0131); // عنابي ملكي #6E0131
-  static const Color burgundyHover = Color(0xFF500A2A); // عنابي داكن للتحويم #500A2A
+  static const Color burgundyHover = Color(
+    0xFF500A2A,
+  ); // عنابي داكن للتحويم #500A2A
   static const Color gold = Color(0xFFFAAD01); // ذهبي فاخر #FAAD01
   static const Color deepNight = Color(0xFF140A13); // ليلي عميق #140A13
   static const Color white = Color(0xFFFFFFFF); // أبيض #FFFFFF
@@ -84,7 +75,9 @@ class AppColors {
 
   // Background & Surfaces
   static const Color backgroundLight = Color(0xFFFFFFFF); // نهاري #FFFFFF
-  static const Color surfaceVariant = Color(0xFFF8E3ED); // سطحي مساعد (Burgundy 100) #F8E3ED
+  static const Color surfaceVariant = Color(
+    0xFFF8E3ED,
+  ); // سطحي مساعد (Burgundy 100) #F8E3ED
   static const Color surfaceLight = Color(0xFFFCF8FA); // بطاقة نهارية #FCF8FA
   static const Color onboardingBackground = Color(0xFFFCF8FA);
 
@@ -93,10 +86,18 @@ class AppColors {
   static const Color surfaceDark = Color(0xFF24111F); // بطاقة ليلية #24111F
 
   // Typography Colors (Page 6 & 8)
-  static const Color textPrimaryLight = Color(0xFF26141E); // نص رئيسي نهاري #26141E
-  static const Color textSecondaryLight = Color(0xFF78606C); // نص ثانوي نهاري #78606C
-  static const Color textPrimaryDark = Color(0xFFFCFCFC); // نص رئيسي ليلي (لؤلؤي) #FCFCFC
-  static const Color textSecondaryDark = Color(0xFFC8B9C1); // نص ثانوي ليلي #C8B9C1
+  static const Color textPrimaryLight = Color(
+    0xFF26141E,
+  ); // نص رئيسي نهاري #26141E
+  static const Color textSecondaryLight = Color(
+    0xFF78606C,
+  ); // نص ثانوي نهاري #78606C
+  static const Color textPrimaryDark = Color(
+    0xFFFCFCFC,
+  ); // نص رئيسي ليلي (لؤلؤي) #FCFCFC
+  static const Color textSecondaryDark = Color(
+    0xFFC8B9C1,
+  ); // نص ثانوي ليلي #C8B9C1
 
   // Status & Utility Colors (Page 8)
   static const Color success = Color(0xFF176B45); // نجاح نهاري #176B45
@@ -110,8 +111,12 @@ class AppColors {
   // Borders & Dividers (Page 6 & 8)
   static const Color borderLight = Color(0xFFEADDE4); // فاصل نهاري #EADDE4
   static const Color borderDark = Color(0xFF493244); // فاصل ليلي #493244
-  static const Color inputBorderLight = Color(0xFF92717F); // حدود الحقول نهارية #92717F
-  static const Color inputBorderDark = Color(0xFF947F8C); // حدود الحقول ليلية #947F8C
+  static const Color inputBorderLight = Color(
+    0xFF92717F,
+  ); // حدود الحقول نهارية #92717F
+  static const Color inputBorderDark = Color(
+    0xFF947F8C,
+  ); // حدود الحقول ليلية #947F8C
 
   // ----------------------------------------------------
   // Burgundy Scale سلم درجات العنابي (Page 6)
@@ -178,7 +183,8 @@ class LightColors {
 
   // Borders & Inputs
   static const Color border = AppColors.borderLight; // #EADDE4 (Decorative)
-  static const Color input = AppColors.inputBorderLight; // #92717F (Field Border)
+  static const Color input =
+      AppColors.inputBorderLight; // #92717F (Field Border)
 
   // Charts
   static const Color chart1 = AppColors.burgundy;
@@ -207,7 +213,9 @@ class DarkColors {
   // Semantic Primary (Luxury Gold for Dark buttons as per guide)
   static const Color primary = AppColors.gold; // #FAAD01
   static const Color primaryHover = Color(0xFFFFC327); // #FFC327
-  static const Color primaryForeground = Color(0xFF26141E); // #26141E (Dark text on gold button)
+  static const Color primaryForeground = Color(
+    0xFF26141E,
+  ); // #26141E (Dark text on gold button)
 
   // Semantic Secondary (Burgundy in dark mode)
   static const Color secondary = AppColors.burgundy; // #6E0131
@@ -230,7 +238,8 @@ class DarkColors {
 
   // Borders & Inputs
   static const Color border = AppColors.borderDark; // #493244 (Decorative)
-  static const Color input = AppColors.inputBorderDark; // #947F8C (Field Border)
+  static const Color input =
+      AppColors.inputBorderDark; // #947F8C (Field Border)
 
   // Charts
   static const Color chart1 = AppColors.gold;

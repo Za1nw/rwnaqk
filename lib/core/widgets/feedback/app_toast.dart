@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
@@ -16,6 +18,9 @@ enum RawnaqkToastPosition { top, bottom }
 /// استبدال كامل للـ Snackbars الافتراضية بمظهر ملوكي يعكس هوية المتجر
 abstract final class RawnaqkToast {
   const RawnaqkToast._();
+
+  static Timer? _topToastTimer;
+  static OverlayEntry? _topToastEntry;
 
   /// عرض إشعار نجاح ملكي (Emerald & Luxury Gold)
   static void success(
@@ -115,7 +120,40 @@ abstract final class RawnaqkToast {
 
   /// إغلاق أي إشعار حالي
   static void closeCurrent() {
-    appScaffoldMessengerKey.currentState?.hideCurrentSnackBar();
+    _topToastTimer?.cancel();
+    _topToastTimer = null;
+    _topToastEntry?.remove();
+    _topToastEntry = null;
+    final messenger = appScaffoldMessengerKey.currentState;
+    messenger
+      ?..hideCurrentSnackBar()
+      ..hideCurrentMaterialBanner();
+  }
+
+  static void _showTopOverlay(Widget content, Duration duration) {
+    final overlay = AppNav.overlay;
+    if (overlay == null) return;
+
+    final entry = OverlayEntry(
+      builder: (context) => Positioned(
+        top: 0,
+        left: 0,
+        right: 0,
+        child: SafeArea(
+          bottom: false,
+          child: Material(
+            color: Colors.transparent,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: content,
+            ),
+          ),
+        ),
+      ),
+    );
+    _topToastEntry = entry;
+    overlay.insert(entry);
+    _topToastTimer = Timer(duration, closeCurrent);
   }
 
   /// إشعار كبسولة عائم وصغير للأحداث السريعة (Micro Pill Toast)
@@ -129,21 +167,27 @@ abstract final class RawnaqkToast {
     _triggerHaptic(RawnaqkToastType.success);
     closeCurrent();
 
-    appScaffoldMessengerKey.currentState?.showSnackBar(
-      SnackBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        behavior: SnackBarBehavior.floating,
-        padding: EdgeInsets.zero,
-        margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-        duration: duration,
-        content: RawnaqkPillToastCard(
-          message: message,
-          icon: icon,
-          accentColor: accentColor,
-        ),
-      ),
+    final messenger = appScaffoldMessengerKey.currentState;
+    final content = RawnaqkPillToastCard(
+      message: message,
+      icon: icon,
+      accentColor: accentColor,
     );
+    if (position == RawnaqkToastPosition.top) {
+      _showTopOverlay(content, duration);
+    } else {
+      messenger?.showSnackBar(
+        SnackBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          behavior: SnackBarBehavior.floating,
+          padding: EdgeInsets.zero,
+          margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+          duration: duration,
+          content: content,
+        ),
+      );
+    }
   }
 
   /// المحرك الأساسي لعرض الإشعار المخصص
@@ -160,25 +204,31 @@ abstract final class RawnaqkToast {
     _triggerHaptic(type);
     closeCurrent();
 
-    appScaffoldMessengerKey.currentState?.showSnackBar(
-      SnackBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        behavior: SnackBarBehavior.floating,
-        padding: EdgeInsets.zero,
-        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        duration: duration,
-        content: RawnaqkToastCard(
-          message: message,
-          title: title,
-          type: type,
-          customIcon: customIcon,
-          onAction: onAction,
-          actionLabel: actionLabel,
-          duration: duration,
-        ),
-      ),
+    final messenger = appScaffoldMessengerKey.currentState;
+    final content = RawnaqkToastCard(
+      message: message,
+      title: title,
+      type: type,
+      customIcon: customIcon,
+      onAction: onAction,
+      actionLabel: actionLabel,
+      duration: duration,
     );
+    if (position == RawnaqkToastPosition.top) {
+      _showTopOverlay(content, duration);
+    } else {
+      messenger?.showSnackBar(
+        SnackBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          behavior: SnackBarBehavior.floating,
+          padding: EdgeInsets.zero,
+          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          duration: duration,
+          content: content,
+        ),
+      );
+    }
   }
 
   static void _triggerHaptic(RawnaqkToastType type) {

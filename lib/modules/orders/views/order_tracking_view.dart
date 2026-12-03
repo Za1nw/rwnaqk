@@ -12,16 +12,24 @@ import 'package:rwnaqk_frontend/modules/orders/data/models/order_model.dart';
 import 'package:rwnaqk_frontend/modules/orders/providers/orders_providers.dart';
 import 'package:rwnaqk_frontend/modules/orders/widgets/order_timeline.dart';
 import 'package:rwnaqk_frontend/modules/orders/widgets/order_tracking_actions.dart';
-import 'package:rwnaqk_frontend/modules/orders/widgets/order_tracking_courier_card.dart';
 import 'package:rwnaqk_frontend/modules/orders/widgets/order_tracking_header.dart';
 import 'package:rwnaqk_frontend/modules/orders/widgets/order_tracking_horizontal_progress.dart';
 import 'package:rwnaqk_frontend/modules/orders/widgets/order_tracking_summary_card.dart';
 import 'package:rwnaqk_frontend/routes/app_routes.dart';
 
-class OrderTrackingScreen extends ConsumerWidget {
+class OrderTrackingScreen extends ConsumerStatefulWidget {
   const OrderTrackingScreen({super.key});
 
-  OrderModel? _getOrderFromArgs(BuildContext context, WidgetRef ref) {
+  @override
+  ConsumerState<OrderTrackingScreen> createState() =>
+      _OrderTrackingScreenState();
+}
+
+class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
+  bool _requestedDetails = false;
+  bool _isCancelling = false;
+
+  OrderModel? _getOrderFromArgs(BuildContext context) {
     final args = ModalRoute.of(context)?.settings.arguments;
     final orders = ref.watch(ordersProvider).orders;
 
@@ -36,8 +44,49 @@ class OrderTrackingScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final order = _getOrderFromArgs(context, ref);
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_requestedDetails) return;
+    final args = ModalRoute.of(context)?.settings.arguments;
+    final target = args is OrderModel
+        ? args
+        : (args is String
+            ? ref.read(ordersProvider).orders.where((o) => o.id == args).firstOrNull
+            : null);
+    if (target != null) {
+      _requestedDetails = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ref.read(ordersProvider.notifier).loadOrderDetails(target);
+        }
+      });
+    }
+  }
+
+  Future<void> _handleCancelOrder(OrderModel order) async {
+    if (_isCancelling) return;
+    setState(() => _isCancelling = true);
+    final ok = await ref
+        .read(ordersProvider.notifier)
+        .cancelOrder(order.apiOrderId);
+    if (!mounted) return;
+    setState(() => _isCancelling = false);
+
+    if (ok) {
+      AppToast.success(
+        'تم إلغاء الطلب بنجاح.',
+        title: Tk.commonDone.tr,
+      );
+    } else {
+      final err = ref.read(ordersProvider).errorMessage ??
+          'تعذر إلغاء الطلب في حالته الحالية.';
+      AppToast.error(err, title: Tk.commonError.tr);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final order = _getOrderFromArgs(context);
 
     if (order == null) {
       return Scaffold(
@@ -127,13 +176,64 @@ class OrderTrackingScreen extends ConsumerWidget {
 
             const SizedBox(height: 14),
 
-            // 3. Live Courier & Estimated Delivery Card (Direct Call & Chat)
-            OrderTrackingCourierCard(
-              courierName: order.status == 'delivered'
-                  ? 'وليد الصبري (تم التسليم بنجاح)'
-                  : 'وليد الصبري',
-              courierPhone: '+967 775 489 312',
-              etaText: AppOrderUtils.etaText(order.status).tr,
+            // 3. Real Logistic / Status Info Card (بدون أي بيانات مندوب وهمية)
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: context.card,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: context.border.withValues(
+                    alpha: context.isDark ? 0.35 : 0.45,
+                  ),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: context.primary.withValues(alpha: 0.12),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      AppOrderUtils.statusIcon(order.status, trackingStyle: true),
+                      color: context.primary,
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          (order.details?.logisticName?.trim().isNotEmpty ?? false)
+                              ? order.details!.logisticName!
+                              : AppOrderUtils.statusLabel(order.status).tr,
+                          style: TextStyle(
+                            color: context.foreground,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13.5,
+                            fontFamily: 'Cairo',
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          AppOrderUtils.etaText(order.status).tr,
+                          style: TextStyle(
+                            color: context.mutedForeground,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 12,
+                            fontFamily: 'Cairo',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
 
             const SizedBox(height: 14),
@@ -212,16 +312,11 @@ class OrderTrackingScreen extends ConsumerWidget {
 
             // 7. Order Tracking Actions (Cancel, Reorder, Help, Share, Invoice)
             OrderTrackingActions(
-              canCancel: AppOrderUtils.canCancel(order.status),
+              canCancel: AppOrderUtils.canCancel(order.status) && !_isCancelling,
               canReorder: AppOrderUtils.canReorder(order.status),
               showReview: order.status == 'delivered',
               orderId: order.id,
-              onCancel: () {
-                AppToast.info(
-                  'تم تقديم طلب إلغاء الشحنة وسيقوم فريق العمل بالتواصل معك.',
-                  title: 'طلب الإلغاء',
-                );
-              },
+              onCancel: () => _handleCancelOrder(order),
               onHelpOrReorder: () {
                 if (AppOrderUtils.canReorder(order.status)) {
                   AppNav.toNamed(AppRoutes.cart);

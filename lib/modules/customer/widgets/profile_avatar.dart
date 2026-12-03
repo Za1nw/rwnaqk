@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
-import 'package:rwnaqk_frontend/core/constants/app_env.dart';
 import 'package:rwnaqk_frontend/core/theme/app_text_theme.dart';
 import 'package:rwnaqk_frontend/core/widgets/app_network_image.dart';
 
@@ -38,12 +37,6 @@ class ProfileAvatar extends StatelessWidget {
     if (safeUrl.contains('format=svg')) {
       safeUrl = safeUrl.replaceAll('format=svg', 'format=png');
     }
-    if (AppEnv.apiBaseUrl.contains('10.0.2.2')) {
-      safeUrl = safeUrl
-          .replaceFirst('http://localhost:8000', 'http://10.0.2.2:8000')
-          .replaceFirst('http://127.0.0.1:8000', 'http://10.0.2.2:8000');
-    }
-
     final isSvg = safeUrl.toLowerCase().endsWith('.svg');
     final hasFileImage = safePath.isNotEmpty;
     final isUiAvatar = safeUrl.contains('ui-avatars.com');
@@ -75,6 +68,14 @@ class ProfileAvatar extends StatelessWidget {
         fit: BoxFit.cover,
         width: double.infinity,
         height: double.infinity,
+        // Keep the account UI responsive when the image server is slow or
+        // unreachable. The network image can still replace this fallback if it
+        // finishes loading later.
+        loadingWidget: _AvatarFallback(
+          initial: initial,
+          fontSize: fontSize,
+          color: avatarFg,
+        ),
         errorWidget: _AvatarFallback(
           initial: initial,
           fontSize: fontSize,

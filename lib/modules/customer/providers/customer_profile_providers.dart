@@ -50,19 +50,6 @@ class AppThemeModeNotifier extends Notifier<ThemeMode> {
       }
     } catch (_) {}
 
-    String message;
-    switch (mode) {
-      case ThemeMode.dark:
-        message = 'تم تفعيل الوضع الليلي';
-        break;
-      case ThemeMode.light:
-        message = 'تم تفعيل الوضع النهاري';
-        break;
-      case ThemeMode.system:
-        message = 'تم تفعيل الوضع التلقائي حسب الجهاز';
-        break;
-    }
-    AppNotifier.info(message, isKey: false);
   }
 }
 
@@ -120,7 +107,6 @@ class CustomerSettingsNotifier extends Notifier<CustomerSettingsState> {
     state = state.copyWith(isLoggingOut: true);
     try {
       await ref.read(authSessionProvider.notifier).logout();
-      AppNotifier.success(Tk.settingsLogout.tr);
     } catch (e) {
       AppNotifier.errorFrom(e);
     } finally {

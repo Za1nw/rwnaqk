@@ -12,8 +12,8 @@ import 'package:rwnaqk_frontend/core/utils/app_money_utils.dart';
 import 'package:rwnaqk_frontend/core/widgets/app_button.dart';
 import 'package:rwnaqk_frontend/core/widgets/common/app_empty_state.dart';
 import 'package:rwnaqk_frontend/core/widgets/feedback/app_toast.dart';
+import 'package:rwnaqk_frontend/core/services/auth/providers/auth_session_providers.dart';
 import 'package:rwnaqk_frontend/modules/cart/providers/cart_providers.dart';
-import 'package:rwnaqk_frontend/modules/cart/widgets/address_section.dart';
 import 'package:rwnaqk_frontend/modules/cart/widgets/cart_checkout_stepper.dart';
 import 'package:rwnaqk_frontend/modules/cart/widgets/cart_total_bar.dart';
 import 'package:rwnaqk_frontend/modules/cart/widgets/mini_item_price_tile.dart';
@@ -22,22 +22,48 @@ import 'package:rwnaqk_frontend/modules/cart/widgets/payment_items_header.dart';
 import 'package:rwnaqk_frontend/modules/cart/widgets/payment_method_section.dart';
 import 'package:rwnaqk_frontend/modules/cart/widgets/payment_receipt_upload_card.dart';
 import 'package:rwnaqk_frontend/modules/checkout/providers/checkout_providers.dart';
+import 'package:rwnaqk_frontend/modules/checkout/providers/payment_methods_provider.dart';
+import 'package:rwnaqk_frontend/modules/customer/data/models/shipping_address.dart';
 import 'package:rwnaqk_frontend/modules/customer/providers/addresses_providers.dart';
 import 'package:rwnaqk_frontend/routes/app_routes.dart';
 
 /// شاشة إتمام الطلب والدفع (Checkout & Payment Screen)
 /// معتمدة كلياً على Riverpod 3.5.0 وخالية تماماً من GetX
-class PaymentScreen extends ConsumerWidget {
+class PaymentScreen extends ConsumerStatefulWidget {
   const PaymentScreen({super.key});
 
-  Future<void> _pickReceipt(WidgetRef ref) async {
+  @override
+  ConsumerState<PaymentScreen> createState() => _PaymentScreenState();
+}
+
+class _PaymentScreenState extends ConsumerState<PaymentScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final session = ref.read(authSessionProvider);
+      if (!session.isAuthenticated || session.isGuest) return;
+      ref.read(paymentMethodsProvider.notifier).loadPaymentMethods();
+      final address =
+          ref.read(selectedAddressProvider) ?? ref.read(defaultAddressProvider);
+      final addrId = int.tryParse(address?.id.trim() ?? '');
+      if (addrId != null && addrId > 0) {
+        ref
+            .read(cartQuoteProvider.notifier)
+            .ensureFreshQuote(addressId: addrId);
+      }
+    });
+  }
+
+  Future<void> _pickReceipt() async {
     try {
       final picker = ImagePicker();
       final picked = await picker.pickImage(
         source: ImageSource.gallery,
         imageQuality: 85,
       );
-      if (picked != null) {
+      if (picked != null && mounted) {
         ref
             .read(checkoutFlowProvider.notifier)
             .setReceiptImage(File(picked.path));
@@ -49,8 +75,10 @@ class PaymentScreen extends ConsumerWidget {
 
   bool _validatePrerequisites({
     required CartState cart,
-    required dynamic address,
+    required CartQuoteState quote,
+    required ShippingAddress? address,
     required CheckoutState checkout,
+    required PaymentMethodsState paymentMethods,
   }) {
     if (cart.isEmpty) {
       AppToast.warning(
@@ -68,23 +96,51 @@ class PaymentScreen extends ConsumerWidget {
       return false;
     }
 
-    if (address.latitude == null || address.longitude == null) {
+    final addrId = int.tryParse(address.id.trim());
+    final itemsKey = CartQuoteNotifier.buildItemsKey(cart.items);
+    if (addrId == null ||
+        addrId <= 0 ||
+        !quote.matchesContext(addressId: addrId, itemsKey: itemsKey)) {
       AppToast.warning(
-        'العنوان المختار يفتقر إلى إحداثيات الخريطة الدقيقة. يرجى تعديله وتحديد موقعه على الخريطة لمتابعة الطلب.',
-        title: 'الموقع الجغرافي مطلوب',
+        'جاري تحديث عرض السعر من الخادم أو لم يكتمل بعد. يرجى الانتظار أو إعادة المحاولة.',
+        title: 'عرض السعر غير جاهز',
       );
       return false;
     }
 
-    if (!address.isServiceable || address.coverageStatus == 'out_of_coverage') {
+    if (!paymentMethods.isLoaded) {
       AppToast.warning(
-        'العنوان المختار خارج نطاق التوصيل المدعوم حالياً (${address.city} - ${address.postcode}). يرجى اختيار أو إضافة عنوان آخر.',
-        title: 'خارج نطاق التوصيل',
+        paymentMethods.errorMessage ??
+            'يرجى الانتظار حتى تكتمل بيانات طرق الدفع من الخادم.',
+        title: 'بيانات الدفع غير جاهزة',
       );
       return false;
     }
 
-    if (checkout.isWalletPayment && !checkout.hasReceipt) {
+    final codAllowed =
+        quote.cashOnDeliveryAllowed && paymentMethods.isCodAllowed;
+    if (!checkout.isWalletPayment && !codAllowed) {
+      AppToast.warning(
+        quote.codDisabledReason ??
+            paymentMethods.codDisabledReason ??
+            'الدفع عند الاستلام غير متاح لهذا الحساب حالياً.',
+        title: 'الدفع عند الاستلام غير متاح',
+      );
+      return false;
+    }
+
+    if (checkout.isWalletPayment && !paymentMethods.hasActiveWallets) {
+      AppToast.warning(
+        paymentMethods.walletDisabledReason ??
+            'لا توجد محافظ إلكترونية نشطة متاحة حالياً.',
+        title: 'المحافظ غير متاحة',
+      );
+      return false;
+    }
+
+    if (checkout.isWalletPayment &&
+        !quote.isCustomCoordination &&
+        !checkout.hasReceipt) {
       AppToast.warning(
         'يرجى إرفاق صورة سند أو إشعار التحويل للانتقال لمرحلة التأكيد',
         title: 'سند التحويل مطلوب',
@@ -96,35 +152,94 @@ class PaymentScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final isDark = context.isDark;
     final cart = ref.watch(cartProvider);
     final quote = ref.watch(cartQuoteProvider);
     final checkout = ref.watch(checkoutFlowProvider);
     final checkoutNotifier = ref.read(checkoutFlowProvider.notifier);
-    final address = ref.watch(selectedAddressProvider) ??
-        ref.watch(defaultAddressProvider);
+    final paymentMethods = ref.watch(paymentMethodsProvider);
+    final address =
+        ref.watch(selectedAddressProvider) ?? ref.watch(defaultAddressProvider);
     final contact = ref.watch(customerContactInfoProvider);
 
+    final codAllowed =
+        quote.cashOnDeliveryAllowed &&
+        (!paymentMethods.isLoaded || paymentMethods.isCodAllowed);
+    final codDisabledReason =
+        quote.codDisabledReason ?? paymentMethods.codDisabledReason;
+
+    ref.listen<CartQuoteState>(cartQuoteProvider, (_, next) {
+      if (!next.cashOnDeliveryAllowed &&
+          ref.read(checkoutFlowProvider).paymentMethodId == 'cod' &&
+          ref.read(paymentMethodsProvider).isWalletMethodEnabled) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            ref.read(checkoutFlowProvider.notifier).setPaymentMethod('wallet');
+          }
+        });
+      }
+    });
+
+    ref.listen<PaymentMethodsState>(paymentMethodsProvider, (_, next) {
+      if (next.isLoaded &&
+          !next.isCodAllowed &&
+          ref.read(checkoutFlowProvider).paymentMethodId == 'cod' &&
+          next.isWalletMethodEnabled) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            ref.read(checkoutFlowProvider.notifier).setPaymentMethod('wallet');
+          }
+        });
+      }
+    });
+
+    final addrId = int.tryParse(address?.id.trim() ?? '');
+    final itemsKey = CartQuoteNotifier.buildItemsKey(cart.items);
+    final quoteMatches =
+        addrId != null &&
+        addrId > 0 &&
+        quote.matchesContext(addressId: addrId, itemsKey: itemsKey);
+
+    final subtotal = quote.isValid ? quote.subtotal : cart.subtotal;
+    final productDiscount = quote.isValid ? quote.productDiscountTotal : 0.0;
+    final netSubtotal = quote.isValid ? quote.netSubtotal : cart.subtotal;
     final finalTotal = quote.isValid
         ? quote.grandTotal
-        : (cart.subtotal + quote.shippingFee - quote.discountAmount);
+        : (netSubtotal + quote.shippingFee - quote.discountAmount);
 
     final isWallet = checkout.isWalletPayment;
+    final isCustomCoord = quote.isCustomCoordination;
     final hasReceipt = checkout.hasReceipt;
-    final canCheckout = cart.isNotEmpty &&
+    final selectedDelivery = quote.selectedDeliveryType;
+    final shippingTitle = isCustomCoord
+        ? 'التوصيل بالتنسيق الخاص'
+        : (selectedDelivery?.displayName ?? 'التوصيل المحدد');
+
+    final canCheckout =
+        cart.isNotEmpty &&
         address != null &&
         !address.isEmpty &&
-        (!isWallet || hasReceipt);
+        quoteMatches &&
+        paymentMethods.isLoaded &&
+        (isWallet ? paymentMethods.hasActiveWallets : codAllowed) &&
+        (!isCustomCoord || checkout.customCoordinationAccepted) &&
+        (!isWallet || isCustomCoord || hasReceipt);
 
     String? helper;
-    if (isWallet && !hasReceipt) {
+    if (!quoteMatches) {
+      helper = 'جاري مزامنة التسعير مع الخادم...';
+    } else if (!paymentMethods.isLoaded) {
+      helper = 'جاري تحميل طرق الدفع...';
+    } else if (isWallet && !isCustomCoord && !hasReceipt) {
       helper = 'يرجى إرفاق صورة السند للمتابعة';
+    } else if (isCustomCoord) {
+      helper = 'رسوم التوصيل غير مضافة؛ ستتواصل الإدارة معك بشأن منطقتك';
     } else if (quote.discountAmount > 0) {
       helper = 'شامل الخصم (${quote.couponCode ?? "كوبون"})';
     } else {
       helper = AppCheckoutUtils.inlineSummary([
-        'توصيل قياسي',
+        shippingTitle,
         checkout.paymentMethodLabel,
       ]);
     }
@@ -136,7 +251,7 @@ class PaymentScreen extends ConsumerWidget {
       bottomNavigationBar: CartTotalBar(
         total: finalTotal,
         enabled: canCheckout && !checkout.isSubmitting,
-        totalLabel: Tk.cartTotal.tr,
+        totalLabel: isCustomCoord ? 'صافي المنتجات مؤقتاً' : Tk.cartTotal.tr,
         helperText: helper,
         checkoutText: 'مراجعة وتأكيد الطلب',
         checkoutIcon: Icons.arrow_back_rounded,
@@ -144,8 +259,10 @@ class PaymentScreen extends ConsumerWidget {
         onCheckout: () {
           if (_validatePrerequisites(
             cart: cart,
+            quote: quote,
             address: address,
             checkout: checkout,
+            paymentMethods: paymentMethods,
           )) {
             AppNav.toNamed(AppRoutes.orderConfirmation);
           }
@@ -159,40 +276,125 @@ class PaymentScreen extends ConsumerWidget {
                   // Custom Top Header
                   _buildTopBar(context, cart.totalQuantity),
 
-                  // Checkout Stepper (Step 2: Shipping & Payment)
-                  const CartCheckoutStepper(currentStep: 2),
+                  // المرحلة الثالثة: الدفع
+                  const CartCheckoutStepper(currentStep: 3),
 
                   // Scrollable content
                   Expanded(
                     child: SingleChildScrollView(
                       physics: const BouncingScrollPhysics(),
-                      padding:
-                          const EdgeInsetsDirectional.fromSTEB(16, 6, 16, 120),
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        16,
+                        6,
+                        16,
+                        120,
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Security Guarantee Banner
-                          _buildSecurityBanner(context),
-
-                          const SizedBox(height: 14),
-
-                          // Delivery Address Section
-                          AddressSection(
-                            title: Tk.cartShippingAddress.tr,
+                          _PaymentShippingSummary(
                             address: address?.formatted ?? '',
-                            onEdit: () =>
-                                AppNav.toNamed(AppRoutes.addresses),
-                            allowAddWhenEmpty: true,
-                            emptyHint: Tk.cartAddShippingDetails.tr,
+                            delivery:
+                                quote.selectedDeliveryType?.displayName ??
+                                (quote.isCustomCoordination
+                                    ? 'التوصيل بالتنسيق الخاص'
+                                    : 'لم يحدد'),
+                            onChange: () => AppNav.toNamed(AppRoutes.shipping),
                           ),
 
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 16),
+
+                          // 3. طريقة الدفع (COD vs Wallets)
+                          PaymentMethodSection(
+                            titleText: '3. ${Tk.cartPaymentMethod.tr}',
+                            cashTitle: Tk.cartPaymentCodTitle.tr,
+                            cashSubtitle: Tk.cartPaymentCodSubtitle.tr,
+                            walletTitle: Tk.cartPaymentWalletTitle.tr,
+                            walletSubtitle: Tk.cartPaymentWalletSubtitle.tr,
+                            receiverNameLabel: Tk.cartPaymentReceiverName.tr,
+                            walletNumberLabel: Tk.cartPaymentWalletNumber.tr,
+                            walletAccounts: paymentMethods.walletAccounts,
+                            selectedId: checkout.paymentMethodId,
+                            onChanged: checkoutNotifier.setPaymentMethod,
+                            selectedWalletAccountIndex:
+                                checkout.selectedWalletAccountIndex,
+                            onWalletAccountChanged:
+                                checkoutNotifier.selectWalletAccount,
+                            codEnabled: codAllowed,
+                            codDisabledReason: codDisabledReason,
+                            walletEnabled: paymentMethods.isWalletMethodEnabled,
+                            walletDisabledReason:
+                                paymentMethods.walletDisabledReason,
+                            isLoadingMethods: paymentMethods.isLoading,
+                            methodsErrorMessage: paymentMethods.hasError
+                                ? paymentMethods.errorMessage
+                                : null,
+                            onRetryLoadMethods: () => ref
+                                .read(paymentMethodsProvider.notifier)
+                                .loadPaymentMethods(forceRefresh: true),
+                            infoMessage: checkout.isWalletPayment
+                                ? (isCustomCoord
+                                      ? 'يُطلب رفع إيصال التحويل لاحقاً بعد تحديد رسوم التوصيل والموافقة عليها.'
+                                      : Tk.cartPaymentWalletInfoMessage.tr)
+                                : Tk.cartPaymentCodInfoMessage.tr,
+                          ),
+
+                          // Upload Receipt Card (فقط عند الدفع بالمحفظة في التغطية القياسية)
+                          if (checkout.isWalletPayment && !isCustomCoord)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 16.0),
+                              child: PaymentReceiptUploadCard(
+                                imageFile: checkout.receiptImage,
+                                onPickImage: _pickReceipt,
+                                onRemoveImage: checkoutNotifier.clearReceipt,
+                              ),
+                            )
+                          else if (checkout.isWalletPayment && isCustomCoord)
+                            Container(
+                              width: double.infinity,
+                              margin: const EdgeInsets.only(top: 14),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF59E0B)
+                                    .withValues(alpha: isDark ? 0.14 : 0.08),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: const Color(0xFFF59E0B)
+                                      .withValues(alpha: 0.35),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.schedule_send_rounded,
+                                    size: 18,
+                                    color: Color(0xFFD97706),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      'لا يلزم رفع إيصال التحويل الآن؛ بعد مراجعة العنوان واقتراح رسوم التوصيل وموافقتك عليها يمكنك رفع الإيصال من صفحة تفاصيل الطلب.',
+                                      style: TextStyle(
+                                        color: isDark
+                                            ? Colors.white
+                                            : const Color(0xFF78350F),
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        fontFamily: 'Cairo',
+                                        height: 1.35,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+
+                          const SizedBox(height: 16),
 
                           // Contact Information Section
                           PaymentContactSection(
                             lines: contact.lines,
-                            onEdit: () =>
-                                AppNav.toNamed(AppRoutes.editProfile),
+                            onEdit: () => AppNav.toNamed(AppRoutes.editProfile),
                           ),
 
                           const SizedBox(height: 16),
@@ -207,55 +409,30 @@ class PaymentScreen extends ConsumerWidget {
 
                           _buildItemsPreviewCard(context, cart),
 
-                          const SizedBox(height: 18),
+                          const SizedBox(height: 16),
 
-                          // Payment Method Section (COD vs Wallets)
-                          PaymentMethodSection(
-                            titleText: Tk.cartPaymentMethod.tr,
-                            cashTitle: Tk.cartPaymentCodTitle.tr,
-                            cashSubtitle: Tk.cartPaymentCodSubtitle.tr,
-                            walletTitle: Tk.cartPaymentWalletTitle.tr,
-                            walletSubtitle: Tk.cartPaymentWalletSubtitle.tr,
-                            receiverNameLabel: Tk.cartPaymentReceiverName.tr,
-                            walletNumberLabel: Tk.cartPaymentWalletNumber.tr,
-                            walletAccounts: checkout.walletAccounts,
-                            selectedId: checkout.paymentMethodId,
-                            onChanged: checkoutNotifier.setPaymentMethod,
-                            selectedWalletAccountIndex:
-                                checkout.selectedWalletAccountIndex,
-                            onWalletAccountChanged:
-                                checkoutNotifier.selectWalletAccount,
-                            infoMessage: checkout.isWalletPayment
-                                ? Tk.cartPaymentWalletInfoMessage.tr
-                                : Tk.cartPaymentCodInfoMessage.tr,
-                          ),
-
-                          // Upload Receipt Card (if wallet payment)
-                          if (checkout.isWalletPayment)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 16.0),
-                              child: PaymentReceiptUploadCard(
-                                imageFile: checkout.receiptImage,
-                                onPickImage: () => _pickReceipt(ref),
-                                onRemoveImage: checkoutNotifier.clearReceipt,
-                              ),
-                            ),
+                          // Security Guarantee Banner
+                          _buildSecurityBanner(context),
 
                           const SizedBox(height: 18),
 
                           // Final Order Payment Summary Card
                           _PaymentSummaryCard(
-                            subtotal: cart.subtotal,
+                            subtotal: subtotal,
+                            productDiscount: productDiscount,
                             hasCoupon: quote.discountAmount > 0,
                             couponCode: quote.couponCode ?? '',
                             couponDiscountAmount: quote.discountAmount,
-                            shippingFeeText: quote.shippingFee <= 0
-                                ? 'مجاني'
-                                : AppMoneyUtils.riyal(quote.shippingFee),
+                            shippingFeeText: isCustomCoord
+                                ? 'يُحدد بعد التنسيق'
+                                : (quote.shippingFee <= 0
+                                      ? 'مجاني'
+                                      : AppMoneyUtils.riyal(quote.shippingFee)),
                             shippingFee: quote.shippingFee,
                             total: finalTotal,
-                            shippingTitle: 'توصيل قياسي',
+                            shippingTitle: shippingTitle,
                             paymentMethod: checkout.paymentMethodLabel,
+                            isCustomCoordination: isCustomCoord,
                           ),
 
                           const SizedBox(height: 30),
@@ -441,6 +618,7 @@ class PaymentScreen extends ConsumerWidget {
               subtitle: AppCheckoutUtils.paymentItemSubtitle(
                 cart.items[i].originalProduct,
                 quantity: cart.items[i].quantity,
+                variantText: cart.items[i].variantText,
               ),
               priceText: AppMoneyUtils.riyal(cart.items[i].lineTotal),
             ),
@@ -461,6 +639,7 @@ class PaymentScreen extends ConsumerWidget {
 
 class _PaymentSummaryCard extends StatelessWidget {
   final double subtotal;
+  final double productDiscount;
   final bool hasCoupon;
   final String couponCode;
   final double couponDiscountAmount;
@@ -469,9 +648,11 @@ class _PaymentSummaryCard extends StatelessWidget {
   final double total;
   final String shippingTitle;
   final String paymentMethod;
+  final bool isCustomCoordination;
 
   const _PaymentSummaryCard({
     required this.subtotal,
+    this.productDiscount = 0.0,
     required this.hasCoupon,
     required this.couponCode,
     required this.couponDiscountAmount,
@@ -480,6 +661,7 @@ class _PaymentSummaryCard extends StatelessWidget {
     required this.total,
     required this.shippingTitle,
     required this.paymentMethod,
+    this.isCustomCoordination = false,
   });
 
   @override
@@ -511,10 +693,18 @@ class _PaymentSummaryCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(
-                Icons.receipt_long_rounded,
-                size: 20,
-                color: isDark ? BrandColors.gold : BrandColors.burgundy,
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: (isDark ? BrandColors.gold : BrandColors.burgundy)
+                      .withValues(alpha: isDark ? 0.14 : 0.08),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(
+                  Icons.receipt_long_rounded,
+                  size: 18,
+                  color: isDark ? BrandColors.gold : BrandColors.burgundy,
+                ),
               ),
               const SizedBox(width: 8),
               Text(
@@ -538,6 +728,17 @@ class _PaymentSummaryCard extends StatelessWidget {
             isDark: isDark,
           ),
 
+          // Product Discount if any
+          if (productDiscount > 0) ...[
+            const SizedBox(height: 8),
+            _SummaryRow(
+              label: 'خصم المنتجات',
+              value: '- ${AppMoneyUtils.riyal(productDiscount)}',
+              isHighlight: true,
+              isDark: isDark,
+            ),
+          ],
+
           // Coupon Discount if active
           if (hasCoupon) ...[
             const SizedBox(height: 8),
@@ -554,11 +755,13 @@ class _PaymentSummaryCard extends StatelessWidget {
           // Shipping details
           _SummaryRow(
             label: Tk.cartPaymentShipping.tr,
-            value: AppCheckoutUtils.inlineSummary([
-              shippingTitle,
-              shippingFee <= 0 ? 'مجاني' : AppMoneyUtils.riyal(shippingFee),
-            ]),
-            isHighlight: shippingFee <= 0,
+            value: isCustomCoordination
+                ? 'تتواصل الإدارة معك لتحديدها'
+                : AppCheckoutUtils.inlineSummary([
+                    shippingTitle,
+                    shippingFeeText,
+                  ]),
+            isHighlight: !isCustomCoordination && shippingFee <= 0,
             isDark: isDark,
           ),
 
@@ -584,11 +787,21 @@ class _PaymentSummaryCard extends StatelessWidget {
           const SizedBox(height: 12),
 
           // Final Total
-          _SummaryRow(
-            label: Tk.cartPaymentFinalTotal.tr,
-            value: AppMoneyUtils.riyal(total),
-            emphasize: true,
-            isDark: isDark,
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: (isDark ? BrandColors.gold : BrandColors.burgundy)
+                  .withValues(alpha: isDark ? 0.12 : 0.06),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: _SummaryRow(
+              label: isCustomCoordination
+                  ? 'صافي المنتجات مؤقتاً (دون التوصيل)'
+                  : Tk.cartPaymentFinalTotal.tr,
+              value: AppMoneyUtils.riyal(total),
+              emphasize: true,
+              isDark: isDark,
+            ),
           ),
         ],
       ),
@@ -658,6 +871,66 @@ class _SummaryRow extends StatelessWidget {
       ],
     );
   }
+}
+
+class _PaymentShippingSummary extends StatelessWidget {
+  const _PaymentShippingSummary({
+    required this.address,
+    required this.delivery,
+    required this.onChange,
+  });
+  final String address;
+  final String delivery;
+  final VoidCallback onChange;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: context.card,
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(
+        color: context.isDark ? AppColors.borderDark : const Color(0xFFEDE3EA),
+      ),
+    ),
+    child: Row(
+      children: [
+        Icon(
+          Icons.local_shipping_outlined,
+          color: context.isDark ? BrandColors.gold : BrandColors.burgundy,
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                delivery,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: context.foreground,
+                  fontWeight: FontWeight.w800,
+                  fontFamily: 'Cairo',
+                ),
+              ),
+              Text(
+                address.isEmpty ? 'عنوان التوصيل' : address,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: context.mutedForeground,
+                  fontSize: 11,
+                  fontFamily: 'Cairo',
+                ),
+              ),
+            ],
+          ),
+        ),
+        TextButton(onPressed: onChange, child: const Text('تغيير')),
+      ],
+    ),
+  );
 }
 
 class _PaymentEmptyState extends StatelessWidget {

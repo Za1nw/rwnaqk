@@ -39,13 +39,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       parent: _animController,
       curve: Curves.easeOutCubic,
     );
-    _slideAnim = Tween<Offset>(
-      begin: const Offset(0, 0.04),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(
-      parent: _animController,
-      curve: Curves.easeOutCubic,
-    ));
+    _slideAnim = Tween<Offset>(begin: const Offset(0, 0.04), end: Offset.zero)
+        .animate(
+          CurvedAnimation(parent: _animController, curve: Curves.easeOutCubic),
+        );
 
     _animController.forward();
   }
@@ -300,23 +297,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                     ),
                     const SizedBox(height: 22),
 
-                    // 5. فاصل وسائل الدخول الاجتماعية
-                    _buildDivider(context, isDark),
-                    const SizedBox(height: 18),
-
-                    // 6. زر الدخول السريع عبر Google فقط
-                    _buildGoogleButton(
-                      context: context,
-                      onPressed: notifier.loginWithGoogle,
-                      isDark: isDark,
-                    ),
-                    const SizedBox(height: 18),
-
-                    // 7. كرت الدخول كزائر (وضع الاستكشاف الراقي)
+                    // 5. كرت الدخول كزائر (وضع الاستكشاف الراقي)
                     _buildGuestExploreCard(context, isDark, notifier),
                     const SizedBox(height: 22),
 
-                    // 8. قسم إنشاء حساب جديد (الفوتر)
+                    // 6. قسم إنشاء حساب جديد (الفوتر)
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -339,14 +324,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                             ),
                             child: Text(
                               Tk.loginCreateAccount.tr,
-                              style: AppTextTheme.cairo(
-                                color: context.primary,
-                                fontWeight: FontWeight.w900,
-                                fontSize: 13.5,
-                              ).copyWith(
-                                decoration: TextDecoration.underline,
-                                decorationColor: context.primary,
-                              ),
+                              style:
+                                  AppTextTheme.cairo(
+                                    color: context.primary,
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 13.5,
+                                  ).copyWith(
+                                    decoration: TextDecoration.underline,
+                                    decorationColor: context.primary,
+                                  ),
                             ),
                           ),
                         ),
@@ -384,11 +370,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               width: 1,
             ),
           ),
-          child: Icon(
-            icon,
-            size: 18,
-            color: context.primary,
-          ),
+          child: Icon(icon, size: 18, color: context.primary),
         ),
         const SizedBox(width: 10),
         Expanded(
@@ -415,109 +397,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           ),
         ),
       ],
-    );
-  }
-
-  /// فاصل بصري أنيق بين الحقول وتسجيل الدخول الاجتماعي
-  Widget _buildDivider(BuildContext context, bool isDark) {
-    return Row(
-      children: [
-        Expanded(
-          child: Container(
-            height: 1,
-            color: context.border.withValues(alpha: isDark ? 0.45 : 0.65),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Text(
-            'أو المتابعة عبر',
-            style: AppTextTheme.cairo(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: context.mutedForeground,
-            ),
-          ),
-        ),
-        Expanded(
-          child: Container(
-            height: 1,
-            color: context.border.withValues(alpha: isDark ? 0.45 : 0.65),
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// زر الدخول الموحد والراقي عبر Google
-  Widget _buildGoogleButton({
-    required BuildContext context,
-    required VoidCallback onPressed,
-    bool isDark = false,
-  }) {
-    return InkWell(
-      onTap: () {
-        HapticFeedback.lightImpact();
-        onPressed();
-      },
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        height: 50,
-        decoration: BoxDecoration(
-          color: isDark
-              ? AppColors.surfaceDark.withValues(alpha: 0.92)
-              : Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isDark
-                ? AppColors.borderDark.withValues(alpha: 0.75)
-                : AppColors.borderLight,
-            width: 1.2,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: context.shadow.withValues(alpha: isDark ? 0.22 : 0.05),
-              blurRadius: 10,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(
-                color: isDark
-                    ? Colors.white.withValues(alpha: 0.08)
-                    : const Color(0xFFF1F5F9),
-                shape: BoxShape.circle,
-              ),
-              child: Center(
-                child: Text(
-                  'G',
-                  style: TextStyle(
-                    fontFamily: AppTextTheme.fontFamily,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
-                    color: const Color(0xFF4285F4),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Text(
-              'المتابعة باستخدام Google',
-              style: AppTextTheme.cairo(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w800,
-                color: context.foreground,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 

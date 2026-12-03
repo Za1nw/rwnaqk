@@ -32,9 +32,18 @@ class OrdersEndpoints {
   /// 
   /// - الطريقة: **POST**
   /// - المسار: `/api/v1/customer/orders/{id}/cancel`
-  /// - المعاملات:
-  ///   - `id`: معرف الطلب المراد إلغاؤه
-  /// - جسم الطلب (Body):
-  ///   - `reason`: سبب الإلغاء (اختياري)
   static String cancelOrder(String id) => '/api/v1/customer/orders/$id/cancel';
+
+  /// موافقة العميل على رسوم التوصيل الخاص المقترحة لمجموعة الطلبات
+  ///
+  /// - الطريقة: **POST**
+  /// - المسار: `/api/v1/customer/orders/{id}/accept-custom-delivery`
+  static String acceptCustomDelivery(String id) =>
+      '/api/v1/customer/orders/$id/accept-custom-delivery';
+
+  /// رفع أو إعادة رفع إيصال الدفع اليدوي للطلب
+  ///
+  /// - الطريقة: **POST**
+  /// - المسار: `/api/v1/customer/orders/{id}/receipt`
+  static String reuploadReceipt(String id) => '/api/v1/customer/orders/$id/receipt';
 }

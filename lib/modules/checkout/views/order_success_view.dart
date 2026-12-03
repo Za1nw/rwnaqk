@@ -97,6 +97,8 @@ class _OrderSuccessScreenState extends State<OrderSuccessScreen>
         order?.details?.paymentMethod ?? 'الدفع نقداً عند الاستلام';
     final address = order?.addressLine ?? 'صنعاء، اليمن';
 
+    final isPendingCoordination = order?.status == 'pending_coordination';
+
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -261,7 +263,9 @@ class _OrderSuccessScreenState extends State<OrderSuccessScreen>
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'شكراً لاختيارك رَوْنَقُك، تم تأكيد طلبك وجاري تحضيره وتغليفه الفاخر فوراً.',
+                        isPendingCoordination
+                            ? 'تم استلام طلبك بنظام التنسيق الخاص؛ سيتم مراجعة موقعك واقتراح رسوم التوصيل لاعتمادها من صفحة تتبع الطلب.'
+                            : 'شكراً لاختيارك رَوْنَقُك، تم تأكيد طلبك وجاري تحضيره وتغليفه الفاخر فوراً.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: context.mutedForeground,
@@ -384,14 +388,20 @@ class _OrderSuccessScreenState extends State<OrderSuccessScreen>
                               vertical: 3,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF10B981)
+                              color: (isPendingCoordination
+                                      ? const Color(0xFFF59E0B)
+                                      : const Color(0xFF10B981))
                                   .withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(6),
                             ),
-                            child: const Text(
-                              'قيد التجهيز',
+                            child: Text(
+                              isPendingCoordination
+                                  ? 'تنسيق توصيل خاص'
+                                  : 'قيد التجهيز',
                               style: TextStyle(
-                                color: Color(0xFF059669),
+                                color: isPendingCoordination
+                                    ? const Color(0xFFD97706)
+                                    : const Color(0xFF059669),
                                 fontWeight: FontWeight.w800,
                                 fontSize: 10.5,
                                 fontFamily: 'Cairo',
@@ -435,7 +445,9 @@ class _OrderSuccessScreenState extends State<OrderSuccessScreen>
 
                       _ReceiptRow(
                         label: 'المدة المقدرة للتوصيل:',
-                        value: 'خلال 24 إلى 48 ساعة',
+                        value: isPendingCoordination
+                            ? 'تُحدد بعد التنسيق'
+                            : 'خلال 24 إلى 48 ساعة',
                         isDark: isDark,
                       ),
                     ],

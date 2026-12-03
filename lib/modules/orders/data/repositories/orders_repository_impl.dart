@@ -128,8 +128,11 @@ class OrdersRepositoryImpl implements IOrdersRepository {
     required String paymentMethod,
     String? couponCode,
     String? shippingOptionId,
+    String? deliveryTypeCode,
+    int? deliveryTypeId,
     double? expectedGrandTotal,
     Map<String, dynamic>? walletAccount,
+    String? receiptUploadId,
     String? receiptImageUrl,
     String? notes,
     String? idempotencyKey,
@@ -144,8 +147,11 @@ class OrdersRepositoryImpl implements IOrdersRepository {
         paymentMethod: paymentMethod,
         couponCode: couponCode,
         shippingOptionId: shippingOptionId,
+        deliveryTypeCode: deliveryTypeCode,
+        deliveryTypeId: deliveryTypeId,
         expectedGrandTotal: expectedGrandTotal,
         walletAccount: walletAccount,
+        receiptUploadId: receiptUploadId,
         receiptImageUrl: receiptImageUrl,
         notes: notes,
         idempotencyKey: idempotencyKey,
@@ -167,11 +173,20 @@ class OrdersRepositoryImpl implements IOrdersRepository {
     if (shippingOptionId != null && shippingOptionId.isNotEmpty) {
       payload['shipping_option_id'] = shippingOptionId;
     }
+    if (deliveryTypeCode != null && deliveryTypeCode.isNotEmpty) {
+      payload['delivery_type_code'] = deliveryTypeCode;
+    }
+    if (deliveryTypeId != null && deliveryTypeId > 0) {
+      payload['delivery_type_id'] = deliveryTypeId;
+    }
     if (expectedGrandTotal != null) {
       payload['expected_grand_total'] = expectedGrandTotal;
     }
     if (walletAccount != null) {
       payload['wallet_account'] = walletAccount;
+    }
+    if (receiptUploadId != null && receiptUploadId.isNotEmpty) {
+      payload['receipt_upload_id'] = receiptUploadId;
     }
     if (receiptImageUrl != null && receiptImageUrl.isNotEmpty) {
       payload['receipt_image_url'] = receiptImageUrl;
@@ -221,6 +236,71 @@ class OrdersRepositoryImpl implements IOrdersRepository {
     }
 
     throw const FormatException('Invalid server response for order cancellation');
+  }
+
+  @override
+  Future<OrderModel> acceptCustomDelivery(String orderId) async {
+    if (AppEnv.enableMockData) {
+      if (kReleaseMode) {
+        throw StateError('CRITICAL: Mock acceptCustomDelivery is forbidden in release mode.');
+      }
+      return _fallback.acceptCustomDelivery(orderId);
+    }
+
+    final response = await _api.post<dynamic>(
+      OrdersEndpoints.acceptCustomDelivery(orderId),
+    );
+    final data = response.data;
+    if (data is Map<String, dynamic>) {
+      final orderJson = data['data'] is Map<String, dynamic>
+          ? data['data'] as Map<String, dynamic>
+          : data;
+      return OrderModel.fromJson(orderJson);
+    }
+
+    throw const FormatException('Invalid server response for acceptCustomDelivery');
+  }
+
+  @override
+  Future<OrderModel> reuploadReceipt(
+    String orderId, {
+    String? receiptUploadId,
+    String? receiptImageUrl,
+    Map<String, dynamic>? walletAccount,
+  }) async {
+    if (AppEnv.enableMockData) {
+      if (kReleaseMode) {
+        throw StateError('CRITICAL: Mock reuploadReceipt is forbidden in release mode.');
+      }
+      return _fallback.reuploadReceipt(
+        orderId,
+        receiptUploadId: receiptUploadId,
+        receiptImageUrl: receiptImageUrl,
+        walletAccount: walletAccount,
+      );
+    }
+
+    final payload = <String, dynamic>{
+      if (receiptUploadId != null && receiptUploadId.isNotEmpty)
+        'receipt_upload_id': receiptUploadId,
+      if (receiptImageUrl != null && receiptImageUrl.isNotEmpty)
+        'receipt_image_url': receiptImageUrl,
+      'wallet_account': ?walletAccount,
+    };
+
+    final response = await _api.post<dynamic>(
+      OrdersEndpoints.reuploadReceipt(orderId),
+      data: payload,
+    );
+    final data = response.data;
+    if (data is Map<String, dynamic>) {
+      final orderJson = data['data'] is Map<String, dynamic>
+          ? data['data'] as Map<String, dynamic>
+          : data;
+      return OrderModel.fromJson(orderJson);
+    }
+
+    throw const FormatException('Invalid server response for reuploadReceipt');
   }
 
   @override

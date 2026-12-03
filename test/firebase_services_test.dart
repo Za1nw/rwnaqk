@@ -24,7 +24,7 @@ void main() {
       );
       expect(
         DefaultFirebaseOptions.ios.iosBundleId,
-        'com.example.rwnaqkFrontend',
+        'com.rwnaqk.app',
       );
     });
   });

@@ -29,6 +29,13 @@ class PaymentMethodSection extends StatelessWidget {
 
   final String? infoMessage;
   final IconData infoIcon;
+  final bool codEnabled;
+  final String? codDisabledReason;
+  final bool walletEnabled;
+  final String? walletDisabledReason;
+  final bool isLoadingMethods;
+  final String? methodsErrorMessage;
+  final VoidCallback? onRetryLoadMethods;
 
   const PaymentMethodSection({
     super.key,
@@ -46,6 +53,13 @@ class PaymentMethodSection extends StatelessWidget {
     required this.onWalletAccountChanged,
     this.infoMessage,
     this.infoIcon = Icons.info_outline,
+    this.codEnabled = true,
+    this.codDisabledReason,
+    this.walletEnabled = true,
+    this.walletDisabledReason,
+    this.isLoadingMethods = false,
+    this.methodsErrorMessage,
+    this.onRetryLoadMethods,
   });
 
   bool get isWallet => selectedId == 'wallet';
@@ -80,51 +94,113 @@ class PaymentMethodSection extends StatelessWidget {
           color: context.card,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
-            side: BorderSide(color: context.border.withValues(alpha: .35)),
+            side: BorderSide(
+              color: context.isDark
+                  ? AppColors.borderDark
+                  : const Color(0xFFEDE3EA),
+            ),
           ),
           child: Padding(
             padding: const EdgeInsets.all(12),
-            child: Column(
-              children: [
-                PaymentOptionTile(
-                  selected: selectedId == 'cod',
-                  title: cashTitle,
-                  subtitle: cashSubtitle,
-                  leadingIcon: Icons.payments_outlined,
-                  onTap: () => onChanged('cod'),
-                ),
-                const SizedBox(height: 10),
-                PaymentOptionTile(
-                  selected: isWallet,
-                  title: walletTitle,
-                  subtitle: walletSubtitle,
-                  leadingIcon: Icons.account_balance_wallet_outlined,
-                  onTap: () => onChanged('wallet'),
-                ),
-                if (showInfo) ...[
-                  const SizedBox(height: 10),
-                  WalletInfoMessage(icon: infoIcon, text: infoMessage!),
-                ],
-                if (isWallet && hasAccounts) ...[
-                  const SizedBox(height: 16),
-                  WalletCompaniesRow(
-                    companies: walletAccounts
-                        .map((acc) => WalletCompany.fromTransferAccount(acc))
-                        .toList(growable: false),
-                    selectedIndex: safeIndex,
-                    onChanged: onWalletAccountChanged,
+            child: isLoadingMethods
+                ? const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 20),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                : (methodsErrorMessage != null &&
+                      methodsErrorMessage!.trim().isNotEmpty)
+                ? Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Column(
+                      children: [
+                        Text(
+                          methodsErrorMessage!,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: context.foreground,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            fontFamily: 'Cairo',
+                          ),
+                        ),
+                        if (onRetryLoadMethods != null) ...[
+                          const SizedBox(height: 10),
+                          OutlinedButton.icon(
+                            onPressed: onRetryLoadMethods,
+                            icon: const Icon(Icons.refresh_rounded, size: 17),
+                            label: const Text(
+                              'إعادة المحاولة',
+                              style: TextStyle(fontFamily: 'Cairo'),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  )
+                : Column(
+                    children: [
+                      PaymentOptionTile(
+                        selected: selectedId == 'cod',
+                        title: cashTitle,
+                        subtitle: cashSubtitle,
+                        leadingIcon: Icons.payments_outlined,
+                        enabled: codEnabled,
+                        disabledReason: codDisabledReason,
+                        onTap: () => onChanged('cod'),
+                      ),
+                      const SizedBox(height: 10),
+                      PaymentOptionTile(
+                        selected: isWallet,
+                        title: walletTitle,
+                        subtitle: walletSubtitle,
+                        leadingIcon: Icons.account_balance_wallet_outlined,
+                        enabled: walletEnabled && hasAccounts,
+                        disabledReason:
+                            walletDisabledReason ??
+                            (!hasAccounts
+                                ? 'لا توجد محافظ إلكترونية نشطة متاحة حالياً.'
+                                : null),
+                        onTap: () => onChanged('wallet'),
+                      ),
+                      if (showInfo) ...[
+                        const SizedBox(height: 10),
+                        WalletInfoMessage(icon: infoIcon, text: infoMessage!),
+                      ],
+                      if (isWallet && !hasAccounts) ...[
+                        const SizedBox(height: 12),
+                        WalletInfoMessage(
+                          icon: Icons.warning_amber_rounded,
+                          text:
+                              walletDisabledReason ??
+                              'لا توجد محافظ إلكترونية نشطة متاحة حالياً.',
+                        ),
+                      ],
+                      if (isWallet && hasAccounts) ...[
+                        const SizedBox(height: 16),
+                        WalletCompaniesRow(
+                          companies: walletAccounts
+                              .map(
+                                (acc) => WalletCompany.fromTransferAccount(acc),
+                              )
+                              .toList(growable: false),
+                          selectedIndex: safeIndex,
+                          onChanged: onWalletAccountChanged,
+                        ),
+                        const SizedBox(height: 18),
+                        _WalletDetailsCard(
+                          receiverNameLabel: receiverNameLabel,
+                          walletNumberLabel: walletNumberLabel,
+                          receiverNameValue:
+                              walletAccounts[safeIndex].receiverName,
+                          walletNumberValue:
+                              walletAccounts[safeIndex].walletNumber,
+                          instructionsValue:
+                              walletAccounts[safeIndex].instructions,
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                    ],
                   ),
-                  const SizedBox(height: 18),
-                  _WalletDetailsCard(
-                    receiverNameLabel: receiverNameLabel,
-                    walletNumberLabel: walletNumberLabel,
-                    receiverNameValue: walletAccounts[safeIndex].receiverName,
-                    walletNumberValue: walletAccounts[safeIndex].walletNumber,
-                  ),
-                  const SizedBox(height: 10),
-                ],
-              ],
-            ),
           ),
         ),
       ],
@@ -137,16 +213,21 @@ class _WalletDetailsCard extends StatelessWidget {
   final String walletNumberLabel;
   final String receiverNameValue;
   final String walletNumberValue;
+  final String? instructionsValue;
 
   const _WalletDetailsCard({
     required this.receiverNameLabel,
     required this.walletNumberLabel,
     required this.receiverNameValue,
     required this.walletNumberValue,
+    this.instructionsValue,
   });
 
   @override
   Widget build(BuildContext context) {
+    final hasInstructions =
+        instructionsValue != null && instructionsValue!.trim().isNotEmpty;
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
@@ -170,6 +251,19 @@ class _WalletDetailsCard extends StatelessWidget {
             value: walletNumberValue,
             isCopyable: true,
           ),
+          if (hasInstructions) ...[
+            const SizedBox(height: 10),
+            Text(
+              instructionsValue!.trim(),
+              style: TextStyle(
+                color: context.mutedForeground,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                fontFamily: 'Cairo',
+                height: 1.35,
+              ),
+            ),
+          ],
         ],
       ),
     );

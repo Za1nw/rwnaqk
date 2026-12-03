@@ -357,16 +357,52 @@ abstract final class Tk {
   static const ordersDetailsOrderId = 'orders.details.order_id';
   static const ordersLabelStatus = 'orders.label.status';
   static const ordersLabelExpectedDelivery = 'orders.label.expected_delivery';
+  static const ordersStatusPendingCoordination =
+      'orders.status.pending_coordination';
   static const ordersStatusPending = 'orders.status.pending';
   static const ordersStatusConfirmed = 'orders.status.confirmed';
+  static const ordersStatusProcessing = 'orders.status.processing';
+  static const ordersStatusPacked = 'orders.status.packed';
   static const ordersStatusShipped = 'orders.status.shipped';
   static const ordersStatusDelivered = 'orders.status.delivered';
   static const ordersStatusCanceled = 'orders.status.canceled';
+  static const ordersStatusReturned = 'orders.status.returned';
+  static const ordersEtaPendingCoordination = 'orders.eta.pending_coordination';
   static const ordersEtaPending = 'orders.eta.pending';
   static const ordersEtaConfirmed = 'orders.eta.confirmed';
   static const ordersEtaShipped = 'orders.eta.shipped';
   static const ordersEtaDelivered = 'orders.eta.delivered';
   static const ordersEtaCanceled = 'orders.eta.canceled';
+  static const ordersEtaReturned = 'orders.eta.returned';
+  static const ordersPaymentStatusLabel = 'orders.payment_status.label';
+  static const ordersPaymentStatusPending = 'orders.payment_status.pending';
+  static const ordersPaymentStatusPaid = 'orders.payment_status.paid';
+  static const ordersPaymentStatusFailed = 'orders.payment_status.failed';
+  static const ordersPaymentStatusRefunded = 'orders.payment_status.refunded';
+  static const ordersPaymentStatusAwaitingReview =
+      'orders.payment_status.awaiting_review';
+  static const ordersCustomDeliveryProposedTitle =
+      'orders.custom_delivery.proposed_title';
+  static const ordersCustomDeliveryDeadline = 'orders.custom_delivery.deadline';
+  static const ordersCustomDeliveryAccept = 'orders.custom_delivery.accept';
+  static const ordersCustomDeliveryAcceptSuccess =
+      'orders.custom_delivery.accept_success';
+  static const ordersCustomDeliveryAcceptError =
+      'orders.custom_delivery.accept_error';
+  static const ordersReceiptRejectedTitle = 'orders.receipt.rejected_title';
+  static const ordersReceiptAwaitingTitle = 'orders.receipt.awaiting_title';
+  static const ordersReceiptRejectionReason = 'orders.receipt.rejection_reason';
+  static const ordersReceiptRemainingAttempts =
+      'orders.receipt.remaining_attempts';
+  static const ordersReceiptDeadline = 'orders.receipt.deadline';
+  static const ordersReceiptReupload = 'orders.receipt.reupload';
+  static const ordersReceiptUpload = 'orders.receipt.upload';
+  static const ordersReceiptMaxAttemptsReached =
+      'orders.receipt.max_attempts_reached';
+  static const ordersReceiptReuploadSuccess = 'orders.receipt.reupload_success';
+  static const ordersReceiptReuploadError = 'orders.receipt.reupload_error';
+  static const ordersCancelSuccess = 'orders.action.cancel_success';
+  static const ordersCancelError = 'orders.action.cancel_error';
   static const ordersActionCancel = 'orders.action.cancel';
   static const ordersActionReorder = 'orders.action.reorder';
   static const ordersActionHelp = 'orders.action.help';

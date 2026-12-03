@@ -7,15 +7,18 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:355512001190:android:849563c031940ec1e4ca67",
+        "mobilesdk_app_id": "1:355512001190:android:dcc435cdbf3184bee4ca67",
         "android_client_info": {
-          "package_name": "com.example.rwnaqk_frontend"
+          "package_name": "com.rwnaqk.app"
         }
       },
       "oauth_client": [],
       "api_key": [
         {
           "current_key": "AIzaSyC7IGbPG5yxqVT9zxJ7qUFXL6B2jWP8hUU"
+        },
+        {
+          "current_key": "AIzaSyDylZ_UIbZwwa2NuQDToBhX3oC1oZheT9k"
         }
       ],
       "services": {
