@@ -7,16 +7,22 @@ class OrderTrackingHorizontalProgress extends StatelessWidget {
   const OrderTrackingHorizontalProgress({super.key, required this.status});
 
   int get _currentStepIndex {
-    switch (status.toLowerCase()) {
+    switch (status.trim().toLowerCase()) {
+      case 'pending_coordination':
+      case 'order_placed':
       case 'pending':
         return 0;
       case 'confirmed':
+      case 'processing':
+      case 'packed':
         return 1;
       case 'shipped':
         return 2;
       case 'delivered':
         return 3;
+      case 'cancelled':
       case 'canceled':
+      case 'returned':
         return -1;
       default:
         return 0;
@@ -26,7 +32,9 @@ class OrderTrackingHorizontalProgress extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = context.isDark;
-    final isCanceled = status.toLowerCase() == 'canceled';
+    final lower = status.trim().toLowerCase();
+    final isCanceled =
+        lower == 'cancelled' || lower == 'canceled' || lower == 'returned';
 
     if (isCanceled) {
       return Container(

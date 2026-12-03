@@ -55,6 +55,7 @@ class AddressesNotifier extends Notifier<AddressesState> {
 
     try {
       final list = await _repo.getAddresses();
+      if (!ref.mounted) return const <ShippingAddress>[];
 
       // التحقق من أن الجلسة لم تتبدل أثناء انتظار استجابة الشبكة
       if (currentGen < state.sessionGeneration ||
@@ -72,6 +73,7 @@ class AddressesNotifier extends Notifier<AddressesState> {
       );
       return list;
     } catch (e) {
+      if (!ref.mounted) return const <ShippingAddress>[];
       if (currentGen < state.sessionGeneration) {
         return state.addresses;
       }
@@ -304,24 +306,41 @@ class AddressesNotifier extends Notifier<AddressesState> {
     required String? userId,
     required int generation,
   }) {
+    final normalizedUserId = (userId == null || userId == 'guest') ? null : userId;
+
     // إذا تبدل الحساب (المستخدم أ إلى المستخدم ب، أو خروج لضيف)، مسح كافة العناوين فوراً
-    if (state.activeUserId != null && state.activeUserId != userId) {
+    if (state.activeUserId != null && state.activeUserId != normalizedUserId) {
       state = state.copyWith(
         addresses: const <ShippingAddress>[],
         clearSelectedAddressId: true,
-        activeUserId: userId,
-        clearActiveUserId: userId == null,
+        activeUserId: normalizedUserId,
+        clearActiveUserId: normalizedUserId == null,
         sessionGeneration: generation,
         clearErrorMessage: true,
       );
+      if (normalizedUserId != null) {
+        Future.microtask(() {
+          if (!ref.mounted) return;
+          loadAddresses().catchError((_) => const <ShippingAddress>[]);
+        });
+      }
       return;
     }
 
     state = state.copyWith(
-      activeUserId: userId,
-      clearActiveUserId: userId == null,
+      activeUserId: normalizedUserId,
+      clearActiveUserId: normalizedUserId == null,
       sessionGeneration: generation,
     );
+
+    if (normalizedUserId != null &&
+        state.addresses.isEmpty &&
+        !state.isLoading) {
+      Future.microtask(() {
+        if (!ref.mounted) return;
+        loadAddresses().catchError((_) => const <ShippingAddress>[]);
+      });
+    }
   }
 }
 

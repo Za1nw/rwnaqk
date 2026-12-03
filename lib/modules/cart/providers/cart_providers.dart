@@ -1,14 +1,37 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rwnaqk_frontend/core/di/core_providers.dart';
+import 'package:rwnaqk_frontend/core/utils/api_error_utils.dart';
+import 'package:rwnaqk_frontend/modules/cart/data/models/cart_quote_model.dart';
 import 'package:rwnaqk_frontend/modules/cart/data/repositories/cart_repository.dart';
 import 'package:rwnaqk_frontend/modules/cart/models/cart_quote_state.dart';
 import 'package:rwnaqk_frontend/modules/cart/models/cart_state.dart';
 import 'package:rwnaqk_frontend/modules/home/data/models/home_product_item.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 export 'package:rwnaqk_frontend/modules/cart/models/cart_quote_state.dart';
 export 'package:rwnaqk_frontend/modules/cart/models/cart_state.dart';
 export 'package:rwnaqk_frontend/modules/cart/data/repositories/cart_repository.dart';
+
+/// توقيع عناصر السلة لمراقبة التغييرات وإعادة التسعير التلقائي
+final _cartItemsSignatureProvider = Provider<String>((ref) {
+  final items = ref.watch(cartProvider.select((s) => s.items));
+  return CartQuoteNotifier.buildItemsKey(items);
+});
+
+/// معرف العنوان المختار أو الافتراضي الفعال للتسعير التلقائي
+final _effectiveQuoteAddressIdProvider = Provider<int?>((ref) {
+  final address =
+      ref.watch(selectedAddressProvider) ?? ref.watch(defaultAddressProvider);
+  if (address == null || address.isEmpty) return null;
+  final parsed = int.tryParse(address.id.trim());
+  return (parsed != null && parsed > 0) ? parsed : null;
+});
 
 /// مزود مستودع عمليات السلة والتسعير الخادمي
 final cartRepositoryProvider = Provider<ICartRepository>((ref) {
@@ -18,9 +41,82 @@ final cartRepositoryProvider = Provider<ICartRepository>((ref) {
 
 /// متحكم حالة السلة غير القابلة للتعديل المباشر (CartNotifier)
 class CartNotifier extends Notifier<CartState> {
+  static const String _storagePrefix = 'cart_items_v1_';
+  String? _activeUserId;
+
   @override
   CartState build() {
+    final session = ref.read(authSessionProvider);
+    if (session.isAuthenticated && !session.isGuest) {
+      final uid = session.customer?.id?.toString();
+      if (uid != null && uid.isNotEmpty && _activeUserId != uid) {
+        _activeUserId = uid;
+        Future.microtask(() => _restoreForUser(uid));
+      }
+    } else {
+      _activeUserId = null;
+    }
     return const CartState();
+  }
+
+  String _storageKey(String userId) => '$_storagePrefix$userId';
+
+  Future<void> _restoreForUser(String userId) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!ref.mounted || _activeUserId != userId) return;
+      final raw = prefs.getString(_storageKey(userId));
+      if (raw == null || raw.trim().isEmpty) return;
+
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return;
+      final restored = decoded
+          .whereType<Map>()
+          .map((e) => CartLineItem.fromJson(Map<String, dynamic>.from(e)))
+          .where((line) => line.id.isNotEmpty && line.productId.isNotEmpty)
+          .toList(growable: false);
+
+      if (!ref.mounted || _activeUserId != userId) return;
+      if (state.items.isEmpty && restored.isNotEmpty) {
+        state = state.copyWith(items: restored);
+      }
+    } catch (e) {
+      debugPrint('[CartNotifier] Failed to restore cart: $e');
+    }
+  }
+
+  Future<void> _persistCurrent() async {
+    final uid =
+        _activeUserId ?? ref.read(authSessionProvider).customer?.id?.toString();
+    if (uid == null || uid.isEmpty || uid == 'guest') return;
+    _activeUserId = uid;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final encoded = jsonEncode(
+        state.items.map((e) => e.toJson()).toList(growable: false),
+      );
+      await prefs.setString(_storageKey(uid), encoded);
+    } catch (e) {
+      debugPrint('[CartNotifier] Failed to persist cart: $e');
+    }
+  }
+
+  /// مزامنة السلة مع جلسة المستخدم واسترجاعها من التخزين المحلي عند إعادة فتح التطبيق
+  void syncWithSession({required String? userId}) {
+    final normalized =
+        (userId == null || userId == 'guest' || userId.trim().isEmpty)
+        ? null
+        : userId.trim();
+    if (normalized == null) {
+      _activeUserId = null;
+      state = const CartState();
+      return;
+    }
+    if (_activeUserId != normalized) {
+      _activeUserId = normalized;
+      state = const CartState();
+      Future.microtask(() => _restoreForUser(normalized));
+    }
   }
 
   /// إضافة منتج إلى السلة مع تثبيت هوية المتغيرات
@@ -33,18 +129,29 @@ class CartNotifier extends Notifier<CartState> {
     double? rating,
     int? reviewsCount,
   }) {
+    // حماية مركزية قطعية (SSOT): منع الزائر وغير الموثق من تعديل حالة السلة أو إضافة منتجات
+    final session = ref.read(authSessionProvider);
+    if (!session.isAuthenticated || session.isGuest) {
+      return false;
+    }
+
+    if (item.isOutOfStock) {
+      return false;
+    }
+
     final qty = quantity > 0 ? quantity : 1;
     final vText = (variantText ?? '').trim();
-    final stableKey = (stableVariantId != null && stableVariantId.trim().isNotEmpty)
+    final stableKey =
+        (stableVariantId != null && stableVariantId.trim().isNotEmpty)
         ? stableVariantId.trim()
         : vText;
     final realProductId = item.productId;
-    final lineId = stableKey.isNotEmpty ? '${realProductId}_$stableKey' : realProductId;
+    final lineId = stableKey.isNotEmpty
+        ? '${realProductId}_$stableKey'
+        : realProductId;
 
     // حساب سعر الوحدة المباشر
-    final unitPrice = (item.discountPercent != null && item.discountPercent! > 0)
-        ? item.price * (1 - (item.discountPercent! / 100))
-        : item.price;
+    final unitPrice = item.salePrice;
 
     final existingIndex = state.items.indexWhere((e) => e.id == lineId);
     final updatedList = List<CartLineItem>.from(state.items);
@@ -72,16 +179,16 @@ class CartNotifier extends Notifier<CartState> {
       final merged = existing.copyWith(
         quantity: existing.quantity + qty,
         variantText: vText.isNotEmpty ? vText : existing.variantText,
-        stableVariantId: stableKey.isNotEmpty ? stableKey : existing.stableVariantId,
+        stableVariantId: stableKey.isNotEmpty
+            ? stableKey
+            : existing.stableVariantId,
         productVariationId: productVariationId ?? existing.productVariationId,
       );
       updatedList[existingIndex] = merged;
     }
 
     state = state.copyWith(items: updatedList);
-
-    // إبطال عرض السعر الخادمي فوراً نتيجة تعديل محتوى السلة
-    ref.read(cartQuoteProvider.notifier).invalidateQuote();
+    unawaited(_persistCurrent());
 
     return true;
   }
@@ -93,9 +200,7 @@ class CartNotifier extends Notifier<CartState> {
 
     final filtered = state.items.where((e) => e.id != target.id).toList();
     state = state.copyWith(items: filtered);
-
-    // إبطال عرض السعر
-    ref.read(cartQuoteProvider.notifier).invalidateQuote();
+    unawaited(_persistCurrent());
   }
 
   /// تعديل كمية سطر معين
@@ -115,9 +220,7 @@ class CartNotifier extends Notifier<CartState> {
     updatedList[index] = updatedList[index].copyWith(quantity: newQuantity);
 
     state = state.copyWith(items: updatedList);
-
-    // إبطال عرض السعر
-    ref.read(cartQuoteProvider.notifier).invalidateQuote();
+    unawaited(_persistCurrent());
   }
 
   /// زيادة كمية سطر بمقدار 1
@@ -135,39 +238,227 @@ class CartNotifier extends Notifier<CartState> {
   }
 
   /// تفريغ السلة بالكامل
-  void clearCart() {
+  void clearCart({bool persist = true}) {
     state = const CartState();
-    ref.read(cartQuoteProvider.notifier).reset();
+    if (persist) {
+      unawaited(_persistCurrent());
+    }
   }
 }
 
 /// موفر حالة السلة الرئيسي [cartProvider]
-final cartProvider = NotifierProvider<CartNotifier, CartState>(CartNotifier.new);
+final cartProvider = NotifierProvider<CartNotifier, CartState>(
+  CartNotifier.new,
+);
 
 /// متحكم عرض السعر الخادمي الموثق وحمايته من استجابات السباق الزمني [CartQuoteNotifier]
 class CartQuoteNotifier extends Notifier<CartQuoteState> {
   ICartRepository get _repo => ref.read(cartRepositoryProvider);
 
   int _generation = 0;
+  int _buildEpoch = 0;
   CancelToken? _cancelToken;
+  bool _autoRefreshQueued = false;
+  bool _deferredMutationQueued = false;
+  bool _deferredClearDeliverySelection = false;
+  bool _disposed = false;
+
+  static List<Map<String, dynamic>> serializeCartItems(
+    List<CartLineItem> items,
+  ) {
+    return items
+        .map((line) {
+          final prodId =
+              int.tryParse(line.productId) ??
+              int.tryParse(line.productId.replaceAll(RegExp(r'[^0-9]'), ''));
+          final varId = line.productVariationId;
+          return <String, dynamic>{
+            if (varId != null && varId > 0) 'product_variation_id': varId,
+            if (prodId != null && prodId > 0) 'product_id': prodId,
+            'qty': line.quantity,
+          };
+        })
+        .toList(growable: false);
+  }
+
+  static String buildItemsKey(List<CartLineItem> items) {
+    if (items.isEmpty) return '';
+    return items
+        .map((line) {
+          final prodId =
+              int.tryParse(line.productId) ??
+              int.tryParse(line.productId.replaceAll(RegExp(r'[^0-9]'), ''));
+          final varId = line.productVariationId;
+          return '${prodId ?? ''}:${varId ?? ''}:${line.quantity}';
+        })
+        .join('|');
+  }
 
   @override
   CartQuoteState build() {
+    _disposed = false;
+    _deferredMutationQueued = false;
+    _deferredClearDeliverySelection = false;
+    _autoRefreshQueued = false;
+
+    // عزل الجلسة: أي تسجيل خروج أو تبديل مستخدم يصفر عرض السعر فوراً ويلغي الطلبات الجارية
+    ref.watch(
+      authSessionProvider.select(
+        (s) => '${s.isAuthenticated}:${s.isGuest}:${s.customer?.id ?? ''}',
+      ),
+    );
+
+    ref.listen<String>(_cartItemsSignatureProvider, (prev, next) {
+      if (prev == next) return;
+      _onContextMutated();
+    });
+
+    ref.listen<int?>(_effectiveQuoteAddressIdProvider, (prev, next) {
+      if (prev == next) return;
+      _onContextMutated(clearDeliverySelection: true);
+    });
+
+    ref.onDispose(() {
+      _disposed = true;
+      _buildEpoch++;
+      _deferredMutationQueued = false;
+      _deferredClearDeliverySelection = false;
+      _autoRefreshQueued = false;
+      _cancelToken?.cancel('CartQuoteNotifier disposed');
+      _cancelToken = null;
+      _generation++;
+    });
+
     return const CartQuoteState();
   }
 
+  void _onContextMutated({bool clearDeliverySelection = false}) {
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      _deferredClearDeliverySelection =
+          _deferredClearDeliverySelection || clearDeliverySelection;
+      if (_deferredMutationQueued) return;
+      _deferredMutationQueued = true;
+      final capturedEpoch = _buildEpoch;
+
+      Future(() {
+        final clearSelection = _deferredClearDeliverySelection;
+        _deferredMutationQueued = false;
+        _deferredClearDeliverySelection = false;
+        if (_disposed || capturedEpoch != _buildEpoch) {
+          return;
+        }
+        _applyContextMutation(clearDeliverySelection: clearSelection);
+      });
+      return;
+    }
+
+    _applyContextMutation(clearDeliverySelection: clearDeliverySelection);
+  }
+
+  void _applyContextMutation({bool clearDeliverySelection = false}) {
+    final cart = ref.read(cartProvider);
+    if (cart.isEmpty) {
+      reset();
+      return;
+    }
+
+    final addrId = ref.read(_effectiveQuoteAddressIdProvider);
+    final itemsKey = buildItemsKey(cart.items);
+    if (addrId != null && addrId > 0) {
+      final matchesLatest = state.matchesContext(
+        addressId: addrId,
+        itemsKey: itemsKey,
+      );
+      final isLoadingLatest =
+          state.isLoading &&
+          state.addressId == addrId &&
+          state.requestItemsKey == itemsKey;
+      if (matchesLatest || isLoadingLatest) {
+        return;
+      }
+    }
+
+    invalidateQuote(clearDeliverySelection: clearDeliverySelection);
+
+    final session = ref.read(authSessionProvider);
+    if (!session.isAuthenticated || session.isGuest) {
+      return;
+    }
+
+    if (addrId == null || addrId <= 0) {
+      return;
+    }
+
+    _scheduleAutoRefresh();
+  }
+
+  void _scheduleAutoRefresh() {
+    if (_autoRefreshQueued) return;
+    _autoRefreshQueued = true;
+
+    Future.microtask(() {
+      _autoRefreshQueued = false;
+      if (_disposed) return;
+
+      final cart = ref.read(cartProvider);
+      final session = ref.read(authSessionProvider);
+      final addrId = ref.read(_effectiveQuoteAddressIdProvider);
+      if (cart.isEmpty ||
+          !session.isAuthenticated ||
+          session.isGuest ||
+          addrId == null ||
+          addrId <= 0) {
+        return;
+      }
+
+      unawaited(
+        refreshQuote(
+          addressId: addrId,
+          couponCode: state.couponCode,
+          shippingOptionId: state.shippingOptionId,
+          deliveryTypeCode: state.deliveryTypeCode,
+          deliveryTypeId: state.deliveryTypeId,
+        ),
+      );
+    });
+  }
+
+  /// ضمان حداثة عرض السعر للسلة والعنوان الحاليين عند فتح السلة أو الدفع
+  Future<bool> ensureFreshQuote({required int addressId}) async {
+    final cart = ref.read(cartProvider);
+    if (cart.isEmpty || addressId <= 0) return false;
+    final itemsKey = buildItemsKey(cart.items);
+    if (state.matchesContext(addressId: addressId, itemsKey: itemsKey)) {
+      return true;
+    }
+    if (state.isLoading &&
+        state.addressId == addressId &&
+        state.requestItemsKey == itemsKey) {
+      return false;
+    }
+    return refreshQuote(
+      addressId: addressId,
+      couponCode: state.couponCode,
+      shippingOptionId: state.shippingOptionId,
+      deliveryTypeCode: state.deliveryTypeCode,
+      deliveryTypeId: state.deliveryTypeId,
+    );
+  }
+
   /// إبطال صلاحية عرض السعر فور تعديل محتويات السلة أو مدخلات التسعير
-  void invalidateQuote() {
+  void invalidateQuote({bool clearDeliverySelection = false}) {
     _cancelToken?.cancel('Cart or pricing inputs mutated');
     _cancelToken = null;
     _generation++;
 
-    if (state.status != CartQuoteStatus.stale) {
-      state = state.copyWith(
-        status: CartQuoteStatus.stale,
-        generation: _generation,
-      );
-    }
+    state = state.copyWith(
+      status: CartQuoteStatus.stale,
+      generation: _generation,
+      shippingOptionId: clearDeliverySelection ? () => null : null,
+      deliveryTypeCode: clearDeliverySelection ? () => null : null,
+      deliveryTypeId: clearDeliverySelection ? () => null : null,
+    );
   }
 
   /// تصفير عرض السعر بالكامل
@@ -178,11 +469,45 @@ class CartQuoteNotifier extends Notifier<CartQuoteState> {
     state = const CartQuoteState();
   }
 
+  /// يغير خيار التوصيل محلياً باستخدام الأسعار التي أعادها الخادم مسبقاً.
+  /// يرسل CheckoutFlowNotifier معرف الخيار فقط؛ يعيد الخادم حساب السعر عند الإرسال.
+  void selectDeliveryTypeLocally(CartDeliveryOptionModel option) {
+    if (!state.isValid ||
+        !state.deliveryOptions.any((item) => item.code == option.code)) {
+      return;
+    }
+    state = state.copyWith(
+      shippingOptionId: () =>
+          option.deliveryTypeId > 0 ? option.deliveryTypeId.toString() : null,
+      deliveryTypeCode: () => option.code,
+      deliveryTypeId: () =>
+          option.deliveryTypeId > 0 ? option.deliveryTypeId : null,
+    );
+  }
+
+  /// Backward-compatible API for callers that explicitly need a fresh server quote.
+  Future<bool> selectDeliveryType(
+    CartDeliveryOptionModel option, {
+    required int addressId,
+  }) async {
+    return refreshQuote(
+      addressId: addressId,
+      couponCode: state.couponCode,
+      shippingOptionId: option.deliveryTypeId > 0
+          ? option.deliveryTypeId.toString()
+          : null,
+      deliveryTypeCode: option.code,
+      deliveryTypeId: option.deliveryTypeId > 0 ? option.deliveryTypeId : null,
+    );
+  }
+
   /// طلب إعادة تسعير السلة من خادم Laravel مع الحماية التامة من الاستجابات المتأخرة
   Future<bool> refreshQuote({
     required int addressId,
     String? couponCode,
     String? shippingOptionId,
+    String? deliveryTypeCode,
+    int? deliveryTypeId,
   }) async {
     final cart = ref.read(cartProvider);
     if (cart.isEmpty) {
@@ -190,20 +515,12 @@ class CartQuoteNotifier extends Notifier<CartQuoteState> {
       return false;
     }
 
-    final quoteItems = cart.items.map((line) {
-      final prodId = int.tryParse(line.productId) ??
-          int.tryParse(line.productId.replaceAll(RegExp(r'[^0-9]'), ''));
-      final varId = line.productVariationId ?? int.tryParse(line.id);
-      return <String, dynamic>{
-        if (varId != null && varId > 0) 'product_variation_id': varId,
-        if (prodId != null && prodId > 0) 'product_id': prodId,
-        'qty': line.quantity,
-      };
-    }).toList();
+    final quoteItems = serializeCartItems(cart.items);
+    final itemsKey = buildItemsKey(cart.items);
 
     final currentGen = ++_generation;
     final fingerprint =
-        'addr:$addressId|items:${quoteItems.map((e) => "${e["product_id"]}:${e["qty"]}").join(",")}|c:$couponCode|s:$shippingOptionId|g:$currentGen';
+        'addr:$addressId|items:$itemsKey|c:$couponCode|s:$shippingOptionId|dt:${deliveryTypeCode ?? ''}:${deliveryTypeId ?? ''}|g:$currentGen';
 
     // إلغاء أي طلب سابق معلق
     _cancelToken?.cancel('Superseded by generation: $currentGen');
@@ -214,9 +531,12 @@ class CartQuoteNotifier extends Notifier<CartQuoteState> {
       status: CartQuoteStatus.loading,
       generation: currentGen,
       requestFingerprint: () => fingerprint,
+      requestItemsKey: () => itemsKey,
       addressId: () => addressId,
       couponCode: () => couponCode,
       shippingOptionId: () => shippingOptionId,
+      deliveryTypeCode: () => deliveryTypeCode,
+      deliveryTypeId: () => deliveryTypeId,
       errorMessage: () => null,
     );
 
@@ -226,32 +546,49 @@ class CartQuoteNotifier extends Notifier<CartQuoteState> {
         items: quoteItems,
         couponCode: couponCode,
         shippingOptionId: shippingOptionId,
+        deliveryTypeCode: deliveryTypeCode,
+        deliveryTypeId: deliveryTypeId,
         cancelToken: token,
       );
 
       // حماية الاستجابة المتأخرة: التأكد من مطابقة الجيل وعدم الإلغاء وعدم الخروج من حالة التحميل
-      if (token.isCancelled ||
+      if (_disposed ||
+          token.isCancelled ||
           currentGen != _generation ||
           state.status != CartQuoteStatus.loading) {
         return false;
       }
 
       if (quote != null) {
+        final resolvedDelivery = quote.activeDeliveryOption;
         state = state.copyWith(
           status: CartQuoteStatus.valid,
           quote: () => quote,
+          addressId: () => quote.addressId ?? addressId,
+          couponCode: () => quote.couponCode,
+          deliveryTypeCode: () => resolvedDelivery?.code,
+          deliveryTypeId: () =>
+              (resolvedDelivery != null && resolvedDelivery.deliveryTypeId > 0)
+              ? resolvedDelivery.deliveryTypeId
+              : null,
+          shippingOptionId: () =>
+              quote.selectedShippingOption?.id ??
+              ((resolvedDelivery != null && resolvedDelivery.deliveryTypeId > 0)
+                  ? resolvedDelivery.deliveryTypeId.toString()
+                  : null),
           errorMessage: () => null,
         );
         return true;
       } else {
         state = state.copyWith(
           status: CartQuoteStatus.failed,
-          errorMessage: () => 'Empty server response',
+          errorMessage: () => 'استجابة فارغة من خادم التسعير.',
         );
         return false;
       }
     } catch (e) {
-      if (token.isCancelled ||
+      if (_disposed ||
+          token.isCancelled ||
           currentGen != _generation ||
           state.status != CartQuoteStatus.loading) {
         return false;
@@ -259,13 +596,13 @@ class CartQuoteNotifier extends Notifier<CartQuoteState> {
 
       state = state.copyWith(
         status: CartQuoteStatus.failed,
-        errorMessage: () => e.toString(),
+        errorMessage: () => ApiErrorUtils.toMessage(e),
       );
       return false;
     }
   }
 
-  /// تطبيق كود الخصم وإعادة التحقق منه
+  /// التحقق من كود الخصم مع الخادم فقط دون أي قبول محلي وإعادة احتساب العرض عند قبوله
   Future<bool> applyCoupon({
     required String code,
     required int addressId,
@@ -275,27 +612,31 @@ class CartQuoteNotifier extends Notifier<CartQuoteState> {
     if (clean.isEmpty) return false;
 
     final cart = ref.read(cartProvider);
+    final subtotal = state.isValid ? state.subtotal : cart.subtotal;
     try {
       final res = await _repo.validateCoupon(
         couponCode: clean,
-        subtotal: cart.subtotal,
+        subtotal: subtotal,
       );
 
-      final isValid = res['is_valid'] == true ||
-          clean == 'RAWNAQ' ||
-          clean == 'RWNAQK' ||
-          clean == 'RWNAQK15' ||
-          clean == 'WELCOME';
+      final isValid = res['valid'] == true || res['is_valid'] == true;
 
       if (isValid) {
         return await refreshQuote(
           addressId: addressId,
           couponCode: clean,
-          shippingOptionId: shippingOptionId,
+          shippingOptionId: shippingOptionId ?? state.shippingOptionId,
+          deliveryTypeCode: state.deliveryTypeCode,
+          deliveryTypeId: state.deliveryTypeId,
         );
       }
+
+      state = state.copyWith(
+        errorMessage: () => res['message']?.toString() ?? 'كود الخصم غير صالح.',
+      );
       return false;
-    } catch (_) {
+    } catch (e) {
+      state = state.copyWith(errorMessage: () => ApiErrorUtils.toMessage(e));
       return false;
     }
   }
@@ -308,14 +649,17 @@ class CartQuoteNotifier extends Notifier<CartQuoteState> {
     return await refreshQuote(
       addressId: addressId,
       couponCode: null,
-      shippingOptionId: shippingOptionId,
+      shippingOptionId: shippingOptionId ?? state.shippingOptionId,
+      deliveryTypeCode: state.deliveryTypeCode,
+      deliveryTypeId: state.deliveryTypeId,
     );
   }
 }
 
 /// موفر عرض السعر الخادمي المعتمد [cartQuoteProvider]
-final cartQuoteProvider =
-    NotifierProvider<CartQuoteNotifier, CartQuoteState>(CartQuoteNotifier.new);
+final cartQuoteProvider = NotifierProvider<CartQuoteNotifier, CartQuoteState>(
+  CartQuoteNotifier.new,
+);
 
 /// موفر الإجمالي الفرعي للسلع في السلة
 final cartSubtotalProvider = Provider<double>((ref) {

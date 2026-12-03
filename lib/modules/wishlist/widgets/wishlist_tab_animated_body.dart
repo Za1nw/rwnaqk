@@ -11,10 +11,7 @@ import 'package:rwnaqk_frontend/modules/wishlist/widgets/wishlist_item_tile.dart
 class WishlistTabAnimatedBody extends ConsumerWidget {
   final bool isWishlist;
 
-  const WishlistTabAnimatedBody({
-    super.key,
-    required this.isWishlist,
-  });
+  const WishlistTabAnimatedBody({super.key, required this.isWishlist});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -25,12 +22,13 @@ class WishlistTabAnimatedBody extends ConsumerWidget {
       switchOutCurve: Curves.easeInCubic,
       transitionBuilder: (child, animation) {
         final fade = CurvedAnimation(parent: animation, curve: Curves.easeOut);
-        final slide = Tween<Offset>(
-          begin: const Offset(0.04, 0),
-          end: Offset.zero,
-        ).animate(
-          CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
-        );
+        final slide =
+            Tween<Offset>(
+              begin: const Offset(0.04, 0),
+              end: Offset.zero,
+            ).animate(
+              CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
+            );
 
         return FadeTransition(
           opacity: fade,
@@ -38,12 +36,8 @@ class WishlistTabAnimatedBody extends ConsumerWidget {
         );
       },
       child: isWishlist
-          ? const _WishlistTabContent(
-              key: ValueKey('wishlist_tab_content'),
-            )
-          : const _RecentTabContent(
-              key: ValueKey('recent_tab_content'),
-            ),
+          ? const _WishlistTabContent(key: ValueKey('wishlist_tab_content'))
+          : const _RecentTabContent(key: ValueKey('recent_tab_content')),
     );
   }
 }
@@ -53,10 +47,15 @@ class _WishlistTabContent extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(wishlistProvider);
+    final hasLoaded = ref.watch(wishlistProvider.select((s) => s.hasLoaded));
+    final items = ref.watch(wishlistProvider.select((s) => s.items));
     final notifier = ref.read(wishlistProvider.notifier);
 
-    if (state.items.isEmpty) {
+    if (!hasLoaded && items.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (items.isEmpty) {
       return _WishlistEmptyState(onExplore: notifier.goToHome);
     }
 
@@ -64,7 +63,7 @@ class _WishlistTabContent extends ConsumerWidget {
       children: [
         // Bulk Actions Bar (Add All to Cart)
         _WishlistBulkActionBar(
-          count: state.items.length,
+          count: items.length,
           onAddAll: notifier.addAllToCart,
           onClear: notifier.clearWishlist,
         ),
@@ -76,11 +75,16 @@ class _WishlistTabContent extends ConsumerWidget {
           child: ListView.separated(
             key: const ValueKey('wishlist_list'),
             physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(0, 4, 0, 110),
-            itemCount: state.items.length,
+            padding: EdgeInsets.fromLTRB(
+              0,
+              4,
+              0,
+              110 + MediaQuery.paddingOf(context).bottom,
+            ),
+            itemCount: items.length,
             separatorBuilder: (_, _) => const SizedBox(height: 12),
             itemBuilder: (_, i) {
-              final item = state.items[i];
+              final item = items[i];
 
               return WishlistItemTile(
                 item: item,
@@ -278,10 +282,11 @@ class _WishlistEmptyState extends StatelessWidget {
                   borderRadius: BorderRadius.circular(14),
                   boxShadow: [
                     BoxShadow(
-                      color: (isDark
-                              ? const Color(0xFFFAAD01)
-                              : const Color(0xFF6E0131))
-                          .withValues(alpha: 0.35),
+                      color:
+                          (isDark
+                                  ? const Color(0xFFFAAD01)
+                                  : const Color(0xFF6E0131))
+                              .withValues(alpha: 0.35),
                       blurRadius: 12,
                       offset: const Offset(0, 4),
                     ),
@@ -364,7 +369,12 @@ class _RecentTabContent extends ConsumerWidget {
     return SingleChildScrollView(
       key: const ValueKey('recent_scroll'),
       physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(0, 0, 0, 110),
+      padding: EdgeInsets.fromLTRB(
+        0,
+        0,
+        0,
+        110 + MediaQuery.paddingOf(context).bottom,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

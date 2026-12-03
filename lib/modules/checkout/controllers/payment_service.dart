@@ -1,32 +1,9 @@
-﻿import 'package:flutter/material.dart';
 import 'package:rwnaqk_frontend/modules/checkout/data/models/wallet_transfer_account.dart';
 
-/// خدمة الدفع (مصدر بيانات المحافظ)
+/// خدمة توافقية مهجورة — تم نقل حسابات المحافظ إلى السيرفر عبر [paymentMethodsProvider]
 class PaymentService {
-  /// جلب المحافظ من مصدر ثابت أو API
-  List<WalletTransferAccount> getWalletAccounts() {
-    return [
-      WalletTransferAccount(
-        id: 'jib',
-        companyName: 'Jib',
-        receiverName: 'Rwnaqk Store',
-        walletNumber: '777123456',
-        icon: Icons.account_balance_wallet_outlined,
-      ),
-      WalletTransferAccount(
-        id: 'onecash',
-        companyName: 'OneCash',
-        receiverName: 'Rwnaqk Store',
-        walletNumber: '775987654',
-        icon: Icons.payments_outlined,
-      ),
-      WalletTransferAccount(
-        id: 'kuraimi',
-        companyName: 'Kuraimi',
-        receiverName: 'Rwnaqk Store',
-        walletNumber: '782456123',
-        icon: Icons.account_balance_outlined,
-      ),
-    ];
-  }
+  const PaymentService();
+
+  /// لم يعد هناك حسابات محافظ ثابتة داخل التطبيق؛ المرجع الوحيد هو API الخادم.
+  List<WalletTransferAccount> getWalletAccounts() => const [];
 }

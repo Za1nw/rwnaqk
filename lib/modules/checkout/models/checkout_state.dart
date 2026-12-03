@@ -1,7 +1,6 @@
 import 'dart:io';
+
 import 'package:flutter/foundation.dart';
-import 'package:rwnaqk_frontend/modules/checkout/controllers/payment_service.dart';
-import 'package:rwnaqk_frontend/modules/checkout/data/models/wallet_transfer_account.dart';
 import 'package:rwnaqk_frontend/modules/orders/data/models/order_model.dart';
 
 /// حالات إرسال وتأكيد الطلب المالي
@@ -26,8 +25,10 @@ class CheckoutState {
     this.paymentMethodId = 'cod',
     this.selectedWalletAccountIndex = 0,
     this.receiptImage,
+    this.receiptUploadId,
     this.receiptImageUrl,
     this.orderNotes = '',
+    this.customCoordinationAccepted = false,
     this.submissionStatus = CheckoutSubmissionStatus.idle,
     this.activeIdempotencyKey,
     this.createdOrder,
@@ -37,17 +38,23 @@ class CheckoutState {
   /// طريقة الدفع المختارة: 'cod' (عند الاستلام) أو 'wallet' (محفظة إلكترونية)
   final String paymentMethodId;
 
-  /// مؤشر المحفظة/الشركة المختارة
+  /// مؤشر المحفظة/الشركة المختارة من القائمة القادمة من السيرفر
   final int selectedWalletAccountIndex;
 
   /// ملف صورة سند التحويل البنكي
   final File? receiptImage;
 
-  /// الرابط السحابي لصورة السند المؤقتة
+  /// المعرف الفريد للإيصال المرفوع إلى `/api/v1/customer/receipts` (ULID)
+  final String? receiptUploadId;
+
+  /// الرابط المعزول لسند التحويل المؤقت
   final String? receiptImageUrl;
 
   /// ملاحظات العميل للمندوب
   final String orderNotes;
+
+  /// موافقة العميل على متابعة الطلب بتنسيق خاص مع الإدارة بشأن رسوم التوصيل.
+  final bool customCoordinationAccepted;
 
   /// حالة الإرسال الحالية
   final CheckoutSubmissionStatus submissionStatus;
@@ -71,35 +78,26 @@ class CheckoutState {
   /// هل فشل اعتماد الطلب؟
   bool get isFailed => submissionStatus == CheckoutSubmissionStatus.failed;
 
-  /// هل طريقة الدفع محفظة إلكترونية تتطلب سنداً بنكياً؟
+  /// هل طريقة الدفع محفظة إلكترونية؟
   bool get isWalletPayment => paymentMethodId == 'wallet';
 
   String get paymentMethodLabel {
     return isWalletPayment ? 'محفظة إلكترونية' : 'الدفع عند الاستلام';
   }
 
-  List<WalletTransferAccount> get walletAccounts =>
-      PaymentService().getWalletAccounts();
-
-  WalletTransferAccount get selectedWalletAccount {
-    final accounts = walletAccounts;
-    if (selectedWalletAccountIndex >= 0 && selectedWalletAccountIndex < accounts.length) {
-      return accounts[selectedWalletAccountIndex];
-    }
-    return accounts.first;
-  }
-
-  /// هل تم إرفاق سند التحويل؟
+  /// هل تم اختيار ملف إيصال محلي أو رفعه مسبقاً؟
   bool get hasReceipt =>
       receiptImage != null ||
-      (receiptImageUrl != null && receiptImageUrl!.isNotEmpty);
+      (receiptUploadId != null && receiptUploadId!.isNotEmpty);
 
   CheckoutState copyWith({
     String? paymentMethodId,
     int? selectedWalletAccountIndex,
     File? Function()? receiptImage,
+    String? Function()? receiptUploadId,
     String? Function()? receiptImageUrl,
     String? orderNotes,
+    bool? customCoordinationAccepted,
     CheckoutSubmissionStatus? submissionStatus,
     String? Function()? activeIdempotencyKey,
     OrderModel? Function()? createdOrder,
@@ -110,9 +108,15 @@ class CheckoutState {
       selectedWalletAccountIndex:
           selectedWalletAccountIndex ?? this.selectedWalletAccountIndex,
       receiptImage: receiptImage != null ? receiptImage() : this.receiptImage,
-      receiptImageUrl:
-          receiptImageUrl != null ? receiptImageUrl() : this.receiptImageUrl,
+      receiptUploadId: receiptUploadId != null
+          ? receiptUploadId()
+          : this.receiptUploadId,
+      receiptImageUrl: receiptImageUrl != null
+          ? receiptImageUrl()
+          : this.receiptImageUrl,
       orderNotes: orderNotes ?? this.orderNotes,
+      customCoordinationAccepted:
+          customCoordinationAccepted ?? this.customCoordinationAccepted,
       submissionStatus: submissionStatus ?? this.submissionStatus,
       activeIdempotencyKey: activeIdempotencyKey != null
           ? activeIdempotencyKey()
@@ -130,8 +134,10 @@ class CheckoutState {
           paymentMethodId == other.paymentMethodId &&
           selectedWalletAccountIndex == other.selectedWalletAccountIndex &&
           receiptImage?.path == other.receiptImage?.path &&
+          receiptUploadId == other.receiptUploadId &&
           receiptImageUrl == other.receiptImageUrl &&
           orderNotes == other.orderNotes &&
+          customCoordinationAccepted == other.customCoordinationAccepted &&
           submissionStatus == other.submissionStatus &&
           activeIdempotencyKey == other.activeIdempotencyKey &&
           createdOrder == other.createdOrder &&
@@ -139,15 +145,16 @@ class CheckoutState {
 
   @override
   int get hashCode => Object.hash(
-        paymentMethodId,
-        selectedWalletAccountIndex,
-        receiptImage?.path,
-        receiptImageUrl,
-        orderNotes,
-        submissionStatus,
-        activeIdempotencyKey,
-        createdOrder,
-        errorMessage,
-      );
+    paymentMethodId,
+    selectedWalletAccountIndex,
+    receiptImage?.path,
+    receiptUploadId,
+    receiptImageUrl,
+    orderNotes,
+    customCoordinationAccepted,
+    submissionStatus,
+    activeIdempotencyKey,
+    createdOrder,
+    errorMessage,
+  );
 }
-

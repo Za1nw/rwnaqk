@@ -23,6 +23,7 @@ class LoginScreen extends ConsumerStatefulWidget {
 
 class _LoginScreenState extends ConsumerState<LoginScreen>
     with SingleTickerProviderStateMixin {
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   late final AnimationController _animController;
   late final Animation<double> _fadeAnim;
   late final Animation<Offset> _slideAnim;
@@ -38,13 +39,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       parent: _animController,
       curve: Curves.easeOutCubic,
     );
-    _slideAnim = Tween<Offset>(
-      begin: const Offset(0, 0.04),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(
-      parent: _animController,
-      curve: Curves.easeOutCubic,
-    ));
+    _slideAnim = Tween<Offset>(begin: const Offset(0, 0.04), end: Offset.zero)
+        .animate(
+          CurvedAnimation(parent: _animController, curve: Curves.easeOutCubic),
+        );
 
     _animController.forward();
   }
@@ -210,7 +208,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                       padding: const EdgeInsets.all(20),
                       decoration: _podDecoration(context, isDark),
                       child: Form(
-                        key: notifier.formKey,
+                        key: _formKey,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -282,34 +280,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                             ),
                             const SizedBox(height: 12),
 
-                            // صف أزرار تسجيل الدخول: الزر الرئيسي وبجانبه زر البصمة / قفل الهاتف
-                            Row(
-                              children: [
-                                // الزر الملكي لتسجيل الدخول
-                                Expanded(
-                                  child: AppButton(
-                                    text: Tk.loginSignIn.tr,
-                                    icon: Icons.arrow_forward_rounded,
-                                    isLoading: state.isLoading,
-                                    height: 52,
-                                    borderRadius: 16,
-                                    onPressed: (state.isLoading ||
-                                            state.isBiometricLoading)
-                                        ? null
-                                        : notifier.login,
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-
-                                // زر الدخول بالبصمة أو كلمة مرور الهاتف
-                                _buildBiometricButton(
-                                  context: context,
-                                  isDark: isDark,
-                                  isLoading: state.isBiometricLoading,
-                                  isDisabled: state.isLoading,
-                                  onPressed: notifier.loginWithBiometrics,
-                                ),
-                              ],
+                            // زر تسجيل الدخول الرئيسي
+                            AppButton(
+                              text: Tk.loginSignIn.tr,
+                              icon: Icons.arrow_forward_rounded,
+                              isLoading: state.isLoading,
+                              height: 52,
+                              borderRadius: 16,
+                              onPressed: state.isLoading
+                                  ? null
+                                  : () => notifier.login(key: _formKey),
                             ),
                           ],
                         ),
@@ -317,23 +297,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                     ),
                     const SizedBox(height: 22),
 
-                    // 5. فاصل وسائل الدخول الاجتماعية
-                    _buildDivider(context, isDark),
-                    const SizedBox(height: 18),
-
-                    // 6. زر الدخول السريع عبر Google فقط
-                    _buildGoogleButton(
-                      context: context,
-                      onPressed: notifier.loginWithGoogle,
-                      isDark: isDark,
-                    ),
-                    const SizedBox(height: 18),
-
-                    // 7. كرت الدخول كزائر (وضع الاستكشاف الراقي)
+                    // 5. كرت الدخول كزائر (وضع الاستكشاف الراقي)
                     _buildGuestExploreCard(context, isDark, notifier),
                     const SizedBox(height: 22),
 
-                    // 8. قسم إنشاء حساب جديد (الفوتر)
+                    // 6. قسم إنشاء حساب جديد (الفوتر)
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -356,14 +324,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                             ),
                             child: Text(
                               Tk.loginCreateAccount.tr,
-                              style: AppTextTheme.cairo(
-                                color: context.primary,
-                                fontWeight: FontWeight.w900,
-                                fontSize: 13.5,
-                              ).copyWith(
-                                decoration: TextDecoration.underline,
-                                decorationColor: context.primary,
-                              ),
+                              style:
+                                  AppTextTheme.cairo(
+                                    color: context.primary,
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 13.5,
+                                  ).copyWith(
+                                    decoration: TextDecoration.underline,
+                                    decorationColor: context.primary,
+                                  ),
                             ),
                           ),
                         ),
@@ -401,11 +370,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               width: 1,
             ),
           ),
-          child: Icon(
-            icon,
-            size: 18,
-            color: context.primary,
-          ),
+          child: Icon(icon, size: 18, color: context.primary),
         ),
         const SizedBox(width: 10),
         Expanded(
@@ -432,187 +397,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           ),
         ),
       ],
-    );
-  }
-
-  /// فاصل بصري أنيق بين الحقول وتسجيل الدخول الاجتماعي
-  Widget _buildDivider(BuildContext context, bool isDark) {
-    return Row(
-      children: [
-        Expanded(
-          child: Container(
-            height: 1,
-            color: context.border.withValues(alpha: isDark ? 0.45 : 0.65),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Text(
-            'أو المتابعة عبر',
-            style: AppTextTheme.cairo(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: context.mutedForeground,
-            ),
-          ),
-        ),
-        Expanded(
-          child: Container(
-            height: 1,
-            color: context.border.withValues(alpha: isDark ? 0.45 : 0.65),
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// زر صغير فاخر للدخول بالبصمة أو كلمة مرور / قفل الهاتف
-  Widget _buildBiometricButton({
-    required BuildContext context,
-    required bool isDark,
-    required bool isLoading,
-    required bool isDisabled,
-    required VoidCallback onPressed,
-  }) {
-    return Tooltip(
-      message: 'الدخول ببصمة الإصبع أو رمز قفل الهاتف',
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: (isLoading || isDisabled)
-              ? null
-              : () {
-                  HapticFeedback.mediumImpact();
-                  onPressed();
-                },
-          borderRadius: BorderRadius.circular(16),
-          child: Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: isDark
-                    ? [
-                        const Color(0xFF450622),
-                        const Color(0xFF280314),
-                      ]
-                    : [
-                        BrandColors.burgundy,
-                        const Color(0xFF4E0123),
-                      ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: BrandColors.gold.withValues(
-                  alpha: isDark ? 0.65 : 0.50,
-                ),
-                width: 1.4,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: BrandColors.burgundy.withValues(
-                    alpha: isDark ? 0.40 : 0.22,
-                  ),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-            ),
-            child: Center(
-              child: isLoading
-                  ? const SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.2,
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                          BrandColors.gold,
-                        ),
-                      ),
-                    )
-                  : const Icon(
-                      Icons.fingerprint_rounded,
-                      size: 28,
-                      color: BrandColors.gold,
-                    ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// زر الدخول الموحد والراقي عبر Google
-  Widget _buildGoogleButton({
-    required BuildContext context,
-    required VoidCallback onPressed,
-    bool isDark = false,
-  }) {
-    return InkWell(
-      onTap: () {
-        HapticFeedback.lightImpact();
-        onPressed();
-      },
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        height: 50,
-        decoration: BoxDecoration(
-          color: isDark
-              ? AppColors.surfaceDark.withValues(alpha: 0.92)
-              : Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isDark
-                ? AppColors.borderDark.withValues(alpha: 0.75)
-                : AppColors.borderLight,
-            width: 1.2,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: context.shadow.withValues(alpha: isDark ? 0.22 : 0.05),
-              blurRadius: 10,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(
-                color: isDark
-                    ? Colors.white.withValues(alpha: 0.08)
-                    : const Color(0xFFF1F5F9),
-                shape: BoxShape.circle,
-              ),
-              child: Center(
-                child: Text(
-                  'G',
-                  style: TextStyle(
-                    fontFamily: AppTextTheme.fontFamily,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
-                    color: const Color(0xFF4285F4),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Text(
-              'المتابعة باستخدام Google',
-              style: AppTextTheme.cairo(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w800,
-                color: context.foreground,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 

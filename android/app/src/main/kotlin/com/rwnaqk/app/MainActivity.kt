@@ -1,4 +1,4 @@
-package com.example.rwnaqk_frontend
+package com.rwnaqk.app
 
 import io.flutter.embedding.android.FlutterFragmentActivity
 

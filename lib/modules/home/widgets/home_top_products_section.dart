@@ -2,15 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
 import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
+import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
+import 'package:rwnaqk_frontend/core/services/auth/providers/auth_session_providers.dart';
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:rwnaqk_frontend/core/utils/app_money_utils.dart';
 import 'package:rwnaqk_frontend/core/widgets/common/app_action_icon_button.dart';
 import 'package:rwnaqk_frontend/core/widgets/common/app_section_header.dart';
 import 'package:rwnaqk_frontend/core/widgets/dialogs/cart_added_dialog.dart';
+import 'package:rwnaqk_frontend/core/widgets/dialogs/guest_auth_prompt_dialog.dart';
 import 'package:rwnaqk_frontend/modules/cart/providers/cart_providers.dart';
 import 'package:rwnaqk_frontend/modules/checkout/widgets/product_card_image_section.dart';
 import 'package:rwnaqk_frontend/modules/home/providers/home_providers.dart';
 import 'package:rwnaqk_frontend/modules/home/data/models/home_product_item.dart';
+import 'package:rwnaqk_frontend/modules/home/widgets/home_skeletons.dart';
 
 class HomeTopProductsSection extends ConsumerWidget {
   final double itemWidth;
@@ -24,7 +28,10 @@ class HomeTopProductsSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(homeContentProvider);
+    final topProducts = ref.watch(homeContentProvider.select((s) => s.topProducts));
+    final isLoading = ref.watch(
+      homeContentProvider.select((s) => s.isSectionLoading(HomeSection.topProducts)),
+    );
     final notifier = ref.read(homeContentProvider.notifier);
 
     return Column(
@@ -32,30 +39,42 @@ class HomeTopProductsSection extends ConsumerWidget {
       children: [
         AppSectionHeader(
           title: Tk.homeTopProducts.tr,
-          actionText: Tk.homeSeeAll.tr,
-          onActionTap: notifier.onSeeAllMostPopular,
+          actionText: topProducts.isNotEmpty ? Tk.homeSeeAll.tr : null,
+          onActionTap: topProducts.isNotEmpty ? notifier.onSeeAllTopProducts : null,
         ),
         const SizedBox(height: 12),
-        if (state.topProducts.isNotEmpty)
+        if (isLoading && topProducts.isEmpty)
+          HomeTopProductsSkeleton(
+            itemWidth: itemWidth,
+            height: height,
+          )
+        else if (topProducts.isNotEmpty)
           SizedBox(
             height: height,
             child: ListView.separated(
               clipBehavior: Clip.none,
               scrollDirection: Axis.horizontal,
               physics: const BouncingScrollPhysics(),
-              itemCount: state.topProducts.length,
+              itemCount: topProducts.length,
               separatorBuilder: (_, _) => const SizedBox(width: 12),
               itemBuilder: (context, i) {
                 return SizedBox(
                   width: itemWidth,
                   child: _RankedProductCard(
-                    item: state.topProducts[i],
+                    item: topProducts[i],
                     rank: i + 1,
-                    onTap: () => notifier.openProduct(state.topProducts[i]),
+                    onTap: () => notifier.openProduct(topProducts[i]),
                   ),
                 );
               },
             ),
+          )
+        else
+          HomeSectionEmptyWidget(
+            message: 'لا توجد منتجات متصدرة حالياً',
+            icon: Icons.leaderboard_outlined,
+            height: 125,
+            onRetry: () => notifier.retrySection(HomeSection.topProducts),
           ),
       ],
     );
@@ -74,50 +93,175 @@ class _RankedProductCard extends ConsumerWidget {
   });
 
   void _addToCart(BuildContext context, WidgetRef ref) {
-    ref.read(cartProvider.notifier).addToCart(item);
-    CartAddedDialog.show(context);
+    final session = ref.read(authSessionProvider);
+    if (!session.isAuthenticated || session.isGuest) {
+      GuestAuthPromptDialog.show(
+        context,
+        returnRoute: AppNav.currentRoute,
+        returnArgs: AppNav.currentArguments,
+      );
+      return;
+    }
+    if (item.hasVariation ||
+        item.variations.length > 1 ||
+        item.availableColors.isNotEmpty ||
+        item.availableSizes.isNotEmpty) {
+      onTap();
+      return;
+    }
+    final added = ref.read(cartProvider.notifier).addToCart(item);
+    if (added) {
+      CartAddedDialog.show(context);
+    }
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final hasDiscount = (item.discountPercent ?? 0) > 0;
+    final hasDiscount = item.hasDiscount;
     final originalPrice = item.price;
-    final discountedPrice = hasDiscount
-        ? originalPrice * (1 - (item.discountPercent! / 100))
-        : originalPrice;
+    final discountedPrice = item.salePrice;
 
     final brandName = item.brand.trim().isNotEmpty
         ? item.brand.tr
-        : 'رَوْنَقُك';
+        : (item.material != null && item.material!.trim().isNotEmpty
+              ? item.material!.tr
+              : '');
 
-    // Rank styling
+    // Rank styling (number only)
     final isTop1 = rank == 1;
     final isTop2 = rank == 2;
     final isTop3 = rank == 3;
 
     final Color rankColor;
-    final String rankLabel;
-
+    final Color rankBgColor;
+    final Color rankBorderColor;
     if (isTop1) {
       rankColor = BrandColors.gold;
-      rankLabel = '👑 #1 الأكثر طلباً';
+      rankBgColor = Colors.black.withValues(alpha: 0.82);
+      rankBorderColor = BrandColors.gold.withValues(alpha: 0.85);
     } else if (isTop2) {
-      rankColor = const Color(0xFFC0C0C0);
-      rankLabel = '🥈 #2 الأكثر مبيعاً';
+      rankColor = const Color(0xFFE5E7EB);
+      rankBgColor = Colors.black.withValues(alpha: 0.82);
+      rankBorderColor = const Color(0xFFC0C0C0).withValues(alpha: 0.85);
     } else if (isTop3) {
-      rankColor = const Color(0xFFCD7F32);
-      rankLabel = '🥉 #3 تقييم 4.9';
+      rankColor = const Color(0xFFF59E0B);
+      rankBgColor = Colors.black.withValues(alpha: 0.82);
+      rankBorderColor = const Color(0xFFCD7F32).withValues(alpha: 0.85);
     } else {
-      rankColor = context.primary;
-      rankLabel = '#$rank متميز';
+      rankColor = Colors.white;
+      rankBgColor = context.primary.withValues(alpha: 0.92);
+      rankBorderColor = Colors.white.withValues(alpha: 0.25);
     }
+    final String rankLabel = '#$rank';
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final w = constraints.maxWidth;
+        final isBounded = constraints.hasBoundedHeight;
         final titleSize = w < 165 ? 12.0 : 13.0;
-        final priceSize = w < 165 ? 12.5 : 13.5;
+        final brandSize = w < 165 ? 9.5 : 10.5;
+        final priceSize = w < 165 ? 13.0 : 14.0;
+        final oldPriceSize = w < 165 ? 9.5 : 10.5;
         final cardPadding = w < 165 ? 8.0 : 10.0;
+
+        const tightHeight = TextHeightBehavior(
+          applyHeightToFirstAscent: false,
+          applyHeightToLastDescent: false,
+        );
+
+        final titleWidget = Text(
+          item.title.tr,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          textHeightBehavior: tightHeight,
+          style: TextStyle(
+            fontSize: titleSize,
+            fontWeight: FontWeight.w800,
+            color: context.foreground,
+            fontFamily: 'Cairo',
+            height: 1.25,
+          ),
+        );
+
+        final infoSection = Padding(
+          padding: EdgeInsets.fromLTRB(cardPadding, 6, cardPadding, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: isBounded ? MainAxisSize.max : MainAxisSize.min,
+            children: [
+              if (brandName.isNotEmpty) ...[
+                Text(
+                  brandName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textHeightBehavior: tightHeight,
+                  style: TextStyle(
+                    fontSize: brandSize,
+                    fontWeight: FontWeight.w700,
+                    color: context.primary,
+                    fontFamily: 'Cairo',
+                    letterSpacing: 0.2,
+                    height: 1.1,
+                  ),
+                ),
+                const SizedBox(height: 2),
+              ],
+              if (isBounded) Expanded(child: titleWidget) else titleWidget,
+              SizedBox(height: isBounded ? 4 : 6),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          AppMoneyUtils.formatCurrency(discountedPrice),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: priceSize,
+                            fontWeight: FontWeight.w900,
+                            color: context.foreground,
+                            fontFamily: 'Cairo',
+                            height: 1.0,
+                          ),
+                        ),
+                        if (hasDiscount) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            AppMoneyUtils.formatCurrency(originalPrice),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: oldPriceSize,
+                              fontWeight: FontWeight.w600,
+                              color: context.mutedForeground,
+                              decoration: TextDecoration.lineThrough,
+                              fontFamily: 'Cairo',
+                              height: 1.0,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  AppActionIconButton(
+                    icon: Icons.shopping_bag_outlined,
+                    onTap: () => _addToCart(context, ref),
+                    size: 28,
+                    iconSize: 14,
+                    backgroundColor: context.primary,
+                    iconColor: Colors.white,
+                    borderColor: Colors.transparent,
+                    radius: 8,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
 
         return Material(
           color: Colors.transparent,
@@ -125,6 +269,7 @@ class _RankedProductCard extends ConsumerWidget {
             borderRadius: BorderRadius.circular(16),
             onTap: onTap,
             child: Container(
+              clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
                 color: context.card,
                 borderRadius: BorderRadius.circular(16),
@@ -160,20 +305,19 @@ class _RankedProductCard extends ConsumerWidget {
                         imageUrl: item.imageUrl,
                         radius: 16,
                       ),
-                      // Rank Badge (Direction-Safe Start-Bottom of Image)
                       PositionedDirectional(
                         bottom: 6,
                         start: 6,
                         child: Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
+                            horizontal: 8,
+                            vertical: 3,
                           ),
                           decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.80),
+                            color: rankBgColor,
                             borderRadius: BorderRadius.circular(6),
                             border: Border.all(
-                              color: rankColor.withValues(alpha: 0.80),
+                              color: rankBorderColor,
                               width: 1.0,
                             ),
                           ),
@@ -182,7 +326,7 @@ class _RankedProductCard extends ConsumerWidget {
                             style: TextStyle(
                               color: rankColor,
                               fontWeight: FontWeight.w900,
-                              fontSize: 9,
+                              fontSize: 10.5,
                               fontFamily: 'Cairo',
                               height: 1.0,
                             ),
@@ -191,132 +335,7 @@ class _RankedProductCard extends ConsumerWidget {
                       ),
                     ],
                   ),
-
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      cardPadding,
-                      8,
-                      cardPadding,
-                      8,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          brandName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            color: context.primary.withValues(alpha: 0.85),
-                            fontFamily: 'Cairo',
-                            height: 1.0,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          item.title.tr,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: titleSize,
-                            fontWeight: FontWeight.w800,
-                            color: context.foreground,
-                            fontFamily: 'Cairo',
-                            height: 1.2,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-
-                        // Rating row
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.star_rounded,
-                              size: 14,
-                              color: BrandColors.gold,
-                            ),
-                            const SizedBox(width: 3),
-                            Text(
-                              '4.9',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                                color: context.foreground,
-                                fontFamily: 'Cairo',
-                              ),
-                            ),
-                            const SizedBox(width: 3),
-                            Text(
-                              '(280+)',
-                              style: TextStyle(
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w600,
-                                color: context.mutedForeground,
-                                fontFamily: 'Cairo',
-                              ),
-                            ),
-                          ],
-                        ),
-
-                        const SizedBox(height: 6),
-
-                        // Price and Add to Cart Row
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    AppMoneyUtils.riyal(discountedPrice),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: priceSize,
-                                      fontWeight: FontWeight.w900,
-                                      color: context.foreground,
-                                      fontFamily: 'Cairo',
-                                      height: 1.0,
-                                    ),
-                                  ),
-                                  if (hasDiscount) ...[
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      AppMoneyUtils.riyal(originalPrice),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 9.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: context.mutedForeground,
-                                        decoration: TextDecoration.lineThrough,
-                                        fontFamily: 'Cairo',
-                                        height: 1.0,
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                            AppActionIconButton(
-                              icon: Icons.shopping_bag_outlined,
-                              onTap: () => _addToCart(context, ref),
-                              size: 28,
-                              iconSize: 14,
-                              backgroundColor: context.primary,
-                              iconColor: Colors.white,
-                              borderColor: Colors.transparent,
-                              radius: 8,
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
+                  if (isBounded) Expanded(child: infoSection) else infoSection,
                 ],
               ),
             ),

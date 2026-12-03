@@ -4,8 +4,10 @@ class CartQuoteModel {
     required this.currency,
     required this.currencySymbol,
     required this.isServiceable,
+    this.deliveryCoverageType = 'standard',
     this.addressId,
     required this.items,
+    this.grossSubtotal,
     required this.subtotal,
     required this.productDiscountTotal,
     required this.netSubtotal,
@@ -13,16 +15,21 @@ class CartQuoteModel {
     required this.couponDiscountTotal,
     required this.shippingFee,
     required this.grandTotal,
+    this.deliveryOptions = const [],
+    this.selectedDeliveryType,
     required this.shippingOptions,
     this.selectedShippingOption,
+    this.paymentPolicy,
     this.message,
   });
 
   final String currency;
   final String currencySymbol;
   final bool isServiceable;
+  final String deliveryCoverageType;
   final int? addressId;
   final List<CartQuoteItemModel> items;
+  final double? grossSubtotal;
   final double subtotal;
   final double productDiscountTotal;
   final double netSubtotal;
@@ -30,15 +37,35 @@ class CartQuoteModel {
   final double couponDiscountTotal;
   final double shippingFee;
   final double grandTotal;
+  final List<CartDeliveryOptionModel> deliveryOptions;
+  final CartDeliveryOptionModel? selectedDeliveryType;
   final List<CartShippingOptionModel> shippingOptions;
   final CartShippingOptionModel? selectedShippingOption;
+  final CartPaymentPolicyModel? paymentPolicy;
   final String? message;
 
+  bool get isCustomCoordination =>
+      deliveryCoverageType == 'custom_coordination';
+
+  double get effectiveGrossSubtotal => grossSubtotal ?? subtotal;
+
+  CartDeliveryOptionModel? get activeDeliveryOption => selectedDeliveryType;
+
   factory CartQuoteModel.fromJson(Map<String, dynamic> json) {
+    final subtotal = _toDouble(json['subtotal']);
+    final gross = json['gross_subtotal'] != null
+        ? _toDouble(json['gross_subtotal'])
+        : subtotal;
+    final isServiceable = json['is_serviceable'] == true;
+    final coverageType = (json['delivery_coverage_type'] ??
+            (isServiceable ? 'standard' : 'custom_coordination'))
+        .toString();
+
     return CartQuoteModel(
       currency: (json['currency'] ?? 'YER').toString(),
       currencySymbol: (json['currency_symbol'] ?? 'ر.ي').toString(),
-      isServiceable: json['is_serviceable'] == true,
+      isServiceable: isServiceable,
+      deliveryCoverageType: coverageType,
       addressId: json['address_id'] != null
           ? int.tryParse(json['address_id'].toString())
           : null,
@@ -47,13 +74,23 @@ class CartQuoteModel {
                   CartQuoteItemModel.fromJson(item as Map<String, dynamic>))
               .toList() ??
           const [],
-      subtotal: _toDouble(json['subtotal']),
+      grossSubtotal: gross,
+      subtotal: subtotal,
       productDiscountTotal: _toDouble(json['product_discount_total']),
       netSubtotal: _toDouble(json['net_subtotal']),
       couponCode: json['coupon_code']?.toString(),
       couponDiscountTotal: _toDouble(json['coupon_discount_total']),
       shippingFee: _toDouble(json['shipping_fee']),
       grandTotal: _toDouble(json['grand_total']),
+      deliveryOptions: (json['delivery_options'] as List<dynamic>?)
+              ?.whereType<Map<String, dynamic>>()
+              .map(CartDeliveryOptionModel.fromJson)
+              .toList() ??
+          const [],
+      selectedDeliveryType: json['selected_delivery_type'] is Map<String, dynamic>
+          ? CartDeliveryOptionModel.fromJson(
+              json['selected_delivery_type'] as Map<String, dynamic>)
+          : null,
       shippingOptions: (json['shipping_options'] as List<dynamic>?)
               ?.map((opt) =>
                   CartShippingOptionModel.fromJson(opt as Map<String, dynamic>))
@@ -62,6 +99,10 @@ class CartQuoteModel {
       selectedShippingOption: json['selected_shipping_option'] != null
           ? CartShippingOptionModel.fromJson(
               json['selected_shipping_option'] as Map<String, dynamic>)
+          : null,
+      paymentPolicy: json['payment_policy'] is Map<String, dynamic>
+          ? CartPaymentPolicyModel.fromJson(
+              json['payment_policy'] as Map<String, dynamic>)
           : null,
       message: json['message']?.toString(),
     );
@@ -152,6 +193,128 @@ class CartShippingOptionModel {
       durationMinutes:
           int.tryParse(json['duration_minutes']?.toString() ?? '0') ?? 0,
       durationText: (json['duration_text'] ?? '').toString(),
+    );
+  }
+}
+
+/// خيار التوصيل الديناميكي المفصل المسترجع ضمن delivery_options في عرض السعر
+class CartDeliveryOptionModel {
+  const CartDeliveryOptionModel({
+    required this.deliveryTypeId,
+    required this.logisticId,
+    required this.logisticName,
+    required this.code,
+    required this.displayName,
+    required this.pricingType,
+    this.distanceKm,
+    required this.minDuration,
+    required this.maxDuration,
+    required this.durationUnit,
+    this.isOfferEligible = false,
+    this.offerMinGrossSubtotal,
+    this.offerDiscountType,
+    this.offerDiscountValue,
+    this.offerApplied = false,
+    this.offerMessage,
+    required this.shippingFeeOriginal,
+    required this.shippingDiscountAmount,
+    required this.shippingFeeFinal,
+    required this.currencyCode,
+    required this.currencySymbol,
+  });
+
+  final int deliveryTypeId;
+  final int logisticId;
+  final String logisticName;
+  final String code;
+  final String displayName;
+  final String pricingType;
+  final double? distanceKm;
+  final int minDuration;
+  final int maxDuration;
+  final String durationUnit;
+  final bool isOfferEligible;
+  final double? offerMinGrossSubtotal;
+  final String? offerDiscountType;
+  final double? offerDiscountValue;
+  final bool offerApplied;
+  final String? offerMessage;
+  final double shippingFeeOriginal;
+  final double shippingDiscountAmount;
+  final double shippingFeeFinal;
+  final String currencyCode;
+  final String currencySymbol;
+
+  String get formattedDuration {
+    final unit = durationUnit == 'days' ? 'يوم' : 'ساعة';
+    if (minDuration <= 0 && maxDuration <= 0) {
+      return '';
+    }
+    if (minDuration == maxDuration || maxDuration <= 0) {
+      return 'خلال $minDuration $unit';
+    }
+    return 'خلال $minDuration إلى $maxDuration $unit';
+  }
+
+  factory CartDeliveryOptionModel.fromJson(Map<String, dynamic> json) {
+    final localizedName = json['name'];
+    final fallbackName = localizedName is Map
+        ? (localizedName['ar'] ?? localizedName['en'] ?? json['code'] ?? '')
+            .toString()
+        : (json['code'] ?? '').toString();
+
+    return CartDeliveryOptionModel(
+      deliveryTypeId:
+          int.tryParse(json['delivery_type_id']?.toString() ?? '0') ?? 0,
+      logisticId: int.tryParse(json['logistic_id']?.toString() ?? '0') ?? 0,
+      logisticName: (json['logistic_name'] ?? '').toString(),
+      code: (json['code'] ?? '').toString(),
+      displayName: (json['display_name'] ?? fallbackName).toString(),
+      pricingType: (json['pricing_type'] ?? 'fixed').toString(),
+      distanceKm: json['distance_km'] != null
+          ? CartQuoteModel._toDouble(json['distance_km'])
+          : null,
+      minDuration: int.tryParse(json['min_duration']?.toString() ?? '0') ?? 0,
+      maxDuration: int.tryParse(json['max_duration']?.toString() ?? '0') ?? 0,
+      durationUnit: (json['duration_unit'] ?? 'days').toString(),
+      isOfferEligible: json['is_offer_eligible'] == true,
+      offerMinGrossSubtotal: json['offer_min_gross_subtotal'] != null
+          ? CartQuoteModel._toDouble(json['offer_min_gross_subtotal'])
+          : null,
+      offerDiscountType: json['offer_discount_type']?.toString(),
+      offerDiscountValue: json['offer_discount_value'] != null
+          ? CartQuoteModel._toDouble(json['offer_discount_value'])
+          : null,
+      offerApplied: json['offer_applied'] == true,
+      offerMessage: json['offer_message']?.toString(),
+      shippingFeeOriginal:
+          CartQuoteModel._toDouble(json['shipping_fee_original']),
+      shippingDiscountAmount:
+          CartQuoteModel._toDouble(json['shipping_discount_amount']),
+      shippingFeeFinal: CartQuoteModel._toDouble(json['shipping_fee_final']),
+      currencyCode: (json['currency_code'] ?? 'YER').toString(),
+      currencySymbol: (json['currency_symbol'] ?? 'ر.ي').toString(),
+    );
+  }
+}
+
+/// سياسة الدفع عند الاستلام المقررة من السيرفر للعميل الحالي
+class CartPaymentPolicyModel {
+  const CartPaymentPolicyModel({
+    required this.cashOnDeliveryAllowed,
+    this.reasonCode,
+    this.message,
+  });
+
+  final bool cashOnDeliveryAllowed;
+  final String? reasonCode;
+  final String? message;
+
+  factory CartPaymentPolicyModel.fromJson(Map<String, dynamic> json) {
+    return CartPaymentPolicyModel(
+      cashOnDeliveryAllowed: json['cash_on_delivery_allowed'] != false,
+      reasonCode: json['reason_code']?.toString(),
+      message: json['message']?.toString(),
     );
   }
 }

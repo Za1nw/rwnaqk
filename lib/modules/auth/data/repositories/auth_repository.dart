@@ -1,6 +1,5 @@
 import 'package:rwnaqk_frontend/modules/auth/controllers/login_service.dart';
 import 'package:rwnaqk_frontend/modules/customer/data/models/customer_model.dart';
-import 'package:rwnaqk_frontend/modules/customer/data/models/passkey_model.dart';
 import 'package:rwnaqk_frontend/modules/customer/data/models/user_session_model.dart';
 
 /// عقد مستودع المصادقة النقي
@@ -72,21 +71,5 @@ abstract class IAuthRepository {
   Future<void> revokeSession(int id);
 
   Future<void> revokeOtherSessions();
-
-  Future<List<PasskeyModel>> getPasskeys();
-
-  Future<PasskeyModel> storePasskey({
-    required String name,
-    String? credentialId,
-    Map<String, dynamic>? credential,
-  });
-
-  Future<LoginResult> passkeyLogin({
-    required String credentialId,
-    String? secret,
-    String? email,
-  });
-
-  Future<void> deletePasskey(int id);
 }
 

@@ -96,6 +96,20 @@ class RateLimitException extends ApiException {
   });
 }
 
+/// استثناء فشل التحقق من أمان التطبيق (Firebase App Check)
+class AppCheckException extends ApiException {
+  const AppCheckException({
+    super.message = 'تعذّر التحقق من أمان التطبيق، يرجى إعادة المحاولة',
+    super.statusCode,
+    super.rawResponse,
+    this.errorCode = 'APP_CHECK_INVALID_TOKEN',
+    this.isLocal = false,
+  });
+
+  final String errorCode;
+  final bool isLocal;
+}
+
 /// استثناء أخطاء الخادم الداخلية (500/502/503/504 Server Errors)
 class ServerException extends ApiException {
   const ServerException({

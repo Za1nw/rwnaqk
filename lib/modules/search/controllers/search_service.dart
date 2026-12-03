@@ -1,22 +1,12 @@
-﻿import 'package:rwnaqk_frontend/core/utils/app_mock_product_utils.dart';
 import 'package:rwnaqk_frontend/modules/home/data/models/home_product_item.dart';
 
 class SearchService {
-  List<String> initialHistory() {
-    return ['Socks', 'Red Dress', 'Sunglasses', 'Mustard Pants', '80-s Skirt'];
-  }
+  List<String> initialHistory() => const [];
 
-  List<String> initialRecommendations() {
-    return ['Skirt', 'Accessories', 'Black T-Shirt', 'Jeans', 'White Shoes'];
-  }
+  List<String> initialRecommendations() => const [];
 
   List<HomeProductItem> sampleProducts(int count, {required int seed}) {
-    return AppMockProductUtils.buildProducts(
-      count,
-      seed: seed,
-      basePrice: 12,
-      discountBuilder: (index) => index % 4 == 0 ? 15 : null,
-    );
+    return const [];
   }
 
   List<HomeProductItem> runLocalSearch({

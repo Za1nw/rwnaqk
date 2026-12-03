@@ -15,6 +15,68 @@ import 'package:rwnaqk_frontend/routes/app_route_args.dart';
 import 'package:rwnaqk_frontend/routes/app_routes.dart';
 
 // ==========================================
+// NAVIGATION HELPER FOR POST-AUTH FLOWS
+// ==========================================
+
+void _navigateAfterSuccessfulAuth({Map<String, dynamic>? initialArgs}) {
+  final currentArgs = initialArgs ??
+      (AppNav.currentArguments is Map<String, dynamic>
+          ? AppNav.currentArguments as Map<String, dynamic>
+          : null);
+
+  final rawReturnRoute = currentArgs?[AppRouteArgs.returnRoute] as String?;
+  final returnArgs = currentArgs?[AppRouteArgs.returnArgs];
+
+  final safeReturnRoute = _sanitizeReturnRoute(rawReturnRoute);
+
+  if (safeReturnRoute != null && safeReturnRoute != AppRoutes.main) {
+    AppNav.offAllNamed(safeReturnRoute, arguments: returnArgs);
+  } else {
+    AppNav.offAllNamed(AppRoutes.main);
+  }
+}
+
+String? _sanitizeReturnRoute(String? route) {
+  if (route == null || route.isEmpty) return null;
+
+  if (route.contains('://') || route.startsWith('//') || route.startsWith('javascript:')) {
+    return null;
+  }
+
+  const safeRoutes = {
+    AppRoutes.cart,
+    AppRoutes.payment,
+    AppRoutes.orderConfirmation,
+    AppRoutes.orders,
+    AppRoutes.orderDetails,
+    AppRoutes.orderTracking,
+    AppRoutes.addresses,
+    AppRoutes.profile,
+    AppRoutes.editProfile,
+    AppRoutes.passwordAndSecurity,
+    AppRoutes.twoFactorAndPasskeys,
+    AppRoutes.home,
+    AppRoutes.search,
+    AppRoutes.searchResults,
+    AppRoutes.flashSale,
+    AppRoutes.product,
+    AppRoutes.reviews,
+    AppRoutes.listing,
+    AppRoutes.helpCenter,
+    AppRoutes.supportChat,
+    AppRoutes.wishlist,
+    AppRoutes.settings,
+    AppRoutes.main,
+  };
+
+  if (safeRoutes.contains(route)) {
+    return route;
+  }
+
+  return null;
+}
+
+// ==========================================
 // 1. LOGIN FLOW
 // ==========================================
 
@@ -84,8 +146,9 @@ class LoginFormNotifier extends Notifier<LoginFormState> {
     );
   }
 
-  Future<void> login() async {
-    final isValid = formKey.currentState?.validate() ?? false;
+  Future<void> login({GlobalKey<FormState>? key}) async {
+    final activeKey = key ?? formKey;
+    final isValid = activeKey.currentState?.validate() ?? false;
     if (!isValid || state.isLoading) {
       return;
     }
@@ -104,19 +167,31 @@ class LoginFormNotifier extends Notifier<LoginFormState> {
       }
 
       if (result.requiresTwoFactor) {
+        final currentArgs = (AppNav.currentArguments is Map<String, dynamic>)
+            ? AppNav.currentArguments as Map<String, dynamic>
+            : null;
+        final rawReturnRoute = currentArgs?[AppRouteArgs.returnRoute] as String?;
+        final returnArgs = currentArgs?[AppRouteArgs.returnArgs];
+        final safeReturnRoute = _sanitizeReturnRoute(rawReturnRoute);
+
         AppNav.toNamed(
           AppRoutes.twoFactorChallenge,
           arguments: <String, dynamic>{
             AppRouteArgs.loginEmail: email,
             AppRouteArgs.loginPassword: password,
             AppRouteArgs.target: email,
+            if (safeReturnRoute != null) ...{
+              AppRouteArgs.returnRoute: safeReturnRoute,
+            },
+            if (returnArgs != null) ...{
+              AppRouteArgs.returnArgs: returnArgs,
+            },
           },
         );
         return;
       }
 
       if (result.requiresEmailVerification) {
-        AppNotifier.success(Tk.loginVerifyEmailHint);
         AppNav.offAllNamed(
           AppRoutes.emailVerify,
           arguments: <String, dynamic>{'email': email},
@@ -132,8 +207,7 @@ class LoginFormNotifier extends Notifier<LoginFormState> {
         );
       }
 
-      AppNotifier.success(Tk.loginSuccess);
-      AppNav.offAllNamed(AppRoutes.main);
+      _navigateAfterSuccessfulAuth();
     } catch (error) {
       AppNotifier.errorFrom(error);
       state = state.copyWith(errorMessage: ApiErrorUtils.toMessage(error));
@@ -156,7 +230,6 @@ class LoginFormNotifier extends Notifier<LoginFormState> {
       if (!isAvailable) {
         if (AppEnv.enableMockData) {
           ref.read(authSessionProvider.notifier).enterGuestMode();
-          AppNotifier.success('تم تسجيل الدخول السريع (الوضع التجريبي)');
           AppNav.offAllNamed(AppRoutes.main);
           return;
         }
@@ -166,17 +239,10 @@ class LoginFormNotifier extends Notifier<LoginFormState> {
         return;
       }
 
-      // 2. فحص وجود تسجيل بيومتري مسبق
-      final hasRegistration = await bioService.hasSavedBiometricRegistration();
-      final credentialId = await bioService.getSavedCredentialId();
-      final secret = await bioService.getSavedCredentialSecret();
-      final savedEmail = await bioService.getSavedBiometricEmail();
+      // 2. فحص وجود جلسة بيومترية محلية محفوظة مسبقاً
+      final savedToken = await bioService.getSavedBiometricToken();
 
-      final inputEmail = emailController.text.trim();
-      final inputPassword = passwordController.text;
-
-      // إذا لم يكن هناك تسجيل مسبق ولم يدخل المستخدم بياناته
-      if (!hasRegistration && (inputEmail.isEmpty || inputPassword.isEmpty)) {
+      if (savedToken == null || savedToken.isEmpty) {
         if (AppEnv.enableMockData) {
           final authenticated = await bioService.authenticate(
             reason:
@@ -184,7 +250,6 @@ class LoginFormNotifier extends Notifier<LoginFormState> {
           );
           if (!authenticated) return;
           ref.read(authSessionProvider.notifier).enterGuestMode();
-          AppNotifier.success('تم تسجيل الدخول بالبصمة بنجاح');
           AppNav.offAllNamed(AppRoutes.main);
           return;
         }
@@ -205,64 +270,35 @@ class LoginFormNotifier extends Notifier<LoginFormState> {
         return;
       }
 
-      // 4. تسجيل الدخول عبر مفتاح المرور والاعتماد البيومتري في الباك إند
-      if (credentialId != null && credentialId.isNotEmpty) {
-        final authRepo = ref.read(authRepositoryProvider);
-        try {
-          final result = await authRepo.passkeyLogin(
-            credentialId: credentialId,
-            secret: secret,
-            email: savedEmail ?? (inputEmail.isNotEmpty ? inputEmail : null),
-          );
+      // 4. استعادة الجلسة والتحقق من صلاحية التوكن المحفوظ
+      final storage = ref.read(authTokenStorageProvider);
+      await storage.writeToken(savedToken);
+      final authRepo = ref.read(authRepositoryProvider);
 
-          if (result.token != null && result.token!.isNotEmpty) {
-            await bioService.saveBiometricSession(
-              token: result.token!,
-              email: result.customer?.email ?? savedEmail ?? inputEmail,
-            );
-
-            ref.read(authSessionProvider.notifier).startSession(
-                  accessToken: result.token!,
-                  customerPayload: result.customer,
-                );
-
-            AppNotifier.success('أهلاً بك مجدداً، تم تسجيل الدخول بنجاح');
-            AppNav.offAllNamed(AppRoutes.main);
-            return;
-          }
-        } catch (e) {
-          debugPrint(
-              '[LoginFormNotifier] passkeyLogin error, trying fallback token: $e');
-        }
-      }
-
-      // 5. محاولة احتياطية عبر التوكن المحفوظ مسبقاً
-      final savedToken = await bioService.getSavedBiometricToken();
-      if (savedToken != null && savedToken.isNotEmpty) {
-        final storage = ref.read(authTokenStorageProvider);
-        await storage.writeToken(savedToken);
-        final authRepo = ref.read(authRepositoryProvider);
-
-        try {
-          final customer = await authRepo.me();
-          if (customer.isBanned == true) {
-            ref
-                .read(authSessionProvider.notifier)
-                .markAsBanned(customerPayload: customer);
-            return;
-          }
-
-          ref.read(authSessionProvider.notifier).startSession(
-                accessToken: savedToken,
-                customerPayload: customer,
-              );
-          AppNotifier.success('أهلاً بك مجدداً، تم تسجيل الدخول بنجاح');
-          AppNav.offAllNamed(AppRoutes.main);
+      try {
+        final customer = await authRepo.me();
+        if (customer.isBanned == true) {
+          ref
+              .read(authSessionProvider.notifier)
+              .markAsBanned(customerPayload: customer);
           return;
-        } catch (_) {}
+        }
+
+        ref.read(authSessionProvider.notifier).startSession(
+              accessToken: savedToken,
+              customerPayload: customer,
+            );
+        AppNav.offAllNamed(AppRoutes.main);
+        return;
+      } catch (e, st) {
+        debugPrint('[LoginFormNotifier] Error restoring biometric session token: $e\n$st');
+        await storage.clearToken();
+        AppNotifier.error('انتهت صلاحية جلسة البصمة المحفوظة، يرجى تسجيل الدخول بكلمة المرور مجدداً.');
       }
 
       // 6. إذا قام المستخدم بكتابة بيانات الحساب
+      final inputEmail = emailController.text.trim();
+      final inputPassword = passwordController.text;
       if (inputEmail.isNotEmpty && inputPassword.isNotEmpty) {
         await login();
         return;
@@ -479,7 +515,6 @@ class RegisterFormNotifier extends Notifier<RegisterFormState> {
       }
 
       if (result.requiresEmailVerification) {
-        AppNotifier.success(Tk.registerVerifyEmailHint);
         AppNav.offAllNamed(
           AppRoutes.emailVerify,
           arguments: <String, dynamic>{'email': emailController.text.trim()},
@@ -487,7 +522,6 @@ class RegisterFormNotifier extends Notifier<RegisterFormState> {
         return;
       }
 
-      AppNotifier.success(Tk.registerSuccess);
       AppNav.offAllNamed(AppRoutes.main);
     } catch (error) {
       AppNotifier.errorFrom(error);
@@ -640,8 +674,9 @@ class ForgotPasswordFlowNotifier extends Notifier<ForgotPasswordFlowState> {
     }
   }
 
-  Future<void> resetPassword({required String code}) async {
-    final isValid = resetFormKey.currentState?.validate() ?? false;
+  Future<void> resetPassword({required String code, GlobalKey<FormState>? key}) async {
+    final activeKey = key ?? resetFormKey;
+    final isValid = activeKey.currentState?.validate() ?? false;
     final pwd = passwordController.text;
     final confirm = confirmPasswordController.text;
 
@@ -785,7 +820,6 @@ class TwoFactorChallengeFlowNotifier
       }
 
       if (result.requiresEmailVerification) {
-        AppNotifier.success(Tk.loginVerifyEmailHint);
         AppNav.offAllNamed(
           AppRoutes.emailVerify,
           arguments: <String, dynamic>{'email': loginEmail},
@@ -803,8 +837,7 @@ class TwoFactorChallengeFlowNotifier
         } catch (_) {}
       }
 
-      AppNotifier.success(Tk.loginSuccess);
-      AppNav.offAllNamed(AppRoutes.main);
+      _navigateAfterSuccessfulAuth();
     } catch (error) {
       AppNotifier.errorFrom(error);
       state = state.copyWith(

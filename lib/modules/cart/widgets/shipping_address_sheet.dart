@@ -5,6 +5,7 @@ import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:rwnaqk_frontend/core/widgets/app_button.dart';
 import 'package:rwnaqk_frontend/core/widgets/app_input_field.dart';
 import 'package:rwnaqk_frontend/core/widgets/app_select_field.dart';
+import 'package:rwnaqk_frontend/modules/customer/widgets/addresses/customer_address_editor_sheet.dart';
 
 enum EditSection { shipping, contact }
 
@@ -72,20 +73,16 @@ class ShippingAddressSheet extends StatefulWidget {
     required ValueChanged<String?> onCountryChanged,
     required VoidCallback onSave,
   }) {
-    return showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => ShippingAddressSheet(
-        section: EditSection.shipping,
-        addressController: addressController,
-        cityController: cityController,
-        postcodeController: postcodeController,
-        country: country,
-        countries: countries,
-        onCountryChanged: onCountryChanged,
-        onSave: onSave,
-      ),
+    // توجيه تلقائي وآمن للاستمارة المتكاملة المدعومة بالخريطة والـ Geo
+    return CustomerAddressEditorSheet.show(
+      context,
+      onSave: (address) async {
+        addressController.text = address.address;
+        cityController.text = address.city;
+        postcodeController.text = address.postcode;
+        onSave();
+        return true;
+      },
     );
   }
 

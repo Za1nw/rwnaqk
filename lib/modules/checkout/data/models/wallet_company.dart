@@ -4,9 +4,15 @@ import 'package:rwnaqk_frontend/modules/checkout/data/models/wallet_transfer_acc
 class WalletCompany {
   final String name;
   final String? assetPath;
+  final String? logoUrl;
   final IconData? icon;
 
-  const WalletCompany({required this.name, this.assetPath, this.icon});
+  const WalletCompany({
+    required this.name,
+    this.assetPath,
+    this.logoUrl,
+    this.icon,
+  });
 
   factory WalletCompany.fromTransferAccount(
     WalletTransferAccount account, {
@@ -15,6 +21,7 @@ class WalletCompany {
     return WalletCompany(
       name: account.companyName,
       assetPath: assetPath,
+      logoUrl: account.logoUrl,
       icon: account.icon,
     );
   }

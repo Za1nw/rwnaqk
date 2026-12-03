@@ -154,55 +154,68 @@ class OrdersService {
     }
   }
 
-  /// بناء خطوات التتبع الزمني للطلب
+  /// بناء خطوات التتبع الزمني للطلب اعتماداً على timeline الحقيقي من الخادم أولاً
   List<OrderStatusStep> buildTrackingSteps(OrderModel order) {
-    final now = order.createdAt;
+    final serverTimeline = order.details?.timeline ?? const [];
+    if (serverTimeline.isNotEmpty) {
+      return serverTimeline
+          .map(
+            (entry) => OrderStatusStep(
+              key: entry.statusTo,
+              title: entry.statusTo,
+              subtitle: entry.note,
+              time: entry.createdAt,
+            ),
+          )
+          .toList(growable: false);
+    }
 
-    if (order.status == 'canceled') {
+    final normalized = order.status.trim().toLowerCase();
+    if (normalized == 'cancelled' ||
+        normalized == 'canceled' ||
+        normalized == 'returned') {
       return [
         OrderStatusStep(
-          key: 'pending',
-          title: Tk.ordersTimelinePending,
-          time: now,
+          key: 'order_placed',
+          title: 'order_placed',
+          time: order.createdAt,
         ),
         OrderStatusStep(
-          key: 'canceled',
-          title: Tk.ordersTimelineCanceled,
-          subtitle: Tk.ordersTimelineCanceledSubtitle,
-          time: now.add(const Duration(minutes: 45)),
+          key: normalized,
+          title: normalized,
         ),
+      ];
+    }
+
+    if (normalized == 'pending_coordination') {
+      return [
+        OrderStatusStep(
+          key: 'pending_coordination',
+          title: 'pending_coordination',
+          time: order.createdAt,
+        ),
+        const OrderStatusStep(key: 'order_placed', title: 'order_placed'),
+        const OrderStatusStep(key: 'confirmed', title: 'confirmed'),
+        const OrderStatusStep(key: 'shipped', title: 'shipped'),
+        const OrderStatusStep(key: 'delivered', title: 'delivered'),
       ];
     }
 
     return [
       OrderStatusStep(
-        key: 'pending',
-        title: Tk.ordersTimelinePending,
-        time: now,
+        key: 'order_placed',
+        title: 'order_placed',
+        time: order.createdAt,
       ),
-      OrderStatusStep(
-        key: 'confirmed',
-        title: Tk.ordersTimelineConfirmed,
-        time: now.add(const Duration(hours: 1)),
-      ),
-      OrderStatusStep(
-        key: 'shipped',
-        title: Tk.ordersTimelineShipped,
-        time: order.status == 'shipped' || order.status == 'delivered'
-            ? now.add(const Duration(hours: 3))
-            : null,
-      ),
-      OrderStatusStep(
-        key: 'delivered',
-        title: Tk.ordersTimelineDelivered,
-        time: order.status == 'delivered'
-            ? now.add(const Duration(days: 1, hours: 2))
-            : null,
-      ),
+      const OrderStatusStep(key: 'confirmed', title: 'confirmed'),
+      const OrderStatusStep(key: 'processing', title: 'processing'),
+      const OrderStatusStep(key: 'packed', title: 'packed'),
+      const OrderStatusStep(key: 'shipped', title: 'shipped'),
+      const OrderStatusStep(key: 'delivered', title: 'delivered'),
     ];
   }
 
-  /// بناء تفاصيل الطلب الاحتياطية في حال لم تكن معبأة
+  /// بناء تفاصيل الطلب الاحتياطية في حال لم تُجلب تفاصيل الخادم بعد (دون أي بيانات تواصل وهمية)
   OrderDetailsModel buildOrderDetails(OrderModel order) {
     if (order.details != null) {
       return order.details!;
@@ -211,8 +224,8 @@ class OrdersService {
     return OrderDetailsModel(
       items: [
         OrderDetailsItem(
-          title: 'منتج من رَوْنَقُك',
-          subtitle: 'طلب رقم ${order.id}',
+          title: 'طلب رقم ${order.id}',
+          subtitle: '',
           quantity: order.itemsCount,
           unitPrice:
               order.total / (order.itemsCount <= 0 ? 1 : order.itemsCount),
@@ -220,11 +233,16 @@ class OrdersService {
       ],
       subtotal: order.total,
       shippingFee: 0,
-      shippingMethodKey: Tk.cartShippingStandardTitle,
-      paymentMethodKey: Tk.cartPaymentCodTitle,
-      deliveryName: order.deliveryName ?? 'أحمد الحكيمي',
-      deliveryPhone: order.deliveryPhone ?? '+967 770 245 819',
-      addressLine: order.addressLine ?? 'صنعاء، اليمن',
+      shippingMethodKey: '',
+      paymentMethodKey: order.paymentMethod ?? '',
+      deliveryName: order.deliveryName ?? '',
+      deliveryPhone: order.deliveryPhone ?? '',
+      addressLine: order.addressLine ?? '',
+      orderId: order.orderId,
+      orderGroupId: order.orderGroupId,
+      orderCode: order.orderCode,
+      deliveryStatus: order.status,
+      paymentStatus: order.paymentStatus,
     );
   }
 }

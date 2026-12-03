@@ -1,0 +1,842 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
+import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
+import 'package:rwnaqk_frontend/core/services/auth/providers/auth_session_providers.dart';
+import 'package:rwnaqk_frontend/core/utils/app_money_utils.dart';
+import 'package:rwnaqk_frontend/modules/cart/data/models/cart_quote_model.dart';
+import 'package:rwnaqk_frontend/modules/cart/providers/cart_providers.dart';
+import 'package:rwnaqk_frontend/modules/cart/widgets/address_section.dart';
+import 'package:rwnaqk_frontend/modules/cart/widgets/cart_checkout_stepper.dart';
+import 'package:rwnaqk_frontend/modules/cart/widgets/cart_total_bar.dart';
+import 'package:rwnaqk_frontend/modules/checkout/providers/checkout_providers.dart';
+import 'package:rwnaqk_frontend/modules/customer/providers/addresses_providers.dart';
+import 'package:rwnaqk_frontend/modules/customer/data/models/shipping_address.dart';
+import 'package:rwnaqk_frontend/routes/app_routes.dart';
+
+/// المرحلة الثانية: اختيار عنوان التوصيل ونوع الخدمة.
+class ShippingScreen extends ConsumerStatefulWidget {
+  const ShippingScreen({super.key});
+
+  @override
+  ConsumerState<ShippingScreen> createState() => _ShippingScreenState();
+}
+
+class _ShippingScreenState extends ConsumerState<ShippingScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref
+          .read(checkoutFlowProvider.notifier)
+          .setCustomCoordinationAccepted(false);
+      final session = ref.read(authSessionProvider);
+      if (!session.isAuthenticated || session.isGuest) return;
+      unawaited(
+        ref.read(addressesProvider.notifier).loadAddresses().catchError((
+          Object error,
+        ) {
+          debugPrint('[ShippingScreen] Failed to load addresses: $error');
+          return const <ShippingAddress>[];
+        }),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cart = ref.watch(cartProvider);
+    final quote = ref.watch(cartQuoteProvider);
+    final addresses = ref.watch(addressesProvider);
+    final checkout = ref.watch(checkoutFlowProvider);
+    final address =
+        ref.watch(selectedAddressProvider) ?? ref.watch(defaultAddressProvider);
+    final addressId = int.tryParse(address?.id.trim() ?? '');
+    final options = quote.deliveryOptions;
+    final selected = quote.deliveryOptions
+        .cast<CartDeliveryOptionModel?>()
+        .firstWhere(
+          (option) => option?.code == quote.deliveryTypeCode,
+          orElse: () => quote.selectedDeliveryType,
+        );
+    final hasSelection =
+        selected != null &&
+        options.any((option) => option.code == selected.code);
+    final canContinue =
+        cart.isNotEmpty &&
+        addressId != null &&
+        addressId > 0 &&
+        quote.isValid &&
+        (quote.isCustomCoordination
+            ? checkout.customCoordinationAccepted
+            : hasSelection);
+
+    final netProducts = quote.isValid ? quote.netSubtotal : cart.subtotal;
+    final couponDiscount = quote.isValid ? quote.discountAmount : 0.0;
+    final estimate = quote.isValid
+        ? quote.grandTotal
+        : (netProducts - couponDiscount).clamp(0.0, double.infinity);
+
+    return Scaffold(
+      backgroundColor: context.isDark
+          ? BrandColors.deepNight
+          : const Color(0xFFFBF8FA),
+      bottomNavigationBar: CartTotalBar(
+        total: estimate,
+        enabled: canContinue && !quote.isLoading,
+        totalLabel: quote.isCustomCoordination
+            ? 'صافي المنتجات مؤقتاً'
+            : (quote.isValid ? 'الإجمالي التقديري' : 'صافي المنتجات'),
+        helperText: quote.isCustomCoordination
+            ? 'رسوم التوصيل غير مضافة؛ ستتواصل الإدارة معك بشأنها'
+            : (quote.isValid
+                  ? 'معاينة من الأسعار المحمّلة؛ يعتمد الخادم السعر عند التأكيد'
+                  : 'اختر العنوان لعرض الأسعار المتاحة'),
+        checkoutText: 'متابعة للدفع',
+        checkoutIcon: Icons.arrow_forward_rounded,
+        onCheckout: () {
+          if (canContinue) AppNav.toNamed(AppRoutes.payment);
+        },
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            _ShippingHeader(onBack: () => Navigator.of(context).maybePop()),
+            const CartCheckoutStepper(currentStep: 2),
+            if (quote.isLoading) const LinearProgressIndicator(minHeight: 2),
+            Expanded(
+              child: cart.isEmpty
+                  ? const Center(child: Text('السلة فارغة'))
+                  : ListView(
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        16,
+                        12,
+                        16,
+                        120,
+                      ),
+                      children: [
+                        AddressSection(
+                          title: 'عنوان التوصيل',
+                          address: address?.formatted ?? '',
+                          onEdit: () => _showAddressPicker(context, ref),
+                          allowAddWhenEmpty: true,
+                          emptyHint: 'اختر عنوان التوصيل أو أضف عنواناً',
+                        ),
+                        const SizedBox(height: 20),
+                        _SectionTitle(
+                          title: quote.isCustomCoordination
+                              ? 'خدمة التوصيل إلى منطقتك'
+                              : 'شركات التوصيل وأنواع الخدمة',
+                        ),
+                        const SizedBox(height: 10),
+                        if (addressId == null || addressId <= 0)
+                          const _NoticeCard(
+                            message: 'حدد عنواناً صالحاً لعرض خيارات التوصيل.',
+                          )
+                        else if (quote.isCustomCoordination) ...[
+                          _CustomCoordinationCard(
+                            city: address?.city ?? '',
+                            checked: checkout.customCoordinationAccepted,
+                            onChanged: (value) => ref
+                                .read(checkoutFlowProvider.notifier)
+                                .setCustomCoordinationAccepted(value),
+                          ),
+                          if (options.isNotEmpty) ...[
+                            const SizedBox(height: 16),
+                            const _SectionTitle(
+                              title: 'أو اختر خيار توصيل ثابت متاح يدوياً',
+                            ),
+                            const SizedBox(height: 8),
+                            _CarrierGroupedList(
+                              options: options,
+                              selected: selected,
+                              onSelect: (option) => ref
+                                  .read(cartQuoteProvider.notifier)
+                                  .selectDeliveryType(
+                                    option,
+                                    addressId: addressId,
+                                  ),
+                            ),
+                          ],
+                        ] else if (quote.isFailed)
+                          _RetryCard(
+                            message:
+                                quote.errorMessage ??
+                                'تعذر تحميل خيارات التوصيل.',
+                            onRetry: () => ref
+                                .read(cartQuoteProvider.notifier)
+                                .ensureFreshQuote(addressId: addressId),
+                          )
+                        else if (options.isEmpty && !quote.isLoading)
+                          const _NoticeCard(
+                            message:
+                                'لا تتوفر خيارات توصيل لهذا العنوان حالياً.',
+                          )
+                        else
+                          _CarrierGroupedList(
+                            options: options,
+                            selected: selected,
+                            onSelect: (option) => ref
+                                .read(cartQuoteProvider.notifier)
+                                .selectDeliveryTypeLocally(option),
+                          ),
+                        const SizedBox(height: 18),
+                        _ShippingInvoice(
+                          products: netProducts,
+                          coupon: couponDiscount,
+                          shipping: quote.isValid && !quote.isCustomCoordination
+                              ? quote.shippingFee
+                              : null,
+                          total: quote.isValid && !quote.isCustomCoordination
+                              ? quote.grandTotal
+                              : null,
+                          isLoading: quote.isLoading,
+                          isCustomCoordination: quote.isCustomCoordination,
+                        ),
+                        if (addresses.errorMessage != null) ...[
+                          const SizedBox(height: 12),
+                          const _NoticeCard(
+                            message: 'تعذر تحميل العناوين المحفوظة.',
+                          ),
+                        ],
+                      ],
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showAddressPicker(BuildContext context, WidgetRef ref) async {
+    final notifier = ref.read(addressesProvider.notifier);
+    final state = ref.read(addressesProvider);
+    var addressList = state.addresses;
+    if (addressList.isEmpty) {
+      try {
+        addressList = await notifier.loadAddresses();
+      } catch (_) {
+        // The screen remains usable through the address management route.
+      }
+    }
+    if (!context.mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(sheetContext).height * .72,
+        ),
+        decoration: BoxDecoration(
+          color: sheetContext.card,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text(
+                'اختر عنوان التوصيل',
+                style: TextStyle(
+                  color: sheetContext.foreground,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w900,
+                  fontFamily: 'Cairo',
+                ),
+              ),
+              const SizedBox(height: 12),
+              for (final item in addressList)
+                Material(
+                  color: sheetContext.card,
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      item.id ==
+                              (ref.read(selectedAddressProvider)?.id ??
+                                  ref.read(defaultAddressProvider)?.id)
+                          ? Icons.check_circle
+                          : Icons.location_on_outlined,
+                      color:
+                          item.id ==
+                              (ref.read(selectedAddressProvider)?.id ??
+                                  ref.read(defaultAddressProvider)?.id)
+                          ? (sheetContext.isDark
+                                ? BrandColors.gold
+                                : BrandColors.burgundy)
+                          : sheetContext.mutedForeground,
+                    ),
+                    title: Text(
+                      item.label?.trim().isNotEmpty == true
+                          ? item.label!.trim()
+                          : (item.city.isEmpty ? 'عنوان محفوظ' : item.city),
+                    ),
+                    subtitle: Text(
+                      item.formatted,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    onTap: () {
+                      ref
+                          .read(checkoutFlowProvider.notifier)
+                          .setCustomCoordinationAccepted(false);
+                      notifier.selectAddress(item.id);
+                      Navigator.of(sheetContext).pop();
+                    },
+                  ),
+                ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () {
+                  Navigator.of(sheetContext).pop();
+                  AppNav.toNamed(AppRoutes.addresses);
+                },
+                icon: const Icon(Icons.add_location_alt_outlined),
+                label: const Text('إدارة العناوين / إضافة عنوان'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CarrierGroupedList extends StatelessWidget {
+  const _CarrierGroupedList({
+    required this.options,
+    required this.selected,
+    required this.onSelect,
+  });
+
+  final List<CartDeliveryOptionModel> options;
+  final CartDeliveryOptionModel? selected;
+  final ValueChanged<CartDeliveryOptionModel> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final groups = <String, List<CartDeliveryOptionModel>>{};
+    for (final option in options) {
+      final key = option.logisticName.trim().isEmpty
+          ? option.displayName
+          : option.logisticName;
+      groups.putIfAbsent(key, () => []).add(option);
+    }
+    final cheapest = options.isEmpty
+        ? null
+        : options.reduce(
+            (a, b) => a.shippingFeeFinal <= b.shippingFeeFinal ? a : b,
+          );
+    final fastest = options.isEmpty
+        ? null
+        : options.reduce((a, b) => _duration(a) <= _duration(b) ? a : b);
+
+    return Column(
+      children: [
+        for (final entry in groups.entries) ...[
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: context.card,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: context.isDark
+                    ? AppColors.borderDark
+                    : const Color(0xFFEDE3EA),
+              ),
+              boxShadow: context.isDark
+                  ? const []
+                  : [
+                      BoxShadow(
+                        color: BrandColors.burgundy.withValues(alpha: .04),
+                        blurRadius: 10,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  entry.key,
+                  style: TextStyle(
+                    color: context.foreground,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 15,
+                    fontFamily: 'Cairo',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (entry.value.length <= 3)
+                  for (final option in entry.value)
+                    _DeliveryOptionTile(
+                      option: option,
+                      selected: selected?.code == option.code,
+                      cheapest: cheapest?.code == option.code,
+                      fastest: fastest?.code == option.code,
+                      onTap: () => onSelect(option),
+                    )
+                else ...[
+                  if (selected != null &&
+                      entry.value.any((e) => e.code == selected!.code))
+                    _DeliveryOptionTile(
+                      option: selected!,
+                      selected: true,
+                      cheapest: cheapest?.code == selected!.code,
+                      fastest: fastest?.code == selected!.code,
+                      onTap: () => _showOptions(context, entry.value),
+                    ),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: TextButton(
+                      onPressed: () => _showOptions(context, entry.value),
+                      child: const Text('عرض جميع الأنواع'),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  static int _duration(CartDeliveryOptionModel option) =>
+      option.minDuration > 0 ? option.minDuration : 1 << 30;
+
+  void _showOptions(BuildContext context, List<CartDeliveryOptionModel> items) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        decoration: BoxDecoration(
+          color: ctx.card,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        child: SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.all(16),
+            children: [
+              for (final item in items)
+                _DeliveryOptionTile(
+                  option: item,
+                  selected: selected?.code == item.code,
+                  cheapest: false,
+                  fastest: false,
+                  onTap: () {
+                    onSelect(item);
+                    Navigator.of(ctx).pop();
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DeliveryOptionTile extends StatelessWidget {
+  const _DeliveryOptionTile({
+    required this.option,
+    required this.selected,
+    required this.cheapest,
+    required this.fastest,
+    required this.onTap,
+  });
+  final CartDeliveryOptionModel option;
+  final bool selected;
+  final bool cheapest;
+  final bool fastest;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = context.isDark ? BrandColors.gold : BrandColors.burgundy;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 7),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: selected
+              ? (context.isDark
+                    ? const Color(0xFF2F1729)
+                    : const Color(0xFFFCF2F7))
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected
+                ? accent
+                : (context.isDark
+                      ? AppColors.borderDark
+                      : const Color(0xFFEDE3EA)),
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              selected ? Icons.radio_button_checked : Icons.radio_button_off,
+              color: selected ? accent : context.mutedForeground,
+              size: 20,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    option.displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: context.foreground,
+                      fontWeight: FontWeight.w800,
+                      fontFamily: 'Cairo',
+                    ),
+                  ),
+                  Text(
+                    option.formattedDuration,
+                    style: TextStyle(
+                      color: context.mutedForeground,
+                      fontSize: 11,
+                      fontFamily: 'Cairo',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  AppMoneyUtils.riyal(option.shippingFeeFinal),
+                  style: TextStyle(
+                    color: context.foreground,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 12,
+                    fontFamily: 'Cairo',
+                  ),
+                ),
+                if (option.shippingFeeOriginal > option.shippingFeeFinal)
+                  Text(
+                    AppMoneyUtils.riyal(option.shippingFeeOriginal),
+                    style: TextStyle(
+                      color: context.mutedForeground,
+                      fontSize: 10,
+                      decoration: TextDecoration.lineThrough,
+                      fontFamily: 'Cairo',
+                    ),
+                  ),
+              ],
+            ),
+            if (cheapest || fastest) ...[
+              const SizedBox(width: 6),
+              Column(
+                children: [
+                  if (cheapest) const _Badge(text: 'الأوفر'),
+                  if (fastest) const _Badge(text: 'الأسرع'),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Badge extends StatelessWidget {
+  const _Badge({required this.text});
+  final String text;
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.symmetric(vertical: 1),
+    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+    decoration: BoxDecoration(
+      color: context.isDark
+          ? BrandColors.gold.withValues(alpha: .15)
+          : BrandColors.burgundy.withValues(alpha: .08),
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: Text(
+      text,
+      style: TextStyle(
+        fontSize: 9,
+        color: context.isDark ? BrandColors.gold : BrandColors.burgundy,
+        fontWeight: FontWeight.w800,
+        fontFamily: 'Cairo',
+      ),
+    ),
+  );
+}
+
+class _ShippingInvoice extends StatelessWidget {
+  const _ShippingInvoice({
+    required this.products,
+    required this.coupon,
+    required this.shipping,
+    required this.total,
+    required this.isLoading,
+    required this.isCustomCoordination,
+  });
+  final double products;
+  final double coupon;
+  final double? shipping;
+  final double? total;
+  final bool isLoading;
+  final bool isCustomCoordination;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: context.card,
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(
+        color: context.isDark ? AppColors.borderDark : const Color(0xFFEDE3EA),
+      ),
+    ),
+    child: Column(
+      children: [
+        _invoiceRow(context, 'صافي المنتجات', products),
+        if (coupon > 0) _invoiceRow(context, 'خصم الكوبون', -coupon),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'رسوم التوصيل',
+                style: TextStyle(
+                  color: context.mutedForeground,
+                  fontFamily: 'Cairo',
+                ),
+              ),
+            ),
+            if (isLoading)
+              const SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            else
+              Text(
+                shipping == null
+                    ? (isCustomCoordination
+                          ? 'يحدَّد بعد تواصل الإدارة معك'
+                          : 'اختر نوع التوصيل')
+                    : AppMoneyUtils.riyal(shipping!),
+                style: TextStyle(
+                  color: context.foreground,
+                  fontWeight: FontWeight.w800,
+                  fontFamily: 'Cairo',
+                ),
+              ),
+          ],
+        ),
+        if (total != null) ...[
+          const Divider(height: 18),
+          _invoiceRow(context, 'الإجمالي التقديري', total!, bold: true),
+        ],
+      ],
+    ),
+  );
+  Widget _invoiceRow(
+    BuildContext context,
+    String label,
+    double value, {
+    bool bold = false,
+  }) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(
+              color: context.mutedForeground,
+              fontFamily: 'Cairo',
+              fontWeight: bold ? FontWeight.w900 : FontWeight.w600,
+            ),
+          ),
+        ),
+        Text(
+          AppMoneyUtils.riyal(value.abs()),
+          style: TextStyle(
+            color: value < 0 ? const Color(0xFF059669) : context.foreground,
+            fontFamily: 'Cairo',
+            fontWeight: bold ? FontWeight.w900 : FontWeight.w700,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _CustomCoordinationCard extends StatelessWidget {
+  const _CustomCoordinationCard({
+    required this.city,
+    required this.checked,
+    required this.onChanged,
+  });
+
+  final String city;
+  final bool checked;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: context.card,
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(
+        color: context.isDark ? AppColors.borderDark : const Color(0xFFEDE3EA),
+      ),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'هذا العنوان خارج نطاق التغطية المعتادة.',
+          style: TextStyle(
+            color: context.foreground,
+            fontWeight: FontWeight.w900,
+            fontFamily: 'Cairo',
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'لن نعرض رسوم توصيل غير مؤكدة. ستتواصل الإدارة معك بخصوص التوصيل إلى '
+          '${city.isEmpty ? 'منطقتك' : city}، وتوضح التكلفة قبل طلب موافقتك عليها.',
+          style: TextStyle(
+            color: context.mutedForeground,
+            fontSize: 12,
+            height: 1.45,
+            fontFamily: 'Cairo',
+          ),
+        ),
+        const SizedBox(height: 8),
+        Material(
+          color: Colors.transparent,
+          child: CheckboxListTile(
+            value: checked,
+            onChanged: (value) => onChanged(value ?? false),
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: const Text(
+              'أوافق على متابعة الطلب والتواصل معي لتحديد رسوم التوصيل قبل اعتمادها.',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _ShippingHeader extends StatelessWidget {
+  const _ShippingHeader({required this.onBack});
+  final VoidCallback onBack;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.fromSTEB(10, 8, 16, 8),
+    child: Row(
+      children: [
+        IconButton(
+          onPressed: onBack,
+          icon: const Icon(Icons.arrow_back_rounded),
+        ),
+        Expanded(
+          child: Text(
+            'العنوان والتوصيل',
+            style: TextStyle(
+              color: context.foreground,
+              fontSize: 17,
+              fontWeight: FontWeight.w900,
+              fontFamily: 'Cairo',
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle({required this.title});
+  final String title;
+  @override
+  Widget build(BuildContext context) => Text(
+    title,
+    style: TextStyle(
+      color: context.foreground,
+      fontSize: 15,
+      fontWeight: FontWeight.w900,
+      fontFamily: 'Cairo',
+    ),
+  );
+}
+
+class _NoticeCard extends StatelessWidget {
+  const _NoticeCard({required this.message});
+  final String message;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: context.card,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(
+        color: context.isDark ? AppColors.borderDark : const Color(0xFFEDE3EA),
+      ),
+    ),
+    child: Text(
+      message,
+      style: TextStyle(color: context.mutedForeground, fontFamily: 'Cairo'),
+    ),
+  );
+}
+
+class _RetryCard extends StatelessWidget {
+  const _RetryCard({required this.message, required this.onRetry});
+  final String message;
+  final VoidCallback onRetry;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: context.card,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(
+        color: context.isDark ? AppColors.borderDark : const Color(0xFFEDE3EA),
+      ),
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            message,
+            style: TextStyle(
+              color: context.mutedForeground,
+              fontFamily: 'Cairo',
+            ),
+          ),
+        ),
+        TextButton(onPressed: onRetry, child: const Text('إعادة المحاولة')),
+      ],
+    ),
+  );
+}

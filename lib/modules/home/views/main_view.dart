@@ -11,23 +11,41 @@ import 'package:rwnaqk_frontend/modules/orders/views/orders_view.dart';
 import 'package:rwnaqk_frontend/modules/wishlist/providers/wishlist_providers.dart';
 import 'package:rwnaqk_frontend/modules/wishlist/views/wishlist_view.dart';
 
-class MainScreen extends ConsumerWidget {
+class MainScreen extends ConsumerStatefulWidget {
   const MainScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MainScreen> createState() => _MainScreenState();
+}
+
+class _MainScreenState extends ConsumerState<MainScreen> {
+  /// مجموعة التبويبات التي زارها المستخدم فقط (التحميل الكسول لمنع طلبات الشبكة وإعادة البناء غير الضرورية عند فتح التطبيق)
+  final Set<int> _activatedTabs = {0};
+
+  @override
+  Widget build(BuildContext context) {
     final currentIndex = ref.watch(mainNavigationProvider);
     final navNotifier = ref.read(mainNavigationProvider.notifier);
 
-    final cartCount = ref.watch(cartProvider).itemCount;
-    final wishlistCount = ref.watch(wishlistProvider).itemCount;
-    final customer = ref.watch(currentCustomerProvider);
+    // تفعيل التبويب المطلوب عند التنقل إليه لأول مرة
+    _activatedTabs.add(currentIndex);
+
+    final cartCount = ref.watch(cartProvider.select((s) => s.itemCount));
+    final wishlistCount = ref.watch(
+      wishlistProvider.select((s) => s.itemCount),
+    );
+    final isAuthenticated =
+        ref.watch(accountViewAccessProvider) ==
+        AccountViewAccessState.authenticated;
+    final customer = isAuthenticated
+        ? ref.watch(currentCustomerProvider)
+        : null;
 
     final pages = [
       const HomeScreen(),
       const WishlistScreen(),
       const OrdersScreen(),
-      const CartScreen(),
+      const CartScreen(hasBottomNav: true),
       const SettingsScreen(),
     ];
 
@@ -36,20 +54,40 @@ class MainScreen extends ConsumerWidget {
     final String displayName = (fullName != null && fullName.isNotEmpty)
         ? fullName
         : ((firstName != null && firstName.isNotEmpty)
-            ? firstName
-            : 'رَوْنَقُك');
+              ? firstName
+              : 'رَوْنَقُك');
 
     return Scaffold(
-      extendBody: true,
-      body: IndexedStack(index: currentIndex, children: pages),
-      bottomNavigationBar: AppBottomNav(
-        currentIndex: currentIndex,
-        onChanged: navNotifier.changeTab,
-        profileName: displayName,
-        profileAvatarPath: '',
-        profileAvatarUrl: customer?.avatarUrl ?? '',
-        cartBadgeCount: cartCount,
-        wishlistBadgeCount: wishlistCount,
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: IndexedStack(
+              index: currentIndex,
+              children: List.generate(
+                pages.length,
+                (index) => _activatedTabs.contains(index)
+                    ? pages[index]
+                    : const SizedBox.shrink(),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: AppBottomNav(
+              currentIndex: currentIndex,
+              onChanged: (index) {
+                navNotifier.changeTab(index);
+              },
+              profileName: displayName,
+              profileAvatarPath: '',
+              profileAvatarUrl: customer?.avatarUrl ?? '',
+              cartBadgeCount: cartCount,
+              wishlistBadgeCount: wishlistCount,
+            ),
+          ),
+        ],
       ),
     );
   }

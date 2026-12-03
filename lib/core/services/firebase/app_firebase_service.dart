@@ -1,0 +1,72 @@
+import 'dart:async';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
+import 'package:rwnaqk_frontend/firebase_options.dart';
+
+import 'firebase_analytics_service.dart';
+import 'firebase_app_check_service.dart';
+import 'firebase_messaging_service.dart';
+
+/// المنسق الرئيسي لتهيئة خدمات Firebase المعتمدة في التطبيق:
+/// 1. Firebase Core (تهيئة عامة بمشروع rwnaqk-516119)
+/// 2. Firebase App Check (حماية التطبيق والتحقق من سلامة البيئة)
+/// 3. Firebase Analytics (تحليلات متوافقة مع الخصوصية دون PII)
+/// 4. Firebase Cloud Messaging (FCM) (إشعارات السيرفر المخصص)
+///
+/// ملاحظة هامة: لا يتضمن Firestore أو Firebase Auth أو Firebase Hosting
+/// حيث يعتمد التطبيق كلياً على سيرفر الباك إند المخصص (Laravel API).
+class AppFirebaseService {
+  const AppFirebaseService._();
+
+  static bool _isInitialized = false;
+
+  static bool get isInitialized => _isInitialized;
+
+  /// تهيئة خدمات Firebase الأساسية وحماية App Check قبل السماح بالطلبات الشبكية
+  static Future<void> initialize() async {
+    if (_isInitialized) return;
+
+    try {
+      // 1. تهيئة Firebase Core بسرعة مع تحديد حد أقصى للانتظار (Timeout)
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      ).timeout(const Duration(seconds: 4));
+
+      // 2. تفعيل Firebase App Check وانتظاره لضمان جاهزية التوكن قبل خروج أي طلب API
+      await FirebaseAppCheckService.instance
+          .initialize()
+          .timeout(const Duration(seconds: 5));
+
+      _isInitialized = true;
+      debugPrint('[AppFirebaseService] Firebase Core & App Check initialized.');
+
+      // 3. تشغيل باقي الخدمات غير الأمنية (Analytics, FCM) بشكل غير متزامن في الخلفية
+      unawaited(_initializeBackgroundServices());
+    } catch (e, stack) {
+      debugPrint('[AppFirebaseService] Firebase initialization warning: $e\n$stack');
+    }
+  }
+
+  /// تهيئة الخدمات الفرعية غير الأمنية في الخلفية (Analytics, FCM) دون تعطيل الإقلاع
+  static Future<void> _initializeBackgroundServices() async {
+    // تهيئة Analytics
+    try {
+      await FirebaseAnalyticsService.instance
+          .logScreenView(screenName: 'app_launch')
+          .timeout(const Duration(seconds: 4));
+    } catch (e) {
+      debugPrint('[AppFirebaseService] Analytics init warning: $e');
+    }
+
+    // تهيئة FCM
+    try {
+      await FirebaseMessagingService.instance
+          .initialize()
+          .timeout(const Duration(seconds: 8));
+    } catch (e) {
+      debugPrint('[AppFirebaseService] FCM init warning: $e');
+    }
+
+    debugPrint('[AppFirebaseService] Background Firebase services processed.');
+  }
+}

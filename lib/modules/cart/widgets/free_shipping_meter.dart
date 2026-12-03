@@ -3,26 +3,35 @@ import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
 import 'package:rwnaqk_frontend/core/utils/app_money_utils.dart';
 
 /// عداد الشحن المجاني التفاعلي (Free Shipping Progress Meter)
-/// يشجع العميل على زيادة قيمة السلة للحصول على التوصيل المجاني.
+/// يعتمد كلياً على الحد القادم من السيرفر وإجمالي السلة قبل الخصومات (`gross_subtotal`).
 class FreeShippingMeter extends StatelessWidget {
-  final double currentSubtotal;
-  final double targetThreshold;
+  final double grossSubtotal;
+  final double? offerThreshold;
+  final String? offerMessage;
+  final bool isOfferApplied;
 
   const FreeShippingMeter({
     super.key,
-    required this.currentSubtotal,
-    this.targetThreshold = 40000, // 40,000 ر.ي كحد أدنى للشحن المجاني
+    required this.grossSubtotal,
+    required this.offerThreshold,
+    this.offerMessage,
+    this.isOfferApplied = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final threshold = offerThreshold;
+    if (threshold == null || threshold <= 0) {
+      return const SizedBox.shrink();
+    }
+
     final isDark = context.isDark;
-    final isFree = currentSubtotal >= targetThreshold;
-    final progress = (currentSubtotal / targetThreshold).clamp(0.0, 1.0);
-    final remaining = (targetThreshold - currentSubtotal).clamp(
-      0,
-      targetThreshold,
-    );
+    final isFree = isOfferApplied || grossSubtotal >= threshold;
+    final progress = (grossSubtotal / threshold).clamp(0.0, 1.0);
+    final remaining = (threshold - grossSubtotal).clamp(0.0, threshold);
+    final freeText = (offerMessage != null && offerMessage!.trim().isNotEmpty)
+        ? offerMessage!.trim()
+        : 'تهانينا! لقد حققت شرط التوصيل المجاني/المخفض لهذا الطلب 🎉';
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -69,8 +78,8 @@ class FreeShippingMeter extends StatelessWidget {
               Expanded(
                 child: Text(
                   isFree
-                      ? 'تهانينا! لقد حصلت على توصيل مجاني لكامل طلبك 🎉'
-                      : 'أضف بـ ${AppMoneyUtils.riyal(remaining)} إضافية لتستمتع بشحن مجاني!',
+                      ? freeText
+                      : 'أضف بـ ${AppMoneyUtils.riyal(remaining)} إضافية للوصول لحد عرض التوصيل!',
                   style: TextStyle(
                     color: isFree
                         ? (isDark

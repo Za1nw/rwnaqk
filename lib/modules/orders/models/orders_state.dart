@@ -71,7 +71,11 @@ class OrdersState {
       case OrdersFilter.all:
         return true;
       case OrdersFilter.active:
-        return s == 'processing' ||
+        return s == 'pending_coordination' ||
+            s == 'order_placed' ||
+            s == 'confirmed' ||
+            s == 'processing' ||
+            s == 'packed' ||
             s == 'pending' ||
             s == 'shipped' ||
             s == 'out_for_delivery';
@@ -80,6 +84,7 @@ class OrdersState {
       case OrdersFilter.canceled:
         return s == 'cancelled' ||
             s == 'canceled' ||
+            s == 'returned' ||
             s == 'refunded' ||
             s == 'failed';
     }

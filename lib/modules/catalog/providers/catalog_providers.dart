@@ -11,19 +11,24 @@ import 'package:rwnaqk_frontend/core/utils/app_filter_utils.dart';
 import 'package:rwnaqk_frontend/core/utils/app_product_utils.dart';
 import 'package:rwnaqk_frontend/core/widgets/dialogs/cart_added_dialog.dart';
 import 'package:rwnaqk_frontend/core/widgets/dialogs/favorite_added_dialog.dart';
+import 'package:rwnaqk_frontend/core/widgets/dialogs/guest_auth_prompt_dialog.dart';
 import 'package:rwnaqk_frontend/core/widgets/feedback/app_toast.dart';
 import 'package:rwnaqk_frontend/modules/cart/providers/cart_providers.dart';
 import 'package:rwnaqk_frontend/modules/catalog/controllers/flash_sale_service.dart';
 import 'package:rwnaqk_frontend/modules/catalog/controllers/product_details_service.dart';
 import 'package:rwnaqk_frontend/modules/catalog/controllers/products_listing_service.dart';
+import 'package:rwnaqk_frontend/modules/catalog/data/models/filter_facets_model.dart';
 import 'package:rwnaqk_frontend/modules/catalog/data/models/product_attribute_group.dart';
 import 'package:rwnaqk_frontend/modules/catalog/data/models/product_review.dart';
+import 'package:rwnaqk_frontend/modules/catalog/data/models/products_models.dart';
 import 'package:rwnaqk_frontend/modules/catalog/data/repositories/products_repository.dart';
 import 'package:rwnaqk_frontend/modules/catalog/models/product_details_state.dart';
 import 'package:rwnaqk_frontend/modules/catalog/models/products_listing_state.dart';
 import 'package:rwnaqk_frontend/modules/catalog/widgets/app_filter_sheet.dart';
 import 'package:rwnaqk_frontend/modules/home/data/models/home_category_item.dart';
 import 'package:rwnaqk_frontend/modules/home/data/models/home_product_item.dart';
+import 'package:rwnaqk_frontend/modules/home/providers/home_providers.dart';
+import 'package:rwnaqk_frontend/modules/wishlist/models/wishlist_state.dart';
 import 'package:rwnaqk_frontend/modules/wishlist/providers/wishlist_providers.dart';
 import 'package:rwnaqk_frontend/routes/app_routes.dart';
 import 'package:share_plus/share_plus.dart';
@@ -44,16 +49,24 @@ final categoriesProvider = FutureProvider<List<HomeCategoryItem>>((ref) async {
   return repo.getCategories();
 });
 
+/// موفر الأبناء المباشرين لفئة محددة في شاشة المنتجات بالاعتماد على الكاش [listingSubcategoriesProvider]
+final listingSubcategoriesProvider = FutureProvider.autoDispose
+    .family<List<CategoryFacetItem>, int>((ref, parentId) async {
+  final repo = ref.watch(productsRepositoryProvider);
+  return AppFilterUtils.loadCategoryLevel(repo, parentId);
+});
+
 /// موفر حالة قائمة المنتجات والكتالوج [productsListingProvider]
 final productsListingProvider =
     NotifierProvider<ProductsListingNotifier, ProductsListingState>(
-  ProductsListingNotifier.new,
-);
+      ProductsListingNotifier.new,
+    );
 
 /// متحكم حالة قائمة المنتجات المعتمد على Riverpod 3
 class ProductsListingNotifier extends Notifier<ProductsListingState> {
   IProductsRepository get _repo => ref.read(productsRepositoryProvider);
-  ProductsListingService get _service => ref.read(productsListingServiceProvider);
+  ProductsListingService get _service =>
+      ref.read(productsListingServiceProvider);
 
   @override
   ProductsListingState build() {
@@ -66,29 +79,58 @@ class ProductsListingNotifier extends Notifier<ProductsListingState> {
     final t = map['title'];
     final s = map['source'];
     final raw = map['items'];
+    final catId =
+        map['categoryId']?.toString() ??
+        (s is String && s.startsWith('category_')
+            ? s.replaceFirst('category_', '')
+            : null);
+    final brandId = map['brandId'] is int
+        ? map['brandId'] as int
+        : (map['brandId'] != null
+            ? int.tryParse(map['brandId'].toString())
+            : null);
+    final search = map['search']?.toString() ?? map['query']?.toString();
+    final isFlash = map['isFlashSale'] == true || s == 'flash_sale';
 
     final initialList = _service.resolveItems(raw);
+    final isNewContext = catId != state.categoryId ||
+        brandId != state.brandId ||
+        search != state.searchQuery ||
+        (isFlash ? true : null) != state.isFlashSale ||
+        (s is String ? s : null) != state.source;
+    final defaultSort = switch (s) {
+      'most_popular' => ListingSort.popular,
+      'top_products' => ListingSort.rating,
+      _ => ListingSort.newest,
+    };
     state = state.copyWith(
       title: t is String ? t : state.title,
       source: s is String ? s : state.source,
-      initialItems: initialList,
+      initialItems: const [],
       items: initialList,
       page: 1,
       hasMore: true,
+      sort: isNewContext ? defaultSort : state.sort,
+      categoryId: () => catId,
+      brandId: () => brandId,
+      searchQuery: () => search,
+      isFlashSale: () => isFlash ? true : null,
+      filterResult: isNewContext ? () => null : null,
+      activeFilterCount: isNewContext ? 0 : state.activeFilterCount,
+      facets: isNewContext ? () => null : null,
+      totalCount: isNewContext
+          ? () => (initialList.isNotEmpty ? initialList.length : null)
+          : null,
       errorMessage: () => null,
     );
 
-    if (initialList.isEmpty) {
-      refreshList();
-    } else {
-      _applySortAndFilter();
-    }
+    refreshList();
   }
 
   /// تحديث القائمة من البداية (Pull to refresh / Filter change)
-  Future<void> refreshList() async {
+  Future<void> refreshList({bool forceRefresh = false}) async {
     state = state.copyWith(
-      isLoading: true,
+      isLoading: state.items.isEmpty || forceRefresh,
       errorMessage: () => null,
       page: 1,
       hasMore: true,
@@ -97,34 +139,51 @@ class ProductsListingNotifier extends Notifier<ProductsListingState> {
     try {
       final double? minPrice = state.filterResult?.priceRange.start;
       final double? maxPrice = state.filterResult?.priceRange.end;
+      final categoryId = (state.filterResult?.selectedCategories.isNotEmpty == true)
+          ? state.filterResult!.selectedCategories.first.toString()
+          : state.categoryId;
+      final brandIds = state.filterResult?.selectedBrandIds.isNotEmpty == true
+          ? state.filterResult!.selectedBrandIds.toList()
+          : (state.brandId != null ? [state.brandId!] : null);
+      final attributes = state.filterResult?.selectedAttributes.map(
+        (key, value) => MapEntry(key, value.toList()),
+      );
+      final inStock = state.filterResult?.inStockOnly == true ? true : null;
+      final minDiscount = state.filterResult?.discountOnly == true ? 1.0 : null;
 
-      final base = state.initialItems.isNotEmpty
-          ? state.initialItems.toList()
-          : await _repo.getProducts(
-              seed: 1,
-              limit: 10,
-              sort: state.sort,
-              minPrice: minPrice,
-              maxPrice: maxPrice,
-            );
-
-      final sorted = _service.applySort(list: base, sort: state.sort);
-      final filtered = _service.applyFilters(
-        list: sorted,
-        filterResult: state.filterResult,
+      final envelope = await _repo.getProductsWithFacets(
+        page: 1,
+        limit: 10,
+        sort: state.sort,
+        minPrice: minPrice,
+        maxPrice: maxPrice,
+        categoryId: categoryId,
+        brandIds: brandIds,
+        attributes: attributes,
+        inStock: inStock,
+        minDiscount: minDiscount,
+        search: state.searchQuery,
+        isFlashSale: state.isFlashSale,
+        categoryFacetsMode: 'roots',
+        forceRefresh: forceRefresh,
+        skipFacets: false,
       );
 
       state = state.copyWith(
-        initialItems: state.initialItems,
-        items: filtered,
+        initialItems: const [],
+        items: envelope.items,
+        totalCount: () => envelope.pagination.total > 0
+            ? envelope.pagination.total
+            : envelope.items.length,
+        facets: () => envelope.facets ?? state.facets,
         isLoading: false,
-        hasMore: base.length >= 10,
+        hasMore: envelope.pagination.currentPage < envelope.pagination.lastPage,
         page: 1,
       );
     } catch (_) {
       state = state.copyWith(
         isLoading: false,
-        errorMessage: () => 'Something went wrong',
+        errorMessage: state.items.isEmpty ? () => 'Something went wrong' : () => null,
       );
     }
   }
@@ -132,6 +191,7 @@ class ProductsListingNotifier extends Notifier<ProductsListingState> {
   /// تحميل المزيد من العناصر عند التمرير لنهاية القائمة مع منع التكرار
   Future<void> loadMore() async {
     if (state.isLoadingMore || !state.hasMore || state.isLoading) return;
+    if (state.initialItems.isNotEmpty) return;
 
     state = state.copyWith(isLoadingMore: true);
 
@@ -139,38 +199,62 @@ class ProductsListingNotifier extends Notifier<ProductsListingState> {
       final nextPage = state.page + 1;
       final double? minPrice = state.filterResult?.priceRange.start;
       final double? maxPrice = state.filterResult?.priceRange.end;
+      final categoryId = (state.filterResult?.selectedCategories.isNotEmpty == true)
+          ? state.filterResult!.selectedCategories.first.toString()
+          : state.categoryId;
+      final brandIds = state.filterResult?.selectedBrandIds.isNotEmpty == true
+          ? state.filterResult!.selectedBrandIds.toList()
+          : (state.brandId != null ? [state.brandId!] : null);
+      final attributes = state.filterResult?.selectedAttributes.map(
+        (key, value) => MapEntry(key, value.toList()),
+      );
+      final inStock = state.filterResult?.inStockOnly == true ? true : null;
+      final minDiscount = state.filterResult?.discountOnly == true ? 1.0 : null;
 
-      final more = await _repo.getProducts(
-        seed: state.items.length + 1,
+      final envelope = await _repo.getProductsWithFacets(
+        page: nextPage,
         limit: 10,
         sort: state.sort,
         minPrice: minPrice,
         maxPrice: maxPrice,
+        categoryId: categoryId,
+        brandIds: brandIds,
+        attributes: attributes,
+        inStock: inStock,
+        minDiscount: minDiscount,
+        search: state.searchQuery,
+        isFlashSale: state.isFlashSale,
+        skipFacets: true,
       );
 
+      final more = envelope.items;
       if (more.isEmpty) {
-        state = state.copyWith(
-          isLoadingMore: false,
-          hasMore: false,
-        );
+        state = state.copyWith(isLoadingMore: false, hasMore: false);
       } else {
-        final merged = [...state.items, ...more];
-        final sorted = _service.applySort(list: merged, sort: state.sort);
-        final filtered = _service.applyFilters(
-          list: sorted,
-          filterResult: state.filterResult,
-        );
-
         state = state.copyWith(
-          items: filtered,
+          items: [...state.items, ...more],
           isLoadingMore: false,
           page: nextPage,
-          hasMore: more.length >= 10,
+          hasMore: envelope.pagination.currentPage < envelope.pagination.lastPage,
         );
       }
     } catch (_) {
       state = state.copyWith(isLoadingMore: false);
     }
+  }
+
+  /// الانتقال إلى فئة فرعية مباشرة مع الحفاظ على سياق التصفح الحالي
+  Future<void> selectCategory(String categoryId, {String? title}) async {
+    if (state.categoryId == categoryId) return;
+    state = state.copyWith(
+      categoryId: () => categoryId,
+      source: 'category_$categoryId',
+      title: title ?? state.title,
+      initialItems: const [],
+      facets: () => null,
+      totalCount: () => null,
+    );
+    await refreshList();
   }
 
   /// تغيير ترتيب العناصر
@@ -185,23 +269,22 @@ class ProductsListingNotifier extends Notifier<ProductsListingState> {
 
   /// تطبيق فلاتر البحث والأسعار
   void setFilter(AppFilterResult? filter) {
-    final count = filter != null ? AppFilterUtils.countActive(filter) : 0;
+    final count = filter != null
+        ? AppFilterUtils.countActive(filter, state.facets?.priceRange)
+        : 0;
     state = state.copyWith(
       filterResult: () => filter,
       activeFilterCount: count,
     );
     _applySortAndFilter();
-    if (state.initialItems.isEmpty) {
+    if (state.initialItems.isEmpty || filter != null) {
       refreshList();
     }
   }
 
   /// إعادة تعيين الفلاتر
   void clearFilters() {
-    state = state.copyWith(
-      filterResult: () => null,
-      activeFilterCount: 0,
-    );
+    state = state.copyWith(filterResult: () => null, activeFilterCount: 0);
     _applySortAndFilter();
     if (state.initialItems.isEmpty) {
       refreshList();
@@ -209,7 +292,9 @@ class ProductsListingNotifier extends Notifier<ProductsListingState> {
   }
 
   void _applySortAndFilter() {
-    final base = state.initialItems.isNotEmpty ? state.initialItems : state.items;
+    final base = state.initialItems.isNotEmpty
+        ? state.initialItems
+        : state.items;
     final sorted = _service.applySort(list: base, sort: state.sort);
     final filtered = _service.applyFilters(
       list: sorted,
@@ -221,9 +306,11 @@ class ProductsListingNotifier extends Notifier<ProductsListingState> {
 
 /// موفر تفاصيل المنتج بالعائلة [productDetailsFamily]
 final productDetailsFamily =
-    NotifierProvider.family<ProductDetailsNotifier, ProductDetailsState, String>(
-  (arg) => ProductDetailsNotifier(arg),
-);
+    NotifierProvider.family<
+      ProductDetailsNotifier,
+      ProductDetailsState,
+      String
+    >((arg) => ProductDetailsNotifier(arg));
 
 /// متحكم تفاصيل المنتج وخيارات المقاس والألوان والمراجعات
 class ProductDetailsNotifier extends Notifier<ProductDetailsState> {
@@ -236,44 +323,55 @@ class ProductDetailsNotifier extends Notifier<ProductDetailsState> {
 
   @override
   ProductDetailsState build() {
-    // مراقبة حالة المفضلة لمزامنتها مباشرة مع المنتج الحالي
-    final isFav = ref.watch(wishlistProvider).isInWishlist(arg);
-    return ProductDetailsState.initial().copyWith(isFavorite: isFav);
+    // الاستماع لتغيرات المفضلة دون إعادة بناء كامل المتحكم وحذف بيانات المنتج المحملة
+    ref.listen<WishlistState>(wishlistProvider, (previous, next) {
+      final nextFav = next.isInWishlist(arg);
+      if (state.isFavorite != nextFav) {
+        state = state.copyWith(isFavorite: nextFav);
+      }
+    });
+
+    final isFav = ref.read(wishlistProvider).isInWishlist(arg);
+    return ProductDetailsState.initial().copyWith(
+      isFavorite: isFav,
+      isLoading: true,
+    );
   }
 
   /// تحميل المنتج من الكائن الأولي أو عبر المستودع
-  Future<void> loadProduct({
-    HomeProductItem? initialItem,
-    dynamic args,
-  }) async {
+  Future<void> loadProduct({HomeProductItem? initialItem, dynamic args}) async {
+    state = state.copyWith(
+      isLoading: true,
+      errorMessage: () => null,
+      product: initialItem != null ? () => initialItem : null,
+    );
+
     final map = (args is Map) ? args : const {};
 
     final reviews = _service.resolveReviews(map['reviews']);
     final mostPopular = _service.resolveItems(map['mostPopular']);
     final recommended = _service.resolveItems(map['recommended']);
 
-    if (initialItem != null) {
-      _initFromProduct(
-        item: initialItem,
-        reviews: reviews,
-        mostPopular: mostPopular,
-        recommended: recommended,
-        incomingColor: map['selectedColorId'] ?? map['selectedColor'],
-        incomingSize: map['selectedSize'],
-        rawGroups: map['attributeGroups'],
-      );
-      return;
-    }
-
-    state = state.copyWith(isLoading: true, errorMessage: () => null);
-
+    // 2. جلب كامل تفاصيل المنتج الحقيقية (المعرض، المتغيرات والأسعار، الوصف والمحتوى) من خادم Laravel API
     try {
       final product = await _repo.getProductById(arg);
       if (product == null) {
-        state = state.copyWith(
-          isLoading: false,
-          errorMessage: () => 'Product not found',
-        );
+        if (initialItem != null) {
+          _initFromProduct(
+            item: initialItem,
+            reviews: reviews,
+            mostPopular: mostPopular,
+            recommended: recommended,
+            incomingColor: map['selectedColorId'] ?? map['selectedColor'],
+            incomingSize: map['selectedSize'],
+            rawGroups: map['attributeGroups'],
+          );
+        } else {
+          state = state.copyWith(
+            isLoading: false,
+            errorMessage: () => 'Product not found',
+          );
+        }
         return;
       }
 
@@ -286,15 +384,31 @@ class ProductDetailsNotifier extends Notifier<ProductDetailsState> {
         reviews: fetchedReviews,
         mostPopular: mostPopular,
         recommended: recommended,
-        incomingColor: map['selectedColorId'] ?? map['selectedColor'],
-        incomingSize: map['selectedSize'],
+        incomingColor: state.selectedColorId.isNotEmpty
+            ? state.selectedColorId
+            : (map['selectedColorId'] ?? map['selectedColor']),
+        incomingSize: state.selectedSize.isNotEmpty
+            ? state.selectedSize
+            : map['selectedSize'],
         rawGroups: map['attributeGroups'],
       );
     } catch (_) {
-      state = state.copyWith(
-        isLoading: false,
-        errorMessage: () => 'Failed to load product details',
-      );
+      if (initialItem != null) {
+        _initFromProduct(
+          item: initialItem,
+          reviews: reviews,
+          mostPopular: mostPopular,
+          recommended: recommended,
+          incomingColor: map['selectedColorId'] ?? map['selectedColor'],
+          incomingSize: map['selectedSize'],
+          rawGroups: map['attributeGroups'],
+        );
+      } else {
+        state = state.copyWith(
+          isLoading: false,
+          errorMessage: () => 'Failed to load product details',
+        );
+      }
     }
   }
 
@@ -307,63 +421,77 @@ class ProductDetailsNotifier extends Notifier<ProductDetailsState> {
     dynamic incomingSize,
     dynamic rawGroups,
   }) {
-    final availableColors = item.availableColors;
-    final availableSizes = item.availableSizes;
-
-    final resolvedColorId = _service.resolveSelectedColorId(
-      incomingValue: incomingColor,
-      availableValues: availableColors,
-    );
-
-    final resolvedSize = _service.resolveSelectedSize(
-      incomingValue: incomingSize,
-      availableValues: availableSizes,
-    );
+    final groups = item.attributeGroups.isNotEmpty
+        ? item.attributeGroups
+        : (rawGroups is List<ProductAttributeGroup>
+              ? rawGroups
+              : <ProductAttributeGroup>[]);
 
     final attrs = <String, String>{};
-    final groups = <ProductAttributeGroup>[];
+    String defaultColor = '';
+    String defaultSize = '';
 
-    if (rawGroups is List<ProductAttributeGroup> && rawGroups.isNotEmpty) {
-      groups.addAll(rawGroups);
-      for (final g in rawGroups) {
-        if (g.options.isNotEmpty) {
-          attrs[g.id] = g.options.first.id;
+    // 1. إذا كان للمنتج متغيرات (variations)، نعين أول تشكيلة متوفرة في المخزون افتراضياً
+    if (item.variations.isNotEmpty) {
+      final initialVariation = item.variations.firstWhere(
+        (v) => v.stockQty > 0,
+        orElse: () => item.variations.first,
+      );
+      for (final combo in initialVariation.combinations) {
+        attrs[combo.variationId.toString()] = combo.valueId.toString();
+
+        final vNameLower = combo.variationName.toLowerCase();
+        if (vNameLower.contains('color') ||
+            vNameLower.contains('لون') ||
+            combo.valueColor.startsWith('#')) {
+          if (defaultColor.isEmpty) defaultColor = combo.valueId.toString();
+        } else if (vNameLower.contains('size') ||
+            vNameLower.contains('مقاس') ||
+            vNameLower.contains('قياس')) {
+          if (defaultSize.isEmpty) defaultSize = combo.valueName;
         }
       }
-    } else {
-      if (availableColors.isNotEmpty) {
-        groups.add(
-          ProductAttributeGroup(
-            id: 'color',
-            name: Tk.productDetailsColorLabel.tr,
-            type: ProductAttributeType.color,
-            options: availableColors.map((c) {
-              return ProductAttributeOption(
-                id: c.id,
-                label: c.name.tr,
-                imageUrl: c.imageUrl,
-              );
-            }).toList(),
-          ),
-        );
-        attrs['color'] = resolvedColorId.isNotEmpty ? resolvedColorId : availableColors.first.id;
-      }
+    }
 
-      if (availableSizes.isNotEmpty) {
-        groups.add(
-          ProductAttributeGroup(
-            id: 'size',
-            name: Tk.productDetailsSizeLabel.tr,
-            type: ProductAttributeType.text,
-            options: availableSizes.map((s) {
-              return ProductAttributeOption(
-                id: s,
-                label: s,
-              );
-            }).toList(),
-          ),
-        );
-        attrs['size'] = resolvedSize.isNotEmpty ? resolvedSize : availableSizes.first;
+    // 2. ضمان وجود اختيار افتراضي لكل مجموعة خصائص
+    for (final g in groups) {
+      if (!attrs.containsKey(g.id) && g.options.isNotEmpty) {
+        attrs[g.id] = g.options.first.id;
+      }
+      if (g.type == ProductAttributeType.color &&
+          defaultColor.isEmpty &&
+          g.options.isNotEmpty) {
+        defaultColor = attrs[g.id] ?? g.options.first.id;
+      } else if (g.isSizeGroup && defaultSize.isEmpty && g.options.isNotEmpty) {
+        final selectedOptId = attrs[g.id] ?? g.options.first.id;
+        defaultSize = g.options
+            .firstWhere(
+              (o) => o.id == selectedOptId,
+              orElse: () => g.options.first,
+            )
+            .label;
+      }
+    }
+
+    // 3. مطابقة القيم الخارجية (incomingColor أو incomingSize) إن وجدت
+    if (incomingColor != null && incomingColor.toString().isNotEmpty) {
+      final colorStr = incomingColor.toString();
+      defaultColor = colorStr;
+      for (final g in groups) {
+        if (g.type == ProductAttributeType.color) {
+          attrs[g.id] = colorStr;
+          break;
+        }
+      }
+    }
+    if (incomingSize != null && incomingSize.toString().isNotEmpty) {
+      final sizeStr = incomingSize.toString();
+      defaultSize = sizeStr;
+      for (final g in groups) {
+        if (g.type == ProductAttributeType.text) {
+          attrs[g.id] = sizeStr;
+          break;
+        }
       }
     }
 
@@ -372,35 +500,95 @@ class ProductDetailsNotifier extends Notifier<ProductDetailsState> {
     state = state.copyWith(
       product: () => item,
       isLoading: false,
-      selectedColorId: resolvedColorId,
-      selectedSize: resolvedSize,
+      selectedColorId: defaultColor,
+      selectedSize: defaultSize,
       selectedAttributes: attrs,
       attributeGroups: groups,
       reviews: reviews,
       mostPopular: mostPopular,
       recommended: recommended,
       isFavorite: isFav,
-      quantity: 1,
+      quantity: state.quantity > 0 ? state.quantity : 1,
     );
   }
 
-  /// اختيار سمة أو متغير من خيارات المنتج
+  /// اختيار سمة أو متغير من خيارات المنتج مع إعادة تقييم توافق الخصائص الأخرى
   void selectAttribute(String groupId, String optionId) {
-    final nextAttrs = Map<String, String>.from(state.selectedAttributes);
+    final variations = state.variations;
+    var nextAttrs = Map<String, String>.from(state.selectedAttributes);
     nextAttrs[groupId] = optionId;
+
+    if (variations.isNotEmpty) {
+      final hasInStockOption = variations.any(
+        (v) =>
+            v.stockQty > 0 &&
+            v.combinations.any(
+              (c) =>
+                  c.variationId.toString() == groupId &&
+                  c.valueId.toString() == optionId,
+            ),
+      );
+      if (!hasInStockOption) {
+        return;
+      }
+
+      final exactExists = variations.any(
+        (v) => v.stockQty > 0 && v.matches(selectedAttributes: nextAttrs),
+      );
+
+      if (!exactExists) {
+        // إعادة تقييم الخصائص الأخرى باختيار أقرب متغير متوافق (يفضل المتوفر في المخزون)
+        final candidates = variations.where(
+          (v) => v.combinations.any(
+            (c) =>
+                c.variationId.toString() == groupId &&
+                c.valueId.toString() == optionId,
+          ),
+        ).toList();
+
+        candidates.sort((a, b) {
+          final stockCmp = (b.stockQty > 0 ? 1 : 0).compareTo(
+            a.stockQty > 0 ? 1 : 0,
+          );
+          if (stockCmp != 0) return stockCmp;
+          int overlap(ProductVariationItem v) {
+            var count = 0;
+            for (final c in v.combinations) {
+              if (state.selectedAttributes[c.variationId.toString()] ==
+                  c.valueId.toString()) {
+                count++;
+              }
+            }
+            return count;
+          }
+          return overlap(b).compareTo(overlap(a));
+        });
+
+        if (candidates.isNotEmpty) {
+          final rebuilt = <String, String>{};
+          for (final c in candidates.first.combinations) {
+            rebuilt[c.variationId.toString()] = c.valueId.toString();
+          }
+          nextAttrs = rebuilt;
+        }
+      }
+    }
 
     String nextColor = state.selectedColorId;
     String nextSize = state.selectedSize;
-    int nextThumb = state.selectedThumb;
 
-    if (groupId == 'color') {
-      nextColor = optionId;
-    } else if (groupId == 'size') {
-      nextSize = optionId;
-    } else if (groupId == 'style') {
-      final index = int.tryParse(optionId.replaceAll('style_', ''));
-      if (index != null && index >= 0 && index < state.variationImages.length) {
-        nextThumb = index;
+    for (final g in state.attributeGroups) {
+      final selectedId = nextAttrs[g.id];
+      if (selectedId == null) continue;
+      if (g.type == ProductAttributeType.color) {
+        nextColor = selectedId;
+      } else if (g.isSizeGroup) {
+        for (final opt in g.options) {
+          if (opt.id == selectedId) {
+            nextSize = opt.label;
+            break;
+          }
+        }
       }
     }
 
@@ -408,7 +596,6 @@ class ProductDetailsNotifier extends Notifier<ProductDetailsState> {
       selectedAttributes: nextAttrs,
       selectedColorId: nextColor,
       selectedSize: nextSize,
-      selectedThumb: nextThumb,
     );
   }
 
@@ -452,7 +639,7 @@ class ProductDetailsNotifier extends Notifier<ProductDetailsState> {
   }
 
   /// إضافة المنتج الحالي للسلة مع كامل خيارات المتغيرات والكمية
-  /// يعيد true إذا نجحت الإضافة، أو false إذا تعذرت أو كان CartController غير مسجل
+  /// يعيد true إذا نجحت الإضافة، أو false إذا تعذرت أو كان CartController غير مسجل أو المستخدم زائر
   bool addToCart([BuildContext? context]) {
     final current = state.product;
     if (current == null) {
@@ -460,18 +647,50 @@ class ProductDetailsNotifier extends Notifier<ProductDetailsState> {
       return false;
     }
 
+    if (state.isOutOfStock) {
+      AppToast.error('هذا المنتج غير متوفر حالياً');
+      return false;
+    }
+
+    final session = ref.read(authSessionProvider);
+    if (!session.isAuthenticated || session.isGuest) {
+      final ctx = context ?? AppNav.currentContext;
+      if (ctx != null) {
+        GuestAuthPromptDialog.show(
+          ctx,
+          returnRoute: AppNav.currentRoute,
+          returnArgs: AppNav.currentArguments,
+        );
+      }
+      return false;
+    }
+
     try {
       final variantText = AppProductUtils.joinInline(state.selectedOptionChips);
       final stableKey = state.stableVariantKey;
 
-      ref.read(cartProvider.notifier).addToCart(
-        current,
-        quantity: state.quantity,
-        variantText: variantText.trim().isEmpty ? null : variantText,
-        stableVariantId: stableKey.trim().isEmpty ? null : stableKey,
-        rating: state.hasReviews ? state.averageRating : null,
-        reviewsCount: state.hasReviews ? state.reviewsCount : null,
+      final effectivePrice = state.price;
+      final effectiveItem = current.copyWith(
+        price: effectivePrice,
+        stockText: state.stockText,
+        stockQty: state.selectedVariation?.stockQty ?? current.stockQty,
       );
+
+      final added = ref
+          .read(cartProvider.notifier)
+          .addToCart(
+            effectiveItem,
+            quantity: state.quantity,
+            variantText: variantText.trim().isEmpty ? null : variantText,
+            stableVariantId: stableKey.trim().isEmpty ? null : stableKey,
+            productVariationId: state.selectedVariation?.id,
+            rating: state.hasReviews ? state.averageRating : null,
+            reviewsCount: state.hasReviews ? state.reviewsCount : null,
+          );
+
+      if (!added) {
+        return false;
+      }
 
       final ctx = context ?? AppNav.currentContext;
       if (ctx != null) {
@@ -485,21 +704,52 @@ class ProductDetailsNotifier extends Notifier<ProductDetailsState> {
   }
 
   /// الشراء الفوري والانتقال للدفع
-  void buyNow() {
+  void buyNow([BuildContext? context]) {
     final current = state.product;
     if (current == null) return;
 
+    if (state.isOutOfStock) {
+      AppToast.error('هذا المنتج غير متوفر حالياً');
+      return;
+    }
+
+    final session = ref.read(authSessionProvider);
+    if (!session.isAuthenticated || session.isGuest) {
+      final ctx = context ?? AppNav.currentContext;
+      if (ctx != null) {
+        GuestAuthPromptDialog.show(
+          ctx,
+          returnRoute: AppNav.currentRoute,
+          returnArgs: AppNav.currentArguments,
+        );
+      }
+      return;
+    }
+
     final variantText = AppProductUtils.joinInline(state.selectedOptionChips);
     final stableKey = state.stableVariantKey;
-    ref.read(cartProvider.notifier).addToCart(
-      current,
-      quantity: state.quantity,
-      variantText: variantText.trim().isEmpty ? null : variantText,
-      stableVariantId: stableKey.trim().isEmpty ? null : stableKey,
-      rating: state.hasReviews ? state.averageRating : null,
-      reviewsCount: state.hasReviews ? state.reviewsCount : null,
+    final effectivePrice = state.price;
+    final effectiveItem = current.copyWith(
+      price: effectivePrice,
+      stockText: state.stockText,
+      stockQty: state.selectedVariation?.stockQty ?? current.stockQty,
     );
-    AppNav.toNamed(AppRoutes.payment);
+
+    final added = ref
+        .read(cartProvider.notifier)
+        .addToCart(
+          effectiveItem,
+          quantity: state.quantity,
+          variantText: variantText.trim().isEmpty ? null : variantText,
+          stableVariantId: stableKey.trim().isEmpty ? null : stableKey,
+          productVariationId: state.selectedVariation?.id,
+          rating: state.hasReviews ? state.averageRating : null,
+          reviewsCount: state.hasReviews ? state.reviewsCount : null,
+        );
+
+    if (added) {
+      AppNav.toNamed(AppRoutes.payment);
+    }
   }
 
   /// إضافة مراجعة جديدة
@@ -516,9 +766,7 @@ class ProductDetailsNotifier extends Notifier<ProductDetailsState> {
       text: comment.trim(),
       dateText: Tk.reviewsJustNow.tr,
     );
-    state = state.copyWith(
-      reviews: [newReview, ...state.reviews],
-    );
+    state = state.copyWith(reviews: [newReview, ...state.reviews]);
     AppToast.success(Tk.reviewsSuccessMessage.tr);
   }
 
@@ -545,82 +793,220 @@ class ProductDetailsNotifier extends Notifier<ProductDetailsState> {
 }
 
 class FlashSaleState {
-  final int hh;
-  final int mm;
-  final int ss;
   final int selectedDiscount;
   final List<int> discounts;
   final List<HomeProductItem> products;
+  final bool isLoading;
+  final int hh;
+  final int mm;
+  final int ss;
+  final ListingSort sort;
+  final String? errorMessage;
+  final FilterFacets? facets;
+  final AppFilterResult? filterResult;
+  final int activeFiltersCount;
 
   const FlashSaleState({
-    this.hh = 0,
-    this.mm = 36,
-    this.ss = 58,
     this.selectedDiscount = 0,
     this.discounts = const [0, 10, 20, 30, 40, 50],
     this.products = const [],
+    this.isLoading = false,
+    this.hh = 0,
+    this.mm = 0,
+    this.ss = 0,
+    this.sort = ListingSort.discountHigh,
+    this.errorMessage,
+    this.facets,
+    this.filterResult,
+    this.activeFiltersCount = 0,
   });
 
   FlashSaleState copyWith({
-    int? hh,
-    int? mm,
-    int? ss,
     int? selectedDiscount,
     List<int>? discounts,
     List<HomeProductItem>? products,
+    bool? isLoading,
+    int? hh,
+    int? mm,
+    int? ss,
+    ListingSort? sort,
+    String? Function()? errorMessage,
+    FilterFacets? Function()? facets,
+    AppFilterResult? Function()? filterResult,
+    int? activeFiltersCount,
   }) {
     return FlashSaleState(
-      hh: hh ?? this.hh,
-      mm: mm ?? this.mm,
-      ss: ss ?? this.ss,
       selectedDiscount: selectedDiscount ?? this.selectedDiscount,
       discounts: discounts ?? this.discounts,
       products: products ?? this.products,
+      isLoading: isLoading ?? this.isLoading,
+      hh: hh ?? this.hh,
+      mm: mm ?? this.mm,
+      ss: ss ?? this.ss,
+      sort: sort ?? this.sort,
+      errorMessage: errorMessage != null ? errorMessage() : this.errorMessage,
+      facets: facets != null ? facets() : this.facets,
+      filterResult: filterResult != null ? filterResult() : this.filterResult,
+      activeFiltersCount: activeFiltersCount ?? this.activeFiltersCount,
     );
   }
 }
 
-final flashSaleProvider =
-    NotifierProvider<FlashSaleNotifier, FlashSaleState>(FlashSaleNotifier.new);
+final flashSaleProvider = NotifierProvider<FlashSaleNotifier, FlashSaleState>(
+  FlashSaleNotifier.new,
+);
 
 class FlashSaleNotifier extends Notifier<FlashSaleState> {
-  Timer? _timer;
   final FlashSaleService _service = FlashSaleService();
+  IProductsRepository get _repo => ref.read(productsRepositoryProvider);
+  List<HomeProductItem> _allDiscounted = const [];
 
   @override
   FlashSaleState build() {
-    ref.onDispose(() {
-      _timer?.cancel();
-    });
+    // استخدام عناصر الفلاش سيل المتوفرة في الصفحة الرئيسية
+    final homeFlashSale = ref.read(homeContentProvider).flashSale;
+    final validHomeDiscounts = homeFlashSale
+        .where((p) => p.isFlashSale || p.hasDiscount)
+        .toList();
+    if (validHomeDiscounts.isNotEmpty) {
+      _allDiscounted = validHomeDiscounts;
+    }
 
-    _startTimer();
-    final initialProducts = _service.loadFlashSaleProducts(selectedDiscount: 0);
-    return FlashSaleState(products: initialProducts);
+    Future.microtask(() => refresh());
+
+    return FlashSaleState(
+      products: validHomeDiscounts.isNotEmpty
+          ? _service.filterByDiscount(_allDiscounted, 0)
+          : const [],
+      isLoading: validHomeDiscounts.isEmpty,
+    );
   }
 
-  void _startTimer() {
-    _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      int total = (state.hh * 3600) + (state.mm * 60) + state.ss;
-      if (total <= 0) {
-        _timer?.cancel();
-        return;
-      }
-      total -= 1;
-      state = state.copyWith(
-        hh: total ~/ 3600,
-        mm: (total % 3600) ~/ 60,
-        ss: total % 60,
+  Future<void> refresh({bool forceRefresh = false}) async {
+    if (state.products.isEmpty) {
+      state = state.copyWith(isLoading: true, errorMessage: () => null);
+    } else {
+      state = state.copyWith(errorMessage: () => null);
+    }
+    try {
+      final double? minPrice = state.filterResult?.priceRange.start;
+      final double? maxPrice = state.filterResult?.priceRange.end;
+      final categoryId = (state.filterResult?.selectedCategories.isNotEmpty == true)
+          ? state.filterResult!.selectedCategories.first.toString()
+          : null;
+      final brandIds = state.filterResult?.selectedBrandIds.toList();
+      final attributes = state.filterResult?.selectedAttributes.map(
+        (key, value) => MapEntry(key, value.toList()),
       );
-    });
+      final inStock = state.filterResult?.inStockOnly == true ? true : null;
+      final double? minDiscount;
+      if (state.selectedDiscount > 0) {
+        minDiscount = state.selectedDiscount.toDouble();
+      } else if (state.filterResult?.discountOnly == true) {
+        minDiscount = 1.0;
+      } else {
+        minDiscount = null;
+      }
+
+      final envelope = await _repo.getProductsWithFacets(
+        page: 1,
+        limit: 50,
+        sort: state.sort,
+        minPrice: minPrice,
+        maxPrice: maxPrice,
+        categoryId: categoryId,
+        brandIds: brandIds,
+        attributes: attributes,
+        inStock: inStock,
+        minDiscount: minDiscount,
+        isFlashSale: true,
+        categoryFacetsMode: 'roots',
+        forceRefresh: forceRefresh,
+        skipFacets: false,
+      );
+
+      // حصر المنتجات في تلك المحددة كـ Flash Sale أو التي تملك خصماً فعلياً
+      _allDiscounted = envelope.items
+          .where((p) => p.isFlashSale || p.hasDiscount)
+          .toList();
+      final filtered = _service.filterByDiscount(
+        _allDiscounted,
+        state.selectedDiscount,
+      );
+      state = state.copyWith(
+        products: filtered,
+        facets: () => envelope.facets ?? state.facets,
+        isLoading: false,
+        errorMessage: () => null,
+      );
+    } catch (_) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: () =>
+            state.products.isEmpty ? 'تعذر تحميل العروض السريعة' : null,
+      );
+    }
+  }
+
+  void setSort(ListingSort sort) {
+    if (state.sort == sort) return;
+    state = state.copyWith(sort: sort);
+    refresh();
+  }
+
+  Future<void> openFilters(BuildContext context) async {
+    final result = await showModalBottomSheet<AppFilterResult>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => AppFilterSheet(
+        initial: state.filterResult,
+        facets: state.facets,
+        onLoadCategories: (parentId) => AppFilterUtils.loadCategoryLevel(
+          _repo,
+          parentId,
+          facetCounts: state.facets?.categories,
+        ),
+        onResolveCategoryAncestors: (categoryId) =>
+            AppFilterUtils.loadCategoryAncestors(
+          _repo,
+          categoryId,
+          facetCounts: state.facets?.categories,
+        ),
+        onLoadBrands: (query) => AppFilterUtils.loadBrands(
+          _repo,
+          search: query,
+        ),
+      ),
+    );
+
+    if (result != null) {
+      setFilter(result);
+    }
+  }
+
+  void setFilter(AppFilterResult? filter) {
+    final count = filter != null
+        ? AppFilterUtils.countActive(filter, state.facets?.priceRange)
+        : 0;
+    state = state.copyWith(
+      filterResult: () => filter,
+      activeFiltersCount: count,
+    );
+    refresh();
+  }
+
+  void clearFilters() {
+    state = state.copyWith(
+      filterResult: () => null,
+      activeFiltersCount: 0,
+    );
+    refresh();
   }
 
   void selectDiscount(int discount) {
-    final prods = _service.loadFlashSaleProducts(selectedDiscount: discount);
-    state = state.copyWith(
-      selectedDiscount: discount,
-      products: prods,
-    );
+    final prods = _service.filterByDiscount(_allDiscounted, discount);
+    state = state.copyWith(selectedDiscount: discount, products: prods);
   }
 
   void openProduct(HomeProductItem item) {
@@ -628,8 +1014,12 @@ class FlashSaleNotifier extends Notifier<FlashSaleState> {
       AppRoutes.product,
       arguments: {
         'item': item,
-        'selectedColorId': item.availableColors.isNotEmpty ? item.availableColors.first.id : null,
-        'selectedSize': item.availableSizes.isNotEmpty ? item.availableSizes.first : null,
+        'selectedColorId': item.availableColors.isNotEmpty
+            ? item.availableColors.first.id
+            : null,
+        'selectedSize': item.availableSizes.isNotEmpty
+            ? item.availableSizes.first
+            : null,
       },
     );
   }

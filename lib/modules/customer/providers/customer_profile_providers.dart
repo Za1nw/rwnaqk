@@ -50,19 +50,6 @@ class AppThemeModeNotifier extends Notifier<ThemeMode> {
       }
     } catch (_) {}
 
-    String message;
-    switch (mode) {
-      case ThemeMode.dark:
-        message = 'تم تفعيل الوضع الليلي';
-        break;
-      case ThemeMode.light:
-        message = 'تم تفعيل الوضع النهاري';
-        break;
-      case ThemeMode.system:
-        message = 'تم تفعيل الوضع التلقائي حسب الجهاز';
-        break;
-    }
-    AppNotifier.info(message, isKey: false);
   }
 }
 
@@ -119,14 +106,7 @@ class CustomerSettingsNotifier extends Notifier<CustomerSettingsState> {
   Future<void> logout() async {
     state = state.copyWith(isLoggingOut: true);
     try {
-      try {
-        final repo = ref.read(authRepositoryProvider);
-        await repo.logout();
-      } catch (_) {}
-
-      ref.read(authSessionProvider.notifier).clearSession();
-      AppNotifier.success(Tk.settingsLogout.tr);
-      AppNav.offAllNamed(AppRoutes.login);
+      await ref.read(authSessionProvider.notifier).logout();
     } catch (e) {
       AppNotifier.errorFrom(e);
     } finally {
@@ -210,17 +190,17 @@ final customerProfileDataProvider = Provider<CustomerProfileData>((ref) {
       ? firstName
       : ((fullName != null && fullName.isNotEmpty)
           ? fullName.split(RegExp(r'\s+')).first
-          : 'عميل رَوْنَقُك');
+          : (customer != null ? 'مستخدم' : 'زائر'));
 
   final phone = customer?.phone;
   final String displayPhone = (phone != null && phone.isNotEmpty)
       ? phone
-      : '+967 777 000 000';
+      : (customer != null ? 'لم يتم ربط رقم الهاتف' : '');
 
   final email = customer?.email;
   final String displayEmail = (email != null && email.isNotEmpty)
       ? email
-      : 'customer@rawnaqk.com';
+      : '';
 
   final stats = [
     ProfileStatsItem(
@@ -237,12 +217,12 @@ final customerProfileDataProvider = Provider<CustomerProfileData>((ref) {
     ),
     ProfileStatsItem(
       label: 'نقاط رونق',
-      value: '2,450',
+      value: '0 نقطة',
       icon: Icons.diamond_outlined,
     ),
     ProfileStatsItem(
       label: 'القسائم',
-      value: '3 كود',
+      value: '0 كود',
       icon: Icons.confirmation_number_outlined,
     ),
   ];
@@ -357,7 +337,7 @@ class TwoFactorSettingsNotifier extends Notifier<TwoFactorState> {
   @override
   TwoFactorState build() {
     _service = TwoFactorSettingsService(
-      CustomerAuthApiService(),
+      CustomerAuthApiService(dio: ref.read(apiClientProvider).dio),
       getToken: () => ref.read(authSessionProvider).token ?? '',
     );
     Future.microtask(loadStatus);

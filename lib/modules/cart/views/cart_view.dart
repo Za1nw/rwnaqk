@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
 import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
 import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
+import 'package:rwnaqk_frontend/core/services/auth/providers/auth_session_providers.dart';
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:rwnaqk_frontend/core/utils/app_money_utils.dart';
 import 'package:rwnaqk_frontend/core/widgets/feedback/app_toast.dart';
@@ -14,11 +15,46 @@ import 'package:rwnaqk_frontend/modules/cart/widgets/cart_total_bar.dart';
 import 'package:rwnaqk_frontend/modules/cart/widgets/cart_wishlist_section.dart';
 import 'package:rwnaqk_frontend/modules/cart/widgets/free_shipping_meter.dart';
 import 'package:rwnaqk_frontend/modules/customer/providers/addresses_providers.dart';
+import 'package:rwnaqk_frontend/modules/customer/widgets/addresses/customer_address_editor_sheet.dart';
 import 'package:rwnaqk_frontend/modules/wishlist/providers/wishlist_providers.dart';
+import 'package:rwnaqk_frontend/routes/app_route_args.dart';
 import 'package:rwnaqk_frontend/routes/app_routes.dart';
 
-class CartScreen extends ConsumerWidget {
-  const CartScreen({super.key});
+class CartScreen extends ConsumerStatefulWidget {
+  final bool hasBottomNav;
+
+  const CartScreen({super.key, this.hasBottomNav = false});
+
+  @override
+  ConsumerState<CartScreen> createState() => _CartScreenState();
+}
+
+class _CartScreenState extends ConsumerState<CartScreen> {
+  final TextEditingController _couponController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final session = ref.read(authSessionProvider);
+      if (!session.isAuthenticated || session.isGuest) return;
+      final selectedAddress =
+          ref.read(selectedAddressProvider) ?? ref.read(defaultAddressProvider);
+      final addrId = int.tryParse(selectedAddress?.id.trim() ?? '');
+      if (addrId != null && addrId > 0) {
+        ref
+            .read(cartQuoteProvider.notifier)
+            .ensureFreshQuote(addressId: addrId);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _couponController.dispose();
+    super.dispose();
+  }
 
   void _confirmClearCart(BuildContext context, WidgetRef ref) {
     final isDark = context.isDark;
@@ -108,52 +144,107 @@ class CartScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final hasBottomNav = widget.hasBottomNav;
+    final session = ref.watch(authSessionProvider);
+    final isGuestOrUnauth = !session.isAuthenticated || session.isGuest;
+    final isDark = context.isDark;
+
+    if (isGuestOrUnauth) {
+      return Scaffold(
+        backgroundColor: isDark
+            ? const Color(0xFF140A13)
+            : const Color(0xFFFBF8FA),
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              _buildTopAppBar(context, ref, 0, true),
+              Expanded(
+                child: SingleChildScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  padding: EdgeInsetsDirectional.fromSTEB(
+                    16,
+                    16,
+                    16,
+                    110 + MediaQuery.paddingOf(context).bottom,
+                  ),
+                  child: _buildGuestEmptyState(context),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     final cartState = ref.watch(cartProvider);
     final cartNotifier = ref.read(cartProvider.notifier);
     final quoteState = ref.watch(cartQuoteProvider);
     final wishlistState = ref.watch(wishlistProvider);
-    final selectedAddress = ref.watch(selectedAddressProvider) ??
-        ref.watch(defaultAddressProvider);
+    final selectedAddress =
+        ref.watch(selectedAddressProvider) ?? ref.watch(defaultAddressProvider);
 
-    final isDark = context.isDark;
     final isEmpty = cartState.isEmpty;
     final hasWishlist = wishlistState.items.isNotEmpty;
 
-    final cartItems =
-        cartState.items.map((line) => line.originalProduct).toList();
+    final cartItems = cartState.items
+        .map(
+          (line) => line.originalProduct.copyWith(
+            id: line.id,
+            originalProductId: line.productId,
+          ),
+        )
+        .toList();
     final quantities = {
-      for (final line in cartState.items) line.originalProduct.id: line.quantity
+      for (final line in cartState.items) line.id: line.quantity,
     };
     final variantTexts = {
       for (final line in cartState.items)
-        if (line.variantText != null) line.originalProduct.id: line.variantText!
+        if (line.variantText != null) line.id: line.variantText!,
     };
     final ratings = {
       for (final line in cartState.items)
-        if (line.rating != null) line.originalProduct.id: line.rating!
+        if (line.rating != null) line.id: line.rating!,
     };
     final reviewsCounts = {
       for (final line in cartState.items)
-        if (line.reviewsCount != null)
-          line.originalProduct.id: line.reviewsCount!
+        if (line.reviewsCount != null) line.id: line.reviewsCount!,
     };
 
-    final subtotal = cartState.subtotal;
-    final hasCoupon = quoteState.couponCode != null &&
+    final subtotal = quoteState.isValid
+        ? quoteState.subtotal
+        : cartState.subtotal;
+    final productDiscount = quoteState.isValid
+        ? quoteState.productDiscountTotal
+        : 0.0;
+    final netSubtotal = quoteState.isValid
+        ? quoteState.netSubtotal
+        : cartState.subtotal;
+    final hasCoupon =
+        quoteState.couponCode != null &&
         quoteState.couponCode!.isNotEmpty &&
         quoteState.discountAmount > 0;
     final couponDiscount = quoteState.discountAmount;
-    final shippingFee = quoteState.shippingFee;
-    final finalTotal = quoteState.isValid
-        ? quoteState.grandTotal
-        : (subtotal - couponDiscount + shippingFee);
+    final finalTotal = (netSubtotal - couponDiscount).clamp(
+      0.0,
+      double.infinity,
+    );
+    final selectedAddressId = int.tryParse(selectedAddress?.id.trim() ?? '');
+    final offerOption = quoteState.selectedDeliveryType;
+    final showFreeShippingMeter =
+        quoteState.isValid &&
+        !quoteState.isCustomCoordination &&
+        offerOption != null &&
+        offerOption.isOfferEligible &&
+        (offerOption.offerMinGrossSubtotal ?? 0) > 0;
 
     return Scaffold(
       backgroundColor: isDark
           ? const Color(0xFF140A13)
           : const Color(0xFFFBF8FA),
       body: SafeArea(
+        bottom: false,
         child: Column(
           children: [
             // Top App Bar
@@ -167,11 +258,11 @@ class CartScreen extends ConsumerWidget {
               child: isEmpty
                   ? SingleChildScrollView(
                       physics: const BouncingScrollPhysics(),
-                      padding: const EdgeInsetsDirectional.fromSTEB(
+                      padding: EdgeInsetsDirectional.fromSTEB(
                         16,
                         16,
                         16,
-                        100,
+                        hasBottomNav ? 24 : 24,
                       ),
                       child: Column(
                         children: [
@@ -185,58 +276,170 @@ class CartScreen extends ConsumerWidget {
                     )
                   : SingleChildScrollView(
                       physics: const BouncingScrollPhysics(),
-                      padding:
-                          const EdgeInsetsDirectional.fromSTEB(16, 6, 16, 110),
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        16,
+                        6,
+                        16,
+                        110,
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Free Shipping Progress Meter
-                          FreeShippingMeter(currentSubtotal: subtotal),
+                          // Free Shipping Progress Meter (يظهر فقط عند توفر حد من الخادم)
+                          if (showFreeShippingMeter) ...[
+                            FreeShippingMeter(
+                              grossSubtotal: quoteState.grossSubtotal,
+                              offerThreshold: offerOption.offerMinGrossSubtotal,
+                              offerMessage: offerOption.offerMessage,
+                              isOfferApplied: offerOption.offerApplied,
+                            ),
+                            const SizedBox(height: 14),
+                          ],
 
-                          const SizedBox(height: 14),
+                          if (quoteState.isValid &&
+                              quoteState.isCustomCoordination) ...[
+                            Container(
+                              width: double.infinity,
+                              margin: const EdgeInsets.only(bottom: 14),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF59E0B)
+                                    .withValues(alpha: isDark ? 0.14 : 0.10),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: const Color(0xFFF59E0B)
+                                      .withValues(alpha: 0.35),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.support_agent_rounded,
+                                    size: 19,
+                                    color: Color(0xFFD97706),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      quoteState.message ?? 'هذا العنوان يقع ضمن التوصيل بالتنسيق الخاص؛ يمكنك إكمال الطلب وسيتم اقتراح رسوم التوصيل ومراجعتها قبل الدفع.',
+                                      style: TextStyle(
+                                        color: isDark
+                                            ? Colors.white
+                                            : const Color(0xFF78350F),
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        fontFamily: 'Cairo',
+                                        height: 1.35,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ] else if (quoteState.isFailed &&
+                              selectedAddressId != null &&
+                              selectedAddressId > 0) ...[
+                            Container(
+                              width: double.infinity,
+                              margin: const EdgeInsets.only(bottom: 14),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFEF4444)
+                                    .withValues(alpha: isDark ? 0.14 : 0.08),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: const Color(0xFFEF4444)
+                                      .withValues(alpha: 0.30),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.error_outline_rounded,
+                                    size: 18,
+                                    color: Color(0xFFDC2626),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      quoteState.errorMessage ??
+                                          'تعذر تحديث عرض السعر من الخادم.',
+                                      style: TextStyle(
+                                        color: isDark
+                                            ? Colors.white
+                                            : const Color(0xFF7F1D1D),
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        fontFamily: 'Cairo',
+                                      ),
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: () {
+                                      ref
+                                          .read(cartQuoteProvider.notifier)
+                                          .refreshQuote(
+                                            addressId: selectedAddressId,
+                                            couponCode: quoteState.couponCode,
+                                            shippingOptionId:
+                                                quoteState.shippingOptionId,
+                                            deliveryTypeCode:
+                                                quoteState.deliveryTypeCode,
+                                            deliveryTypeId:
+                                                quoteState.deliveryTypeId,
+                                          );
+                                    },
+                                    child: const Text(
+                                      'إعادة المحاولة',
+                                      style: TextStyle(fontFamily: 'Cairo'),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
 
-                          // Shipping Address Card
-                          AddressSection(
-                            title: Tk.cartShippingAddress.tr,
-                            address: selectedAddress?.formatted ?? '',
-                            onEdit: () =>
-                                AppNav.toNamed(AppRoutes.addresses),
-                            allowAddWhenEmpty: true,
-                            emptyHint: Tk.cartAddShippingDetails.tr,
-                          ),
-
-                          const SizedBox(height: 14),
-
-                          // Reassurance Trust Badges Strip
-                          _buildTrustBadgesStrip(context),
-
-                          const SizedBox(height: 16),
-
-                          // Cart Items Header Row
+                          // Cart Items Header Row (المنتجات أولاً لوضوح خطوة السلة)
                           Row(
-                            mainAxisAlignment:
-                                MainAxisAlignment.spaceBetween,
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Text(
                                 'عناصر السلة (${cartState.totalQuantity})',
                                 style: TextStyle(
-                                  color: isDark
-                                      ? Colors.white
-                                      : const Color(0xFF1E0A17),
+                                  color: context.foreground,
                                   fontSize: 15.5,
                                   fontWeight: FontWeight.w800,
                                   fontFamily: 'Cairo',
                                 ),
                               ),
-                              Text(
-                                'توصيل سريع متاح',
-                                style: TextStyle(
-                                  color: isDark
-                                      ? BrandColors.gold
-                                      : BrandColors.burgundy,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  fontFamily: 'Cairo',
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color:
+                                      (isDark
+                                              ? BrandColors.gold
+                                              : BrandColors.burgundy)
+                                          .withValues(
+                                            alpha: isDark ? 0.14 : 0.08,
+                                          ),
+                                  borderRadius: BorderRadius.circular(99),
+                                ),
+                                child: Text(
+                                  'الخطوة 1 من 4',
+                                  style: TextStyle(
+                                    color: isDark
+                                        ? BrandColors.gold
+                                        : BrandColors.burgundy,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
+                                    fontFamily: 'Cairo',
+                                  ),
                                 ),
                               ),
                             ],
@@ -256,6 +459,54 @@ class CartScreen extends ConsumerWidget {
                             onDecrement: cartNotifier.decrementQuantity,
                           ),
 
+                          const SizedBox(height: 16),
+
+                          // Shipping Address Card (محدد تلقائياً على العنوان الافتراضي مع إمكانية التغيير)
+                          AddressSection(
+                            title: Tk.cartShippingAddress.tr,
+                            address: selectedAddress?.formatted ?? '',
+                            onEdit: () {
+                              if (selectedAddress == null ||
+                                  selectedAddress.isEmpty) {
+                                CustomerAddressEditorSheet.show(
+                                  context,
+                                  onSave: (newAddress) async {
+                                    try {
+                                      final created = await ref
+                                          .read(addressesProvider.notifier)
+                                          .addAddress(newAddress);
+                                      ref
+                                          .read(addressesProvider.notifier)
+                                          .selectAddress(created.id);
+                                      if (context.mounted) {
+                                        AppToast.success(
+                                          'تمت إضافة وتحديد عنوان التوصيل بنجاح',
+                                          title: 'عناوين التوصيل',
+                                        );
+                                      }
+                                      return true;
+                                    } catch (e) {
+                                      AppToast.error(
+                                        'فشل حفظ العنوان: $e',
+                                        title: 'عناوين التوصيل',
+                                      );
+                                      return false;
+                                    }
+                                  },
+                                );
+                              } else {
+                                AppNav.toNamed(AppRoutes.addresses);
+                              }
+                            },
+                            allowAddWhenEmpty: true,
+                            emptyHint: Tk.cartAddShippingDetails.tr,
+                          ),
+
+                          const SizedBox(height: 14),
+
+                          // Reassurance Trust Badges Strip
+                          _buildTrustBadgesStrip(context),
+
                           const SizedBox(height: 18),
 
                           // Promo Code Card
@@ -272,11 +523,15 @@ class CartScreen extends ConsumerWidget {
                           _buildBillSummaryCard(
                             context,
                             subtotal: subtotal,
+                            productDiscount: productDiscount,
                             hasCoupon: hasCoupon,
                             couponCode: quoteState.couponCode ?? '',
                             couponDiscount: couponDiscount,
-                            shippingFee: shippingFee,
+                            shippingFee: 0,
                             finalTotal: finalTotal,
+                            isCustomCoordination:
+                                quoteState.isCustomCoordination,
+                            isQuoteLoading: quoteState.isLoading,
                           ),
 
                           if (hasWishlist) ...[
@@ -291,20 +546,30 @@ class CartScreen extends ConsumerWidget {
             ),
 
             // Fixed Bottom Checkout Bar
-            CartTotalBar(
-              total: finalTotal,
-              enabled: !isEmpty,
-              totalLabel: Tk.cartTotal.tr,
-              helperText: isEmpty
-                  ? Tk.cartStartCheckout.tr
-                  : Tk.cartCheckoutReady.trParams({
-                      'count': '${cartState.totalQuantity}',
-                    }),
-              checkoutText: Tk.cartCheckout.tr,
-              checkoutIcon: Icons.arrow_forward_rounded,
-              onCheckout: () {
-                AppNav.toNamed(AppRoutes.payment);
-              },
+            Padding(
+              padding: EdgeInsets.only(
+                bottom: hasBottomNav
+                    ? 76 + MediaQuery.paddingOf(context).bottom
+                    : MediaQuery.paddingOf(context).bottom,
+              ),
+              child: CartTotalBar(
+                total: finalTotal,
+                enabled: !isEmpty,
+                helperText: isEmpty
+                    ? Tk.cartStartCheckout.tr
+                    : 'تُحسب رسوم التوصيل في الخطوة التالية',
+                totalLabel: 'صافي المنتجات',
+                checkoutText: 'متابعة للتوصيل',
+                checkoutIcon: Icons.arrow_forward_rounded,
+                onCheckout: () {
+                  if (selectedAddressId != null && selectedAddressId > 0) {
+                    ref
+                        .read(cartQuoteProvider.notifier)
+                        .ensureFreshQuote(addressId: selectedAddressId);
+                  }
+                  AppNav.toNamed(AppRoutes.shipping);
+                },
+              ),
             ),
           ],
         ),
@@ -399,8 +664,7 @@ class CartScreen extends ConsumerWidget {
               onTap: () => _confirmClearCart(context, ref),
               borderRadius: BorderRadius.circular(10),
               child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -517,7 +781,8 @@ class CartScreen extends ConsumerWidget {
     String? addressIdStr,
   ) {
     final isDark = context.isDark;
-    final hasCoupon = quoteState.couponCode != null &&
+    final hasCoupon =
+        quoteState.couponCode != null &&
         quoteState.couponCode!.isNotEmpty &&
         quoteState.discountAmount > 0;
     final addressId = int.tryParse(addressIdStr ?? '1') ?? 1;
@@ -531,8 +796,8 @@ class CartScreen extends ConsumerWidget {
           color: hasCoupon
               ? const Color(0xFF10B981).withValues(alpha: 0.4)
               : (isDark
-                  ? BrandColors.gold.withValues(alpha: 0.15)
-                  : const Color(0xFFEDE3EA)),
+                    ? BrandColors.gold.withValues(alpha: 0.15)
+                    : const Color(0xFFEDE3EA)),
         ),
         boxShadow: [
           BoxShadow(
@@ -584,38 +849,13 @@ class CartScreen extends ConsumerWidget {
                       fontFamily: 'Cairo',
                     ),
                   ),
-                )
-              else
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? BrandColors.gold.withValues(alpha: 0.15)
-                        : BrandColors.burgundy.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    'كود: RAWNAQ',
-                    style: TextStyle(
-                      color: isDark ? BrandColors.gold : BrandColors.burgundy,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w800,
-                      fontFamily: 'Cairo',
-                    ),
-                  ),
                 ),
             ],
           ),
           const SizedBox(height: 10),
           if (hasCoupon) ...[
             Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 8,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
                 color: const Color(0xFF10B981).withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(10),
@@ -646,6 +886,7 @@ class CartScreen extends ConsumerWidget {
                   ),
                   InkWell(
                     onTap: () async {
+                      _couponController.clear();
                       await ref
                           .read(cartQuoteProvider.notifier)
                           .removeCoupon(addressId: addressId);
@@ -680,31 +921,48 @@ class CartScreen extends ConsumerWidget {
             Row(
               children: [
                 Expanded(
-                  child: Container(
-                    height: 42,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: isDark
+                  child: TextField(
+                    controller: _couponController,
+                    textInputAction: TextInputAction.done,
+                    style: TextStyle(
+                      color: isDark ? Colors.white : const Color(0xFF1E0A17),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      fontFamily: 'Cairo',
+                    ),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText: 'أدخل كود الخصم (اختياري)',
+                      hintStyle: TextStyle(
+                        color: isDark
+                            ? Colors.white38
+                            : const Color(0xFF9E8A96),
+                        fontSize: 12,
+                        fontFamily: 'Cairo',
+                      ),
+                      filled: true,
+                      fillColor: isDark
                           ? const Color(0xFF1B0B17)
                           : const Color(0xFFF9F5F8),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: isDark
-                            ? Colors.white12
-                            : const Color(0xFFE2D6DF),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 11,
                       ),
-                    ),
-                    alignment: Alignment.centerRight,
-                    child: Text(
-                      'RAWNAQ',
-                      style: TextStyle(
-                        color: isDark
-                            ? Colors.white70
-                            : const Color(0xFF1E0A17),
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        fontFamily: 'Cairo',
-                        letterSpacing: 1.2,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide(
+                          color: isDark
+                              ? Colors.white12
+                              : const Color(0xFFE2D6DF),
+                        ),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide(
+                          color: isDark
+                              ? Colors.white12
+                              : const Color(0xFFE2D6DF),
+                        ),
                       ),
                     ),
                   ),
@@ -712,17 +970,35 @@ class CartScreen extends ConsumerWidget {
                 const SizedBox(width: 10),
                 InkWell(
                   onTap: () async {
-                    final success = await ref
-                        .read(cartQuoteProvider.notifier)
-                        .applyCoupon(
-                          code: 'RAWNAQ',
-                          addressId: addressId,
-                        );
-                    if (success) {
-                      AppToast.success(
-                        'تم تطبيق كود الخصم (RAWNAQ) بنجاح!',
+                    final entered = _couponController.text.trim();
+                    if (entered.isEmpty) {
+                      AppToast.warning(
+                        'يرجى إدخال كود الخصم أولاً.',
                         title: 'كوبون الخصم',
                       );
+                      return;
+                    }
+                    final parsedAddrId = int.tryParse(addressIdStr ?? '');
+                    if (parsedAddrId == null || parsedAddrId <= 0) {
+                      AppToast.warning(
+                        'يرجى تحديد عنوان التوصيل أولاً.',
+                        title: 'عنوان التوصيل مطلوب',
+                      );
+                      return;
+                    }
+                    final success = await ref
+                        .read(cartQuoteProvider.notifier)
+                        .applyCoupon(code: entered, addressId: parsedAddrId);
+                    if (success) {
+                      AppToast.success(
+                        'تم تطبيق كود الخصم بنجاح!',
+                        title: 'كوبون الخصم',
+                      );
+                    } else {
+                      final msg =
+                          ref.read(cartQuoteProvider).errorMessage ??
+                          'كود الخصم غير صالح أو غير مفعّل حالياً.';
+                      AppToast.warning(msg, title: 'كوبون الخصم');
                     }
                   },
                   borderRadius: BorderRadius.circular(10),
@@ -732,10 +1008,7 @@ class CartScreen extends ConsumerWidget {
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         colors: isDark
-                            ? [
-                                const Color(0xFFFAAD01),
-                                const Color(0xFFE59C00),
-                              ]
+                            ? [const Color(0xFFFAAD01), const Color(0xFFE59C00)]
                             : [
                                 const Color(0xFF8E0542),
                                 const Color(0xFF6E0131),
@@ -747,9 +1020,7 @@ class CartScreen extends ConsumerWidget {
                     child: Text(
                       'تطبيق',
                       style: TextStyle(
-                        color: isDark
-                            ? const Color(0xFF1E0A17)
-                            : Colors.white,
+                        color: isDark ? const Color(0xFF1E0A17) : Colors.white,
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
                         fontFamily: 'Cairo',
@@ -769,11 +1040,14 @@ class CartScreen extends ConsumerWidget {
   Widget _buildBillSummaryCard(
     BuildContext context, {
     required double subtotal,
+    double productDiscount = 0.0,
     required bool hasCoupon,
     required String couponCode,
     required double couponDiscount,
     required double shippingFee,
     required double finalTotal,
+    bool isCustomCoordination = false,
+    bool isQuoteLoading = false,
   }) {
     final isDark = context.isDark;
 
@@ -801,10 +1075,18 @@ class CartScreen extends ConsumerWidget {
         children: [
           Row(
             children: [
-              Icon(
-                Icons.receipt_long_rounded,
-                size: 20,
-                color: isDark ? BrandColors.gold : BrandColors.burgundy,
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: (isDark ? BrandColors.gold : BrandColors.burgundy)
+                      .withValues(alpha: isDark ? 0.14 : 0.08),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(
+                  Icons.receipt_long_rounded,
+                  size: 18,
+                  color: isDark ? BrandColors.gold : BrandColors.burgundy,
+                ),
               ),
               const SizedBox(width: 8),
               Text(
@@ -816,6 +1098,13 @@ class CartScreen extends ConsumerWidget {
                   fontFamily: 'Cairo',
                 ),
               ),
+              const Spacer(),
+              if (isQuoteLoading)
+                const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
             ],
           ),
 
@@ -827,6 +1116,17 @@ class CartScreen extends ConsumerWidget {
             value: AppMoneyUtils.riyal(subtotal),
             isDark: isDark,
           ),
+
+          // Product discount if any
+          if (productDiscount > 0) ...[
+            const SizedBox(height: 8),
+            _summaryRow(
+              title: 'خصم المنتجات',
+              value: '- ${AppMoneyUtils.riyal(productDiscount)}',
+              isHighlight: true,
+              isDark: isDark,
+            ),
+          ],
 
           // Coupon discount if applied
           if (hasCoupon) ...[
@@ -841,14 +1141,18 @@ class CartScreen extends ConsumerWidget {
 
           const SizedBox(height: 8),
 
-          // Shipping Fee
-          _summaryRow(
-            title: 'رسوم التوصيل',
-            value: shippingFee <= 0
-                ? 'مجاني'
-                : AppMoneyUtils.riyal(shippingFee),
-            isHighlight: shippingFee <= 0,
-            isDark: isDark,
+          Padding(
+            padding: const EdgeInsetsDirectional.only(top: 8),
+            child: Text(
+              'تُحسب رسوم التوصيل في الخطوة التالية',
+              style: TextStyle(
+                color: isDark
+                    ? const Color(0xFFC8B9C1)
+                    : const Color(0xFF78606C),
+                fontSize: 11,
+                fontFamily: 'Cairo',
+              ),
+            ),
           ),
 
           const SizedBox(height: 12),
@@ -864,28 +1168,36 @@ class CartScreen extends ConsumerWidget {
           const SizedBox(height: 12),
 
           // Total Row
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'الإجمالي النهائي',
-                style: TextStyle(
-                  color: isDark ? Colors.white : const Color(0xFF1E0A17),
-                  fontSize: 15,
-                  fontWeight: FontWeight.w900,
-                  fontFamily: 'Cairo',
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: (isDark ? BrandColors.gold : BrandColors.burgundy)
+                  .withValues(alpha: isDark ? 0.12 : 0.06),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'الإجمالي النهائي',
+                  style: TextStyle(
+                    color: isDark ? Colors.white : const Color(0xFF1E0A17),
+                    fontSize: 15,
+                    fontWeight: FontWeight.w900,
+                    fontFamily: 'Cairo',
+                  ),
                 ),
-              ),
-              Text(
-                AppMoneyUtils.riyal(finalTotal),
-                style: TextStyle(
-                  color: isDark ? BrandColors.gold : BrandColors.burgundy,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w900,
-                  fontFamily: 'Cairo',
+                Text(
+                  AppMoneyUtils.riyal(finalTotal),
+                  style: TextStyle(
+                    color: isDark ? BrandColors.gold : BrandColors.burgundy,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                    fontFamily: 'Cairo',
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -922,6 +1234,141 @@ class CartScreen extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+
+  /// Guest Empty State (الحالة الخاصة بالزائر غير المسجل مع زر تسجيل الدخول)
+  Widget _buildGuestEmptyState(BuildContext context) {
+    final isDark = context.isDark;
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 40),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 90,
+              height: 90,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  colors: isDark
+                      ? [
+                          BrandColors.gold.withValues(alpha: 0.20),
+                          const Color(0xFF24111F),
+                        ]
+                      : [
+                          BrandColors.burgundy.withValues(alpha: 0.12),
+                          const Color(0xFFF5EBF1),
+                        ],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                border: Border.all(
+                  color: isDark
+                      ? BrandColors.gold.withValues(alpha: 0.3)
+                      : BrandColors.burgundy.withValues(alpha: 0.2),
+                  width: 1.5,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: (isDark ? BrandColors.gold : BrandColors.burgundy)
+                        .withValues(alpha: 0.18),
+                    blurRadius: 24,
+                    spreadRadius: 2,
+                  ),
+                ],
+              ),
+              child: Center(
+                child: Icon(
+                  Icons.shopping_bag_outlined,
+                  size: 42,
+                  color: isDark ? BrandColors.gold : BrandColors.burgundy,
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              'تسجيل الدخول مطلوب',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: isDark ? Colors.white : const Color(0xFF1E0A17),
+                fontWeight: FontWeight.w900,
+                fontSize: 19,
+                fontFamily: 'Cairo',
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'يرجى تسجيل الدخول لعرض سلة التسوق الخاصة بك وإتمام عمليات الشراء',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: isDark ? Colors.white60 : const Color(0xFF6E5664),
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+                fontFamily: 'Cairo',
+                height: 1.45,
+              ),
+            ),
+            const SizedBox(height: 24),
+            InkWell(
+              onTap: () => AppNav.toNamed(
+                AppRoutes.login,
+                arguments: <String, dynamic>{
+                  AppRouteArgs.returnRoute: AppRoutes.cart,
+                },
+              ),
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 28,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: isDark
+                        ? [const Color(0xFFFAAD01), const Color(0xFFE59C00)]
+                        : [const Color(0xFF8E0542), const Color(0xFF6E0131)],
+                  ),
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: [
+                    BoxShadow(
+                      color:
+                          (isDark
+                                  ? const Color(0xFFFAAD01)
+                                  : const Color(0xFF6E0131))
+                              .withValues(alpha: 0.35),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.login_rounded,
+                      size: 18,
+                      color: isDark ? const Color(0xFF1E0A17) : Colors.white,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'تسجيل الدخول / إنشاء حساب',
+                      style: TextStyle(
+                        color: isDark ? const Color(0xFF1E0A17) : Colors.white,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 13.5,
+                        fontFamily: 'Cairo',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

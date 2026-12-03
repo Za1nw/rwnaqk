@@ -9,11 +9,7 @@ class ListingGridSliver extends StatelessWidget {
   final List<HomeProductItem> items;
   final ValueChanged<HomeProductItem>? onAddToCart;
 
-const ListingGridSliver({
-  super.key,
-  required this.items,
-  this.onAddToCart,
-});
+  const ListingGridSliver({super.key, required this.items, this.onAddToCart});
 
   @override
   Widget build(BuildContext context) {
@@ -32,30 +28,22 @@ const ListingGridSliver({
           final tileWidth =
               (constraints.crossAxisExtent - totalSpacing) / crossAxisCount;
 
-          double tileHeight;
-          if (tileWidth <= 150) {
-            tileHeight = tileWidth * 1.90;
-          } else if (tileWidth <= 180) {
-            tileHeight = tileWidth * 1.70;
-          } else {
-            tileHeight = tileWidth * 1.60;
-          }
+          final imageHeight = (tileWidth - 2) / 0.84;
+          final infoHeight = tileWidth < 165 ? 124.0 : 130.0;
+          final tileHeight = imageHeight + infoHeight;
 
           return SliverGrid(
-            delegate: SliverChildBuilderDelegate(
-              (context, index) {
-                final item = items[index];
+            delegate: SliverChildBuilderDelegate((context, index) {
+              final item = items[index];
 
-                return ProductCard(
-                  item: item,
-                  onTap: (_) => AppNav.toNamed(
-                    AppRoutes.product,
-                    arguments: {'item': item},
-                  ),
-                );
-              },
-              childCount: items.length,
-            ),
+              return ProductCard(
+                item: item,
+                onTap: (_) => AppNav.toNamed(
+                  AppRoutes.product,
+                  arguments: {'item': item},
+                ),
+              );
+            }, childCount: items.length),
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: crossAxisCount,
               crossAxisSpacing: crossAxisSpacing,

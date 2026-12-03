@@ -5,6 +5,7 @@ import 'package:rwnaqk_frontend/modules/catalog/data/models/product_attribute_gr
 import 'package:rwnaqk_frontend/modules/catalog/data/models/product_color_option.dart';
 import 'package:rwnaqk_frontend/modules/catalog/data/models/product_review.dart';
 import 'package:rwnaqk_frontend/modules/catalog/data/models/product_size_guide.dart';
+import 'package:rwnaqk_frontend/modules/catalog/data/models/products_models.dart';
 import 'package:rwnaqk_frontend/modules/home/data/models/home_product_item.dart';
 
 /// الحالة غير القابلة للتعديل لشاشة تفاصيل المنتج [ProductDetailsState]
@@ -69,6 +70,10 @@ class ProductDetailsState {
     return value.isEmpty ? Mk.productDefaultTitle.tr : value.tr;
   }
 
+  String get shortDescription {
+    return product?.shortDescription?.trim() ?? '';
+  }
+
   String get description {
     final value = product?.description.trim() ?? '';
     return value.isEmpty ? Mk.productDefaultDescription.tr : value.tr;
@@ -77,26 +82,155 @@ class ProductDetailsState {
   String get imageUrl => product?.imageUrl ?? '';
 
   String get brand => product?.brand ?? '';
-  String get sku => product?.sku ?? '';
-  String get stockText => product?.stockText ?? '';
-  String get salePriceText => (product?.salePrice ?? unitPrice).toStringAsFixed(2);
-  String get oldPriceText => price.toStringAsFixed(2);
 
-  double get price => product?.price ?? 0;
+  List<ProductVariationItem> get variations => product?.variations ?? const [];
+
+  bool get hasVariations {
+    // 1. إذا كان المنتج محدداً من خادم Laravel كمنتج بسيط (hasVariation = false)
+    if (product != null && !product!.hasVariation) {
+      return false;
+    }
+    // 2. التحقق من توفر مجموعات خصائص أو متغيرات فعلية قابلة للاختيار
+    return attributeGroups.isNotEmpty ||
+        variations.isNotEmpty ||
+        availableColors.isNotEmpty ||
+        availableSizes.isNotEmpty;
+  }
+
+  /// المتغير المطابق للمواصفات والسمات المحددة حالياً
+  ProductVariationItem? get selectedVariation {
+    return product?.findMatchingVariation(
+      colorId: selectedColorId,
+      colorName: selectedColorOption?.name,
+      size: selectedSize,
+      attributes: selectedAttributes,
+      requireExactMatch: attributeGroups.isNotEmpty,
+    );
+  }
+
+  /// التحقق مما إذا كان الخيار متوافقاً مع الاختيارات الأخرى أو متوفراً في أي متغير للمجموعات الأساسية
+  bool isOptionCompatible(String groupId, String optionId) {
+    if (variations.isEmpty) return true;
+    final isPrimary =
+        attributeGroups.isNotEmpty && attributeGroups.first.id == groupId;
+    if (isPrimary) {
+      return variations.any(
+        (v) => v.combinations.any(
+          (c) =>
+              c.variationId.toString() == groupId &&
+              c.valueId.toString() == optionId,
+        ),
+      );
+    }
+
+    final testAttrs = Map<String, String>.from(selectedAttributes);
+    testAttrs[groupId] = optionId;
+    return variations.any((v) => v.matches(selectedAttributes: testAttrs));
+  }
+
+  /// التحقق من توفر مخزون فعلي (stock_qty > 0) للخيار المحدد
+  bool isOptionInStock(String groupId, String optionId) {
+    if (variations.isEmpty) return true;
+    final isPrimary =
+        attributeGroups.isNotEmpty && attributeGroups.first.id == groupId;
+    if (isPrimary) {
+      return variations.any(
+        (v) =>
+            v.stockQty > 0 &&
+            v.combinations.any(
+              (c) =>
+                  c.variationId.toString() == groupId &&
+                  c.valueId.toString() == optionId,
+            ),
+      );
+    }
+
+    final testAttrs = Map<String, String>.from(selectedAttributes);
+    testAttrs[groupId] = optionId;
+    return variations.any(
+      (v) => v.stockQty > 0 && v.matches(selectedAttributes: testAttrs),
+    );
+  }
+
+  String get sku {
+    final matched = selectedVariation;
+    if (matched != null && matched.sku.trim().isNotEmpty) {
+      return matched.sku;
+    }
+    return product?.sku ?? '';
+  }
+
+  String get stockText {
+    if (variations.isNotEmpty && attributeGroups.isNotEmpty) {
+      final matched = selectedVariation;
+      if (matched == null) return 'غير متوفر';
+      return matched.stockQty > 0 ? '${matched.stockQty} متوفر' : 'غير متوفر';
+    }
+    final matched = selectedVariation;
+    if (matched != null) {
+      return matched.stockQty > 0 ? '${matched.stockQty} متوفر' : 'غير متوفر';
+    }
+    return product?.stockText ?? '';
+  }
+
+  bool get isOutOfStock {
+    if (variations.isNotEmpty) {
+      final matched = selectedVariation;
+      return matched == null || matched.stockQty <= 0;
+    }
+    return product?.isOutOfStock ?? false;
+  }
+
+  bool get isInStock => !isOutOfStock;
+
+  /// السعر المتغير ديناميكياً بحسب المتغير (Variation) المحدد
+  double get price {
+    final matched = selectedVariation;
+    if (matched != null && matched.price > 0) {
+      return matched.price;
+    }
+    return product?.price ?? 0;
+  }
 
   int get discount => product?.discountPercent ?? 0;
 
-  bool get hasDiscount => discount > 0;
+  bool get hasDiscount => product?.hasDiscount ?? false;
 
-  double get unitPrice => hasDiscount ? (price * (1 - discount / 100)) : price;
+  String? get discountBadgeText => product?.discountBadgeText;
+
+  double get unitPrice =>
+      product != null ? product!.salePriceFor(price) : price;
+
+  String get salePriceText => unitPrice.toStringAsFixed(2);
+  String get oldPriceText => price.toStringAsFixed(2);
 
   double get totalPrice => unitPrice * quantity;
 
   String get totalPriceText => totalPrice.toStringAsFixed(2);
 
   List<String> get images {
-    final list = product?.images ?? [];
-    if (list.isNotEmpty) return list;
+    final base = product?.images ?? const <String>[];
+    final prioritized = <String>[];
+
+    for (final g in attributeGroups) {
+      final optId = selectedAttributes[g.id];
+      if (optId != null) {
+        for (final opt in g.options) {
+          if (opt.id == optId &&
+              (opt.imageUrl ?? '').trim().isNotEmpty) {
+            prioritized.add(opt.imageUrl!.trim());
+          }
+        }
+      }
+    }
+
+    for (final img in base) {
+      if (img.trim().isNotEmpty && !prioritized.contains(img)) {
+        prioritized.add(img);
+      }
+    }
+
+    if (prioritized.isNotEmpty) return prioritized;
     if (imageUrl.trim().isNotEmpty) return [imageUrl];
     return const [];
   }
@@ -111,12 +245,7 @@ class ProductDetailsState {
     final raw = product?.availableColors;
     if (raw == null || raw.isEmpty) return const [];
     return raw
-        .where(
-          (e) =>
-              e.id.trim().isNotEmpty &&
-              e.name.trim().isNotEmpty &&
-              e.imageUrl.trim().isNotEmpty,
-        )
+        .where((e) => e.id.trim().isNotEmpty && e.name.trim().isNotEmpty)
         .toList();
   }
 
@@ -206,11 +335,17 @@ class ProductDetailsState {
     return summaryList.isEmpty ? 'اختر الخيارات' : summaryList.join(' • ');
   }
 
-  ProductSizeGuide get sizeGuide {
-    if (product?.sizeGuide != null) {
-      return product!.sizeGuide!;
+  ProductSizeGuide? get sizeGuide => product?.sizeGuide;
+
+  bool get hasSizeGuide {
+    // 1. إذا كان المنتج محدداً من خادم Laravel بدون دليل مقاسات (has_size_guide = false)
+    if (product != null && !product!.hasSizeGuide) {
+      return false;
     }
-    return ProductSizeGuide.forProductTitle(title, availableSizes);
+    // 2. التحقق من توفر بيانات قياسات أو ملاحظات صالحة
+    return sizeGuide != null &&
+        (sizeGuide!.rows.isNotEmpty ||
+            (sizeGuide!.note != null && sizeGuide!.note!.trim().isNotEmpty));
   }
 
   int get photosCount => images.length;
@@ -281,20 +416,19 @@ class ProductDetailsState {
 
   @override
   int get hashCode => Object.hash(
-        product,
-        isLoading,
-        errorMessage,
-        selectedColorId,
-        selectedSize,
-        Object.hashAll(selectedAttributes.entries),
-        Object.hashAll(attributeGroups),
-        selectedThumb,
-        quantity,
-        deliverySelected,
-        Object.hashAll(reviews),
-        Object.hashAll(mostPopular),
-        Object.hashAll(recommended),
-        isFavorite,
-      );
+    product,
+    isLoading,
+    errorMessage,
+    selectedColorId,
+    selectedSize,
+    Object.hashAll(selectedAttributes.entries),
+    Object.hashAll(attributeGroups),
+    selectedThumb,
+    quantity,
+    deliverySelected,
+    Object.hashAll(reviews),
+    Object.hashAll(mostPopular),
+    Object.hashAll(recommended),
+    isFavorite,
+  );
 }
-

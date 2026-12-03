@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 import 'package:rwnaqk_frontend/core/constants/app_env.dart';
 import 'package:rwnaqk_frontend/core/network/api_client.dart';
-import 'package:rwnaqk_frontend/core/network/api_endpoints.dart';
+import 'package:rwnaqk_frontend/modules/orders/data/orders_endpoints.dart';
 import 'package:rwnaqk_frontend/modules/orders/data/models/order_details_model.dart';
 import 'package:rwnaqk_frontend/modules/orders/data/models/order_model.dart';
 import 'package:rwnaqk_frontend/modules/orders/data/providers/fake_orders_repository.dart';
@@ -30,7 +30,7 @@ class OrdersRepositoryImpl implements IOrdersRepository {
       return _fallback.getOrders();
     }
 
-    final response = await _api.get<dynamic>(ApiEndpoints.orders);
+    final response = await _api.get<dynamic>(OrdersEndpoints.orders);
     final data = response.data;
     final rawList = data is Map<String, dynamic> && data['data'] is List
         ? data['data'] as List
@@ -50,7 +50,7 @@ class OrdersRepositoryImpl implements IOrdersRepository {
       return _fallback.getOrderById(orderId);
     }
 
-    final response = await _api.get<dynamic>(ApiEndpoints.orderDetails(orderId));
+    final response = await _api.get<dynamic>(OrdersEndpoints.orderDetails(orderId));
     final data = response.data;
     if (data is Map<String, dynamic>) {
       final orderJson = data['data'] is Map<String, dynamic>
@@ -64,11 +64,14 @@ class OrdersRepositoryImpl implements IOrdersRepository {
   @override
   Future<OrderDetailsModel> getOrderDetails(OrderModel order) async {
     if (AppEnv.enableMockData) {
+      if (kReleaseMode) {
+        throw StateError('CRITICAL: Mock order operations are forbidden in release mode.');
+      }
       return _fallback.getOrderDetails(order);
     }
 
     try {
-      final response = await _api.get<dynamic>(ApiEndpoints.orderDetails(order.id));
+      final response = await _api.get<dynamic>(OrdersEndpoints.orderDetails(order.id));
       final data = response.data;
       if (data is Map<String, dynamic>) {
         final orderJson = data['data'] is Map<String, dynamic>
@@ -76,11 +79,13 @@ class OrdersRepositoryImpl implements IOrdersRepository {
             : data;
         return OrderDetailsModel.fromJson(orderJson);
       }
+      throw const FormatException('Invalid server response for order details');
     } catch (_) {
-      // في حال تعذر جلب التفاصيل بالكامل، نعود للمستودع الاحتياطي
+      if (kReleaseMode || !AppEnv.enableMockData) {
+        rethrow;
+      }
+      return _fallback.getOrderDetails(order);
     }
-
-    return _fallback.getOrderDetails(order);
   }
 
   @override
@@ -96,7 +101,7 @@ class OrdersRepositoryImpl implements IOrdersRepository {
     final idempotencyKey = _uuid.v4();
 
     final response = await _api.post<dynamic>(
-      ApiEndpoints.orders,
+      OrdersEndpoints.orders,
       data: order.toJson(),
       options: Options(
         headers: <String, dynamic>{
@@ -123,8 +128,11 @@ class OrdersRepositoryImpl implements IOrdersRepository {
     required String paymentMethod,
     String? couponCode,
     String? shippingOptionId,
+    String? deliveryTypeCode,
+    int? deliveryTypeId,
     double? expectedGrandTotal,
     Map<String, dynamic>? walletAccount,
+    String? receiptUploadId,
     String? receiptImageUrl,
     String? notes,
     String? idempotencyKey,
@@ -139,8 +147,11 @@ class OrdersRepositoryImpl implements IOrdersRepository {
         paymentMethod: paymentMethod,
         couponCode: couponCode,
         shippingOptionId: shippingOptionId,
+        deliveryTypeCode: deliveryTypeCode,
+        deliveryTypeId: deliveryTypeId,
         expectedGrandTotal: expectedGrandTotal,
         walletAccount: walletAccount,
+        receiptUploadId: receiptUploadId,
         receiptImageUrl: receiptImageUrl,
         notes: notes,
         idempotencyKey: idempotencyKey,
@@ -162,11 +173,20 @@ class OrdersRepositoryImpl implements IOrdersRepository {
     if (shippingOptionId != null && shippingOptionId.isNotEmpty) {
       payload['shipping_option_id'] = shippingOptionId;
     }
+    if (deliveryTypeCode != null && deliveryTypeCode.isNotEmpty) {
+      payload['delivery_type_code'] = deliveryTypeCode;
+    }
+    if (deliveryTypeId != null && deliveryTypeId > 0) {
+      payload['delivery_type_id'] = deliveryTypeId;
+    }
     if (expectedGrandTotal != null) {
       payload['expected_grand_total'] = expectedGrandTotal;
     }
     if (walletAccount != null) {
       payload['wallet_account'] = walletAccount;
+    }
+    if (receiptUploadId != null && receiptUploadId.isNotEmpty) {
+      payload['receipt_upload_id'] = receiptUploadId;
     }
     if (receiptImageUrl != null && receiptImageUrl.isNotEmpty) {
       payload['receipt_image_url'] = receiptImageUrl;
@@ -176,7 +196,7 @@ class OrdersRepositoryImpl implements IOrdersRepository {
     }
 
     final response = await _api.post<dynamic>(
-      ApiEndpoints.orders,
+      OrdersEndpoints.orders,
       data: payload,
       options: Options(
         headers: <String, dynamic>{
@@ -206,7 +226,7 @@ class OrdersRepositoryImpl implements IOrdersRepository {
     }
 
     final response =
-        await _api.post<dynamic>(ApiEndpoints.cancelOrder(orderId));
+        await _api.post<dynamic>(OrdersEndpoints.cancelOrder(orderId));
     final data = response.data;
     if (data is Map<String, dynamic>) {
       final orderJson = data['data'] is Map<String, dynamic>
@@ -216,6 +236,71 @@ class OrdersRepositoryImpl implements IOrdersRepository {
     }
 
     throw const FormatException('Invalid server response for order cancellation');
+  }
+
+  @override
+  Future<OrderModel> acceptCustomDelivery(String orderId) async {
+    if (AppEnv.enableMockData) {
+      if (kReleaseMode) {
+        throw StateError('CRITICAL: Mock acceptCustomDelivery is forbidden in release mode.');
+      }
+      return _fallback.acceptCustomDelivery(orderId);
+    }
+
+    final response = await _api.post<dynamic>(
+      OrdersEndpoints.acceptCustomDelivery(orderId),
+    );
+    final data = response.data;
+    if (data is Map<String, dynamic>) {
+      final orderJson = data['data'] is Map<String, dynamic>
+          ? data['data'] as Map<String, dynamic>
+          : data;
+      return OrderModel.fromJson(orderJson);
+    }
+
+    throw const FormatException('Invalid server response for acceptCustomDelivery');
+  }
+
+  @override
+  Future<OrderModel> reuploadReceipt(
+    String orderId, {
+    String? receiptUploadId,
+    String? receiptImageUrl,
+    Map<String, dynamic>? walletAccount,
+  }) async {
+    if (AppEnv.enableMockData) {
+      if (kReleaseMode) {
+        throw StateError('CRITICAL: Mock reuploadReceipt is forbidden in release mode.');
+      }
+      return _fallback.reuploadReceipt(
+        orderId,
+        receiptUploadId: receiptUploadId,
+        receiptImageUrl: receiptImageUrl,
+        walletAccount: walletAccount,
+      );
+    }
+
+    final payload = <String, dynamic>{
+      if (receiptUploadId != null && receiptUploadId.isNotEmpty)
+        'receipt_upload_id': receiptUploadId,
+      if (receiptImageUrl != null && receiptImageUrl.isNotEmpty)
+        'receipt_image_url': receiptImageUrl,
+      'wallet_account': ?walletAccount,
+    };
+
+    final response = await _api.post<dynamic>(
+      OrdersEndpoints.reuploadReceipt(orderId),
+      data: payload,
+    );
+    final data = response.data;
+    if (data is Map<String, dynamic>) {
+      final orderJson = data['data'] is Map<String, dynamic>
+          ? data['data'] as Map<String, dynamic>
+          : data;
+      return OrderModel.fromJson(orderJson);
+    }
+
+    throw const FormatException('Invalid server response for reuploadReceipt');
   }
 
   @override

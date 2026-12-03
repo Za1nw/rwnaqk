@@ -1,20 +1,92 @@
-﻿import 'package:rwnaqk_frontend/modules/catalog/widgets/app_filter_sheet.dart';
+import 'package:rwnaqk_frontend/modules/catalog/data/models/filter_facets_model.dart';
+import 'package:rwnaqk_frontend/modules/catalog/data/repositories/products_repository.dart';
+import 'package:rwnaqk_frontend/modules/catalog/widgets/app_filter_sheet.dart';
 
 class AppFilterUtils {
   AppFilterUtils._();
 
-  static int countActive(AppFilterResult result) {
+  static Future<List<CategoryFacetItem>> loadCategoryLevel(
+    IProductsRepository repo,
+    int? parentId, {
+    List<CategoryFacetItem>? facetCounts,
+  }) async {
+    final items = await repo.getCategories(
+      parentId: parentId?.toString() ?? 'null',
+    );
+    final countsById = <int, int>{
+      if (facetCounts != null)
+        for (final c in facetCounts) c.id: c.docCount,
+    };
+
+    return items.map((item) {
+      final id = int.tryParse(item.id) ?? 0;
+      return CategoryFacetItem(
+        id: id,
+        name: item.name,
+        parentId: item.parentId != null ? int.tryParse(item.parentId!) : null,
+        docCount: countsById[id] ?? item.count,
+        hasChildren: item.hasChildren,
+      );
+    }).toList();
+  }
+
+  static Future<List<CategoryFacetItem>> loadCategoryAncestors(
+    IProductsRepository repo,
+    int categoryId, {
+    List<CategoryFacetItem>? facetCounts,
+  }) async {
+    final items = await repo.getCategoryAncestors(categoryId.toString());
+    final countsById = <int, int>{
+      if (facetCounts != null)
+        for (final c in facetCounts) c.id: c.docCount,
+    };
+
+    return items.map((item) {
+      final id = int.tryParse(item.id) ?? 0;
+      return CategoryFacetItem(
+        id: id,
+        name: item.name,
+        parentId: item.parentId != null ? int.tryParse(item.parentId!) : null,
+        docCount: countsById[id] ?? item.count,
+        hasChildren: item.hasChildren,
+      );
+    }).toList();
+  }
+
+  static Future<List<BrandFacetItem>> loadBrands(
+    IProductsRepository repo, {
+    String? search,
+  }) {
+    return repo.getBrands(search: search);
+  }
+
+  static int countActive(
+    AppFilterResult result, [
+    PriceRangeFacet? defaultPriceRange,
+  ]) {
     int count = 0;
 
-    if (result.selectedCategories.isNotEmpty) count++;
+    if (result.selectedCategories.isNotEmpty) {
+      count += result.selectedCategories.length;
+    }
 
-    if (result.selectedSizeIndex != 2) count++;
+    if (result.selectedBrandIds.isNotEmpty) {
+      count += result.selectedBrandIds.length;
+    }
 
-    if (result.segment != FilterSegment.clothes) count++;
+    for (final values in result.selectedAttributes.values) {
+      count += values.length;
+    }
 
-    if (result.selectedColorIndex != 0) count++;
+    if (result.inStockOnly) count++;
+    if (result.discountOnly) count++;
 
-    if (result.priceRange.start != 10 || result.priceRange.end != 150) {
+    if (defaultPriceRange != null) {
+      if (result.priceRange.start > defaultPriceRange.min ||
+          result.priceRange.end < defaultPriceRange.max) {
+        count++;
+      }
+    } else if (result.priceRange.start > 10 || result.priceRange.end < 150) {
       count++;
     }
 

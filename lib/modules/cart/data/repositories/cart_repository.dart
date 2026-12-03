@@ -1,7 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:rwnaqk_frontend/core/network/api_client.dart';
-import 'package:rwnaqk_frontend/core/network/api_endpoints.dart';
+import 'package:rwnaqk_frontend/modules/cart/data/cart_endpoints.dart';
 import 'package:rwnaqk_frontend/core/network/api_exceptions.dart';
 import 'package:rwnaqk_frontend/modules/cart/data/models/cart_quote_model.dart';
 
@@ -13,6 +13,8 @@ abstract class ICartRepository {
     required List<Map<String, dynamic>> items,
     String? couponCode,
     String? shippingOptionId,
+    String? deliveryTypeCode,
+    int? deliveryTypeId,
     CancelToken? cancelToken,
   });
 
@@ -38,11 +40,13 @@ class CartRepositoryImpl implements ICartRepository {
     required List<Map<String, dynamic>> items,
     String? couponCode,
     String? shippingOptionId,
+    String? deliveryTypeCode,
+    int? deliveryTypeId,
     CancelToken? cancelToken,
   }) async {
     try {
       final response = await _api.post<Map<String, dynamic>>(
-        ApiEndpoints.cartQuote,
+        CartEndpoints.cartQuote,
         data: {
           'address_id': addressId,
           'items': items,
@@ -50,6 +54,10 @@ class CartRepositoryImpl implements ICartRepository {
             'coupon_code': couponCode.trim(),
           if (shippingOptionId != null && shippingOptionId.trim().isNotEmpty)
             'shipping_option_id': shippingOptionId.trim(),
+          if (deliveryTypeCode != null && deliveryTypeCode.trim().isNotEmpty)
+            'delivery_type_code': deliveryTypeCode.trim(),
+          if (deliveryTypeId != null && deliveryTypeId > 0)
+            'delivery_type_id': deliveryTypeId,
         },
         cancelToken: cancelToken,
       );
@@ -86,17 +94,39 @@ class CartRepositoryImpl implements ICartRepository {
   }) async {
     try {
       final response = await _api.post<Map<String, dynamic>>(
-        ApiEndpoints.validateCoupon,
+        CartEndpoints.validateCoupon,
         data: {
           'coupon_code': couponCode.trim(),
           'subtotal': subtotal,
         },
         cancelToken: cancelToken,
       );
-      return response.data ?? {};
+      final root = response.data ?? const <String, dynamic>{};
+      final data = root['data'];
+      if (data is Map<String, dynamic>) {
+        return {
+          ...data,
+          'message': data['message'] ?? root['message'],
+        };
+      }
+      return root;
+    } on ValidationException catch (e) {
+      return {
+        'valid': false,
+        'message': e.combinedErrorMessage,
+      };
     } on DioException catch (e) {
       if (CancelToken.isCancel(e)) {
         rethrow;
+      }
+      final respData = e.response?.data;
+      if (e.response?.statusCode == 422 && respData is Map<String, dynamic>) {
+        final nested = respData['data'];
+        return {
+          if (nested is Map<String, dynamic>) ...nested,
+          'valid': false,
+          'message': respData['message']?.toString() ?? 'كود الخصم غير صالح.',
+        };
       }
       rethrow;
     } catch (e) {

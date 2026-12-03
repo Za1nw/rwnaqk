@@ -7,11 +7,11 @@ import 'package:rwnaqk_frontend/core/theme/app_text_theme.dart';
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:rwnaqk_frontend/core/widgets/dialogs/app_confirm_dialog.dart';
 import 'package:rwnaqk_frontend/core/widgets/feedback/app_toast.dart';
-import 'package:rwnaqk_frontend/modules/cart/widgets/shipping_address_sheet.dart';
 import 'package:rwnaqk_frontend/modules/customer/data/models/shipping_address.dart';
 import 'package:rwnaqk_frontend/modules/customer/providers/addresses_providers.dart';
 import 'package:rwnaqk_frontend/modules/customer/widgets/addresses/address_card.dart';
 import 'package:rwnaqk_frontend/modules/customer/widgets/addresses/address_empty_state.dart';
+import 'package:rwnaqk_frontend/modules/customer/widgets/addresses/customer_address_editor_sheet.dart';
 
 /// شاشة إدارة عناوين الشحن والتوصيل الفاخرة للعميل (Addresses Screen) بتقنية Riverpod
 class AddressesScreen extends ConsumerStatefulWidget {
@@ -22,22 +22,6 @@ class AddressesScreen extends ConsumerStatefulWidget {
 }
 
 class _AddressesScreenState extends ConsumerState<AddressesScreen> {
-  final TextEditingController _addressCtrl = TextEditingController();
-  final TextEditingController _cityCtrl = TextEditingController();
-  final TextEditingController _postcodeCtrl = TextEditingController();
-
-  String _country = 'اليمن';
-  String? _editingId;
-  final List<String> _countries = const [
-    'اليمن',
-    'السعودية',
-    'الإمارات',
-    'عمان',
-    'الكويت',
-    'قطر',
-    'البحرين',
-  ];
-
   @override
   void initState() {
     super.initState();
@@ -46,106 +30,41 @@ class _AddressesScreenState extends ConsumerState<AddressesScreen> {
     });
   }
 
-  @override
-  void dispose() {
-    _addressCtrl.dispose();
-    _cityCtrl.dispose();
-    _postcodeCtrl.dispose();
-    super.dispose();
-  }
-
   void _openAdd(BuildContext context) {
-    _addressCtrl.clear();
-    _cityCtrl.clear();
-    _postcodeCtrl.clear();
-    _country = 'اليمن';
-    _editingId = null;
-
-    ShippingAddressSheet.showShipping(
+    CustomerAddressEditorSheet.show(
       context,
-      addressController: _addressCtrl,
-      cityController: _cityCtrl,
-      postcodeController: _postcodeCtrl,
-      country: _country,
-      countries: _countries,
-      onCountryChanged: (val) {
-        if (val != null) setState(() => _country = val);
+      onSave: (newAddress) async {
+        try {
+          await ref.read(addressesProvider.notifier).addAddress(newAddress);
+          if (mounted) {
+            AppToast.success('تمت إضافة العنوان بنجاح', title: 'عناوين التوصيل');
+          }
+          return true;
+        } catch (e) {
+          AppToast.error('فشل حفظ العنوان على الخادم: $e', title: 'عناوين التوصيل');
+          return false;
+        }
       },
-      onSave: () => _saveFromSheet(context),
     );
   }
 
   void _openEdit(BuildContext context, ShippingAddress item) {
-    _addressCtrl.text = item.address;
-    _cityCtrl.text = item.city;
-    _postcodeCtrl.text = item.postcode;
-    _country = item.country.isNotEmpty ? item.country : 'اليمن';
-    _editingId = item.id;
-
-    ShippingAddressSheet.showShipping(
+    CustomerAddressEditorSheet.show(
       context,
-      addressController: _addressCtrl,
-      cityController: _cityCtrl,
-      postcodeController: _postcodeCtrl,
-      country: _country,
-      countries: _countries,
-      onCountryChanged: (val) {
-        if (val != null) setState(() => _country = val);
+      initialAddress: item,
+      onSave: (updatedAddress) async {
+        try {
+          await ref.read(addressesProvider.notifier).updateAddress(updatedAddress);
+          if (mounted) {
+            AppToast.success('تم تحديث بيانات العنوان بنجاح', title: 'عناوين التوصيل');
+          }
+          return true;
+        } catch (e) {
+          AppToast.error('فشل تحديث العنوان على الخادم: $e', title: 'عناوين التوصيل');
+          return false;
+        }
       },
-      onSave: () => _saveFromSheet(context),
     );
-  }
-
-  Future<void> _saveFromSheet(BuildContext sheetContext) async {
-    final a = _addressCtrl.text.trim();
-    final c = _cityCtrl.text.trim();
-    final p = _postcodeCtrl.text.trim();
-
-    if (a.isEmpty || c.isEmpty || p.isEmpty || _country.trim().isEmpty) {
-      AppToast.warning(Tk.profileEditFillAll.tr, title: Tk.commonError.tr);
-      return;
-    }
-
-    final isNew = _editingId == null;
-    final addresses = ref.read(addressesProvider).addresses;
-
-    try {
-      if (isNew) {
-        final hasDefault = addresses.any((e) => e.isDefault);
-        final newItem = ShippingAddress(
-          id: '',
-          country: _country,
-          city: c,
-          address: a,
-          postcode: p,
-          isDefault: !hasDefault,
-        );
-        await ref.read(addressesProvider.notifier).addAddress(newItem);
-      } else {
-        final existing = addresses.where((e) => e.id == _editingId).firstOrNull;
-        final updated = ShippingAddress(
-          id: _editingId!,
-          country: _country,
-          city: c,
-          address: a,
-          postcode: p,
-          isDefault: existing?.isDefault ?? false,
-        );
-        await ref.read(addressesProvider.notifier).updateAddress(updated);
-      }
-
-      if (sheetContext.mounted) {
-        Navigator.of(sheetContext).pop();
-      }
-      if (mounted) {
-        AppToast.success(
-          isNew ? 'تمت إضافة العنوان بنجاح' : 'تم تحديث بيانات العنوان بنجاح',
-          title: 'عناوين التوصيل',
-        );
-      }
-    } catch (_) {
-      AppToast.error('فشل حفظ العنوان على الخادم', title: 'عناوين التوصيل');
-    }
   }
 
   Future<void> _setDefault(String id) async {

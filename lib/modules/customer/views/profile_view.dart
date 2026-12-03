@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
+import 'package:rwnaqk_frontend/core/di/core_providers.dart';
 import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
 import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/core/theme/app_text_theme.dart';
@@ -18,7 +19,12 @@ class ProfileScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final data = ref.watch(customerProfileDataProvider);
+    final access = ref.watch(accountViewAccessProvider);
+    final isAuthenticated = access == AccountViewAccessState.authenticated;
+    final isCheckingSession = access == AccountViewAccessState.checkingSession;
+    final data = isAuthenticated
+        ? ref.watch(customerProfileDataProvider)
+        : null;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
@@ -64,73 +70,114 @@ class ProfileScreen extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  _TopCircleButton(
-                    icon: Icons.edit_note_rounded,
-                    tooltip: Tk.profileEditTitle.tr,
-                    onTap: () => AppNav.toNamed(AppRoutes.editProfile),
-                  ),
+                  if (isAuthenticated)
+                    _TopCircleButton(
+                      icon: Icons.edit_note_rounded,
+                      tooltip: Tk.profileEditTitle.tr,
+                      onTap: () => AppNav.toNamed(AppRoutes.editProfile),
+                    ),
                 ],
               ),
             ),
 
-            // 2. المحتوى القابل للتمرير
+            // 2. المحتوى القابل للتمرير (يعرض بيانات الحساب للمسجلين فقط)
             Expanded(
-              child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(
-                  parent: BouncingScrollPhysics(),
-                ),
-                padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 16, 90),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // بطاقة المستخدم والاسم
-                    SettingsUserHeader(
-                      name: data.name,
-                      phone: data.phone,
-                      avatarPath: '',
-                      avatarUrl: data.avatarUrl,
-                      onTap: () {},
-                      onEdit: () => AppNav.toNamed(AppRoutes.editProfile),
-                    ),
-                    const SizedBox(height: 14),
+              child: isCheckingSession
+                  ? const Center(child: CircularProgressIndicator())
+                  : (data == null
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.person_outline_rounded,
+                                    size: 48,
+                                    color: isDark
+                                        ? BrandColors.gold
+                                        : BrandColors.burgundy,
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    'بيانات الملف الشخصي متاحة للمستخدمين المسجلين فقط',
+                                    textAlign: TextAlign.center,
+                                    style: AppTextTheme.cairo(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                      color: isDark
+                                          ? AppColors.textSecondaryDark
+                                          : AppColors.textSecondaryLight,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        : SingleChildScrollView(
+                            physics: const AlwaysScrollableScrollPhysics(
+                              parent: BouncingScrollPhysics(),
+                            ),
+                            padding: const EdgeInsetsDirectional.fromSTEB(
+                              16,
+                              6,
+                              16,
+                              90,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                // بطاقة المستخدم والاسم
+                                SettingsUserHeader(
+                                  name: data.name,
+                                  phone: data.phone,
+                                  avatarPath: '',
+                                  avatarUrl: data.avatarUrl,
+                                  onTap: () {},
+                                  onEdit: () =>
+                                      AppNav.toNamed(AppRoutes.editProfile),
+                                ),
+                                const SizedBox(height: 14),
 
-                    // شريط المؤشرات التفاعلي (الطلبات، العناوين، المفضلة)
-                    ProfileStatsStrip(items: data.stats),
-                    const SizedBox(height: 20),
+                                // شريط المؤشرات التفاعلي (الطلبات، العناوين، المفضلة)
+                                ProfileStatsStrip(items: data.stats),
+                                const SizedBox(height: 20),
 
-                    // عنوان قسم البيانات الشخصية
-                    Row(
-                      children: [
-                        Container(
-                          width: 3.5,
-                          height: 15,
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? BrandColors.gold
-                                : BrandColors.burgundy,
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          Tk.profileViewPersonalInfo.tr,
-                          style: AppTextTheme.cairo(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w900,
-                            color: isDark
-                                ? Colors.white
-                                : AppColors.textPrimaryLight,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
+                                // عنوان قسم البيانات الشخصية
+                                Row(
+                                  children: [
+                                    Container(
+                                      width: 3.5,
+                                      height: 15,
+                                      decoration: BoxDecoration(
+                                        color: isDark
+                                            ? BrandColors.gold
+                                            : BrandColors.burgundy,
+                                        borderRadius: BorderRadius.circular(2),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      Tk.profileViewPersonalInfo.tr,
+                                      style: AppTextTheme.cairo(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w900,
+                                        color: isDark
+                                            ? Colors.white
+                                            : AppColors.textPrimaryLight,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
 
-                    // قائمة البيانات الشخصية بطريقة ديناميكية آمنة
-                    ...data.infoItems.map((item) => ProfileInfoTile(item: item)),
-                  ],
-                ),
-              ),
+                                // قائمة البيانات الشخصية بطريقة ديناميكية آمنة
+                                ...data.infoItems.map(
+                                  (item) => ProfileInfoTile(item: item),
+                                ),
+                              ],
+                            ),
+                          )),
             ),
           ],
         ),

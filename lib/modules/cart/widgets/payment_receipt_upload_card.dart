@@ -27,9 +27,7 @@ class PaymentReceiptUploadCard extends StatelessWidget {
         color: isDark ? const Color(0xFF24111F) : Colors.white,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: isDark
-              ? BrandColors.gold.withValues(alpha: 0.18)
-              : const Color(0xFFEDE3EA),
+          color: isDark ? AppColors.borderDark : const Color(0xFFEDE3EA),
           width: 1.1,
         ),
         boxShadow: [
@@ -57,7 +55,9 @@ class PaymentReceiptUploadCard extends StatelessWidget {
                 child: Icon(
                   Icons.receipt_long_rounded,
                   size: 20,
-                  color: isDark ? BrandColors.gold : BrandColors.burgundy,
+                  color: isDark
+                      ? const Color(0xFFFCFCFC)
+                      : BrandColors.burgundy,
                 ),
               ),
               const SizedBox(width: 10),
@@ -68,7 +68,9 @@ class PaymentReceiptUploadCard extends StatelessWidget {
                     Text(
                       'إرفاق صورة سند التحويل',
                       style: TextStyle(
-                        color: isDark ? Colors.white : const Color(0xFF1E0A17),
+                        color: isDark
+                            ? const Color(0xFFFCFCFC)
+                            : const Color(0xFF1E0A17),
                         fontWeight: FontWeight.w900,
                         fontSize: 14.5,
                         fontFamily: 'Cairo',
@@ -79,7 +81,7 @@ class PaymentReceiptUploadCard extends StatelessWidget {
                       'صورة واضحة لإشعار الإيداع أو الحوالة لتأكيد طلبك',
                       style: TextStyle(
                         color: isDark
-                            ? Colors.white60
+                            ? const Color(0xFFC8B9C1)
                             : const Color(0xFF7E6674),
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,

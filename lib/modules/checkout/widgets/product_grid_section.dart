@@ -28,15 +28,9 @@ class ProductGridSection extends StatelessWidget {
         final totalSpacing = crossAxisSpacing * (cols - 1);
         final tileW = (c.maxWidth - totalSpacing) / cols;
 
-        double tileH;
-
-        if (tileW <= 150) {
-          tileH = tileW * 1.90;
-        } else if (tileW <= 180) {
-          tileH = tileW * 1.70;
-        } else {
-          tileH = tileW * 1.60;
-        }
+        final imageH = (tileW - 2) / 0.84;
+        final infoH = tileW < 165 ? 124.0 : 130.0;
+        final tileH = imageH + infoH;
 
         return GridView.builder(
           itemCount: items.length,

@@ -6,24 +6,70 @@ class AppOrderUtils {
   AppOrderUtils._();
 
   static const List<String> _progressOrder = [
-    'pending',
+    'pending_coordination',
+    'order_placed',
     'confirmed',
+    'processing',
+    'packed',
     'shipped',
     'delivered',
   ];
 
+  static String normalizeStatus(String status) {
+    final s = status.trim().toLowerCase();
+    if (s == 'canceled') return 'cancelled';
+    if (s == 'pending') return 'order_placed';
+    return s;
+  }
+
+  static bool isCancelled(String status) {
+    final s = status.trim().toLowerCase();
+    return s == 'cancelled' || s == 'canceled';
+  }
+
   static String statusLabel(String status) {
-    switch (status) {
+    switch (status.trim().toLowerCase()) {
+      case 'pending_coordination':
+        return Tk.ordersStatusPendingCoordination;
+      case 'order_placed':
       case 'pending':
         return Tk.ordersStatusPending;
       case 'confirmed':
         return Tk.ordersStatusConfirmed;
+      case 'processing':
+        return Tk.ordersStatusProcessing;
+      case 'packed':
+        return Tk.ordersStatusPacked;
       case 'shipped':
         return Tk.ordersStatusShipped;
       case 'delivered':
         return Tk.ordersStatusDelivered;
+      case 'cancelled':
       case 'canceled':
         return Tk.ordersStatusCanceled;
+      case 'returned':
+        return Tk.ordersStatusReturned;
+      default:
+        return status;
+    }
+  }
+
+  static String paymentStatusLabel(String status) {
+    switch (status.trim().toLowerCase()) {
+      case 'pending':
+      case 'unpaid':
+        return Tk.ordersPaymentStatusPending;
+      case 'paid':
+      case 'verified':
+        return Tk.ordersPaymentStatusPaid;
+      case 'failed':
+      case 'rejected':
+        return Tk.ordersPaymentStatusFailed;
+      case 'refunded':
+        return Tk.ordersPaymentStatusRefunded;
+      case 'awaiting_review':
+      case 'pending_review':
+        return Tk.ordersPaymentStatusAwaitingReview;
       default:
         return status;
     }
@@ -33,91 +79,135 @@ class AppOrderUtils {
     String status, {
     bool trackingStyle = false,
   }) {
+    final s = status.trim().toLowerCase();
     if (trackingStyle) {
-      switch (status) {
+      switch (s) {
+        case 'pending_coordination':
+          return Icons.support_agent_rounded;
+        case 'order_placed':
         case 'pending':
           return Icons.timelapse_rounded;
         case 'confirmed':
           return Icons.verified_rounded;
+        case 'processing':
+          return Icons.inventory_2_outlined;
+        case 'packed':
+          return Icons.inventory_rounded;
         case 'shipped':
           return Icons.local_shipping_rounded;
         case 'delivered':
           return Icons.check_circle_rounded;
+        case 'cancelled':
         case 'canceled':
           return Icons.cancel_rounded;
+        case 'returned':
+          return Icons.assignment_return_rounded;
         default:
           return Icons.info_outline_rounded;
       }
     }
 
-    switch (status) {
+    switch (s) {
+      case 'pending_coordination':
+        return Icons.support_agent_rounded;
+      case 'order_placed':
       case 'pending':
         return Icons.hourglass_top_rounded;
       case 'confirmed':
         return Icons.verified_rounded;
+      case 'processing':
+        return Icons.inventory_2_outlined;
+      case 'packed':
+        return Icons.inventory_rounded;
       case 'shipped':
         return Icons.local_shipping_rounded;
       case 'delivered':
         return Icons.check_circle_rounded;
+      case 'cancelled':
       case 'canceled':
         return Icons.cancel_rounded;
+      case 'returned':
+        return Icons.assignment_return_rounded;
       default:
         return Icons.info_rounded;
     }
   }
 
   static Color statusColor(BuildContext context, String status) {
-    if (status == 'canceled') return context.destructive;
-    if (status == 'delivered') return context.success;
-    if (status == 'shipped') return context.warning;
+    final s = status.trim().toLowerCase();
+    if (s == 'cancelled' || s == 'canceled' || s == 'returned') {
+      return context.destructive;
+    }
+    if (s == 'delivered') return context.success;
+    if (s == 'shipped' || s == 'pending_coordination') return context.warning;
     return context.primary;
   }
 
   static String etaText(String status) {
-    switch (status) {
+    switch (status.trim().toLowerCase()) {
+      case 'pending_coordination':
+        return Tk.ordersEtaPendingCoordination;
+      case 'order_placed':
       case 'pending':
         return Tk.ordersEtaPending;
       case 'confirmed':
+      case 'processing':
+      case 'packed':
         return Tk.ordersEtaConfirmed;
       case 'shipped':
         return Tk.ordersEtaShipped;
       case 'delivered':
         return Tk.ordersEtaDelivered;
+      case 'cancelled':
       case 'canceled':
         return Tk.ordersEtaCanceled;
+      case 'returned':
+        return Tk.ordersEtaReturned;
       default:
         return Tk.ordersEtaPending;
     }
   }
 
   static bool canCancel(String status) {
-    return status == 'pending' || status == 'confirmed';
+    final s = status.trim().toLowerCase();
+    return s == 'pending_coordination' ||
+        s == 'order_placed' ||
+        s == 'confirmed' ||
+        s == 'processing' ||
+        s == 'pending';
   }
 
   static bool canReorder(String status) {
-    return status == 'delivered' || status == 'canceled';
+    final s = status.trim().toLowerCase();
+    return s == 'delivered' ||
+        s == 'cancelled' ||
+        s == 'canceled' ||
+        s == 'returned';
   }
 
   static bool isStepDone({
     required String currentStatus,
     required String key,
   }) {
-    if (currentStatus == 'canceled') {
-      return key == 'pending' || key == 'canceled';
+    final cur = normalizeStatus(currentStatus);
+    final k = normalizeStatus(key);
+
+    if (cur == 'cancelled' || cur == 'returned') {
+      return k == 'order_placed' || k == cur;
     }
 
-    final currentIndex = _progressOrder.indexOf(currentStatus);
-    final keyIndex = _progressOrder.indexOf(key);
+    final currentIndex = _progressOrder.indexOf(cur);
+    final keyIndex = _progressOrder.indexOf(k);
 
-    if (keyIndex == -1) {
-      return key == currentStatus;
+    if (currentIndex == -1 || keyIndex == -1) {
+      return k == cur;
     }
 
     return keyIndex <= currentIndex;
   }
 
   static bool isCompleted(String status) {
-    return status == 'delivered';
+    return status.trim().toLowerCase() == 'delivered';
   }
 
   static bool isCanceled(String status) {

@@ -1,13 +1,18 @@
+import 'dart:async';
 import 'dart:io';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
-import 'package:rwnaqk_frontend/core/constants/app_env.dart';
 import 'package:rwnaqk_frontend/core/di/core_providers.dart';
-import 'package:rwnaqk_frontend/core/network/api_endpoints.dart';
+import 'package:rwnaqk_frontend/core/network/api_exceptions.dart';
+import 'package:rwnaqk_frontend/core/utils/api_error_utils.dart';
 import 'package:rwnaqk_frontend/modules/cart/providers/cart_providers.dart';
 import 'package:rwnaqk_frontend/modules/checkout/data/models/wallet_transfer_account.dart';
+import 'package:rwnaqk_frontend/modules/checkout/data/repositories/payment_methods_repository.dart';
 import 'package:rwnaqk_frontend/modules/checkout/models/checkout_state.dart';
+import 'package:rwnaqk_frontend/modules/checkout/providers/payment_methods_provider.dart';
 import 'package:rwnaqk_frontend/modules/customer/data/models/contact_info_model.dart';
 import 'package:rwnaqk_frontend/modules/customer/data/models/shipping_address.dart';
 import 'package:rwnaqk_frontend/modules/orders/data/models/order_model.dart';
@@ -35,15 +40,35 @@ final customerContactInfoProvider = Provider<ContactInfoModel>((ref) {
 /// متحكم تدفق إتمام الشراء والدفع المعتمد في Riverpod 3 [CheckoutFlowNotifier]
 class CheckoutFlowNotifier extends Notifier<CheckoutState> {
   IOrdersRepository get _ordersRepo => ref.read(ordersRepositoryProvider);
+  IPaymentMethodsRepository get _paymentMethodsRepo =>
+      ref.read(paymentMethodsRepositoryProvider);
+
+  CancelToken? _uploadCancelToken;
+  bool _disposed = false;
 
   @override
   CheckoutState build() {
+    _disposed = false;
+
+    // عزل الجلسة: تبديل المستخدم أو الخروج يصفر حالة الدفع والإيصال والمفاتيح فوراً
+    ref.watch(
+      authSessionProvider.select(
+        (s) => '${s.isAuthenticated}:${s.isGuest}:${s.customer?.id ?? ''}',
+      ),
+    );
+
+    ref.onDispose(() {
+      _disposed = true;
+      _uploadCancelToken?.cancel('CheckoutFlowNotifier disposed');
+      _uploadCancelToken = null;
+    });
+
     return const CheckoutState();
   }
 
   /// تحديد طريقة الدفع
   void setPaymentMethod(String id) {
-    state = state.copyWith(paymentMethodId: id);
+    state = state.copyWith(paymentMethodId: id, errorMessage: () => null);
   }
 
   /// اختيار المحفظة
@@ -51,25 +76,31 @@ class CheckoutFlowNotifier extends Notifier<CheckoutState> {
     state = state.copyWith(selectedWalletAccountIndex: index);
   }
 
-  /// تحديد صورة السند
+  /// تحديد صورة السند (يبطل أي upload_id سابق لأن الملف تغير)
   void setReceiptImage(File? file) {
+    final oldUploadId = state.receiptUploadId;
     state = state.copyWith(
       receiptImage: () => file,
+      receiptUploadId: () => null,
       receiptImageUrl: () => null,
+      errorMessage: () => null,
     );
+    if (oldUploadId != null && oldUploadId.isNotEmpty) {
+      unawaited(_paymentMethodsRepo.deleteUnconsumedReceipt(oldUploadId));
+    }
   }
 
-  /// تحديد رابط صورة السند
-  void setReceiptImageUrl(String? url) {
-    state = state.copyWith(receiptImageUrl: () => url);
-  }
-
-  /// حذف صورة السند
+  /// حذف صورة السند وتنظيف الإيصال المؤقت غير المستهلك
   void clearReceipt() {
+    final oldUploadId = state.receiptUploadId;
     state = state.copyWith(
       receiptImage: () => null,
+      receiptUploadId: () => null,
       receiptImageUrl: () => null,
     );
+    if (oldUploadId != null && oldUploadId.isNotEmpty) {
+      unawaited(_paymentMethodsRepo.deleteUnconsumedReceipt(oldUploadId));
+    }
   }
 
   /// تسجيل ملاحظات على الطلب
@@ -77,12 +108,18 @@ class CheckoutFlowNotifier extends Notifier<CheckoutState> {
     state = state.copyWith(orderNotes: notes);
   }
 
-  /// تصفير حالة الدفع
+  void setCustomCoordinationAccepted(bool accepted) {
+    state = state.copyWith(customCoordinationAccepted: accepted);
+  }
+
+  /// تصفير حالة الدفع بالكامل
   void reset() {
+    _uploadCancelToken?.cancel('CheckoutFlowNotifier reset');
+    _uploadCancelToken = null;
     state = const CheckoutState();
   }
 
-  /// إرسال وتأكيد الطلب المالي مع الحماية التامة من التكرار والنقر المزدوج
+  /// إرسال وتأكيد الطلب المالي مع الحماية التامة من التكرار والنقر المزدوج وإعادة استخدام الإيصال المرفوع عند إعادة المحاولة
   Future<OrderModel?> submitCheckout({
     required CartState cart,
     required CartQuoteState quote,
@@ -94,7 +131,7 @@ class CheckoutFlowNotifier extends Notifier<CheckoutState> {
     // 1. حارس فوري مانع للنقر المزدوج (Double-Submission Guard)
     if (state.isSubmitting) return null;
 
-    // 2. التحقق من اكتمال المتطلبات والشروط المالية
+    // 2. التحقق من اكتمال السلة والعنوان والتواصل
     if (cart.isEmpty) {
       state = state.copyWith(
         submissionStatus: CheckoutSubmissionStatus.failed,
@@ -103,10 +140,19 @@ class CheckoutFlowNotifier extends Notifier<CheckoutState> {
       return null;
     }
 
-    if (address.isEmpty || !address.isServiceable) {
+    if (address.isEmpty) {
       state = state.copyWith(
         submissionStatus: CheckoutSubmissionStatus.failed,
-        errorMessage: () => 'عنوان التوصيل غير صالح أو خارج نطاق التغطية.',
+        errorMessage: () => 'يرجى تحديد عنوان توصيل صالح قبل إتمام الطلب.',
+      );
+      return null;
+    }
+
+    final addressId = int.tryParse(address.id.trim());
+    if (addressId == null || addressId <= 0) {
+      state = state.copyWith(
+        submissionStatus: CheckoutSubmissionStatus.failed,
+        errorMessage: () => 'معرف عنوان التوصيل غير صالح.',
       );
       return null;
     }
@@ -119,26 +165,75 @@ class CheckoutFlowNotifier extends Notifier<CheckoutState> {
       return null;
     }
 
-    if (!quote.isValid) {
+    final itemsKey = CartQuoteNotifier.buildItemsKey(cart.items);
+    if (!quote.matchesContext(addressId: addressId, itemsKey: itemsKey)) {
       state = state.copyWith(
         submissionStatus: CheckoutSubmissionStatus.failed,
-        errorMessage: () => 'عرض السعر غير صالح أو قيد التحديث من الخادم.',
+        errorMessage: () =>
+            'عرض السعر غير محدث أو لا يطابق السلة والعنوان الحاليين.',
       );
       return null;
     }
 
-    if (state.isWalletPayment && !state.hasReceipt) {
+    final isCustomCoordination = quote.isCustomCoordination;
+    if (isCustomCoordination && !state.customCoordinationAccepted) {
       state = state.copyWith(
         submissionStatus: CheckoutSubmissionStatus.failed,
-        errorMessage: () => 'يرجى إرفاق صورة سند التحويل البنكي.',
+        errorMessage: () => 'يرجى الموافقة على أن تتواصل الإدارة معك لتحديد رسوم التوصيل إلى منطقتك.',
       );
       return null;
     }
+    final paymentMethodsState = ref.read(paymentMethodsProvider);
 
-    // 3. تثبيت مفتاح منع التكرار المالي للاحتفاظ به أثناء إعادة المحاولة
-    final idempotencyKey = customIdempotencyKey ??
-        state.activeIdempotencyKey ??
-        const Uuid().v4();
+    // 3. التحقق من أهلية الدفع عند الاستلام ومن وجود حسابات محافظ حقيقية عند الدفع بالمحفظة
+    if (!state.isWalletPayment) {
+      final codAllowed =
+          quote.cashOnDeliveryAllowed &&
+          (!paymentMethodsState.isLoaded || paymentMethodsState.isCodAllowed);
+      if (!codAllowed) {
+        final reason =
+            quote.codDisabledReason ??
+            paymentMethodsState.codDisabledReason ??
+            'الدفع عند الاستلام غير متاح لهذا الحساب حالياً، يرجى الدفع عبر المحفظة الإلكترونية.';
+        state = state.copyWith(
+          submissionStatus: CheckoutSubmissionStatus.failed,
+          errorMessage: () => reason,
+        );
+        return null;
+      }
+    } else {
+      final accounts = paymentMethodsState.walletAccounts;
+      WalletTransferAccount? resolvedAccount = walletAccount;
+      if (resolvedAccount == null && accounts.isNotEmpty) {
+        final idx = state.selectedWalletAccountIndex;
+        resolvedAccount = (idx >= 0 && idx < accounts.length)
+            ? accounts[idx]
+            : accounts.first;
+      }
+
+      if (resolvedAccount == null) {
+        state = state.copyWith(
+          submissionStatus: CheckoutSubmissionStatus.failed,
+          errorMessage: () =>
+              paymentMethodsState.walletDisabledReason ??
+              'لا توجد محافظ إلكترونية نشطة متاحة حالياً.',
+        );
+        return null;
+      }
+      walletAccount = resolvedAccount;
+
+      if (!isCustomCoordination && !state.hasReceipt) {
+        state = state.copyWith(
+          submissionStatus: CheckoutSubmissionStatus.failed,
+          errorMessage: () => 'يرجى إرفاق صورة سند التحويل البنكي.',
+        );
+        return null;
+      }
+    }
+
+    // 4. تثبيت مفتاح منع التكرار المالي للاحتفاظ به أثناء إعادة المحاولة
+    final idempotencyKey =
+        customIdempotencyKey ?? state.activeIdempotencyKey ?? const Uuid().v4();
 
     state = state.copyWith(
       submissionStatus: CheckoutSubmissionStatus.submitting,
@@ -146,72 +241,110 @@ class CheckoutFlowNotifier extends Notifier<CheckoutState> {
       errorMessage: () => null,
     );
 
+    var orderPostStarted = false;
+
     try {
-      // 4. رفع صورة السند إن وُجدت
-      String? uploadedReceiptUrl = state.receiptImageUrl;
+      // 5. رفع صورة الإيصال عبر المسار الخاص المعزول (فقط في التغطية القياسية، ومع إعادة استخدام upload_id عند إعادة المحاولة)
+      String? uploadedReceiptId = isCustomCoordination
+          ? null
+          : state.receiptUploadId;
+      String? uploadedReceiptUrl = isCustomCoordination
+          ? null
+          : state.receiptImageUrl;
+
       if (state.isWalletPayment &&
-          state.receiptImage != null &&
-          (uploadedReceiptUrl == null || uploadedReceiptUrl.isEmpty)) {
-        if (!AppEnv.enableMockData) {
-          final apiClient = ref.read(apiClientProvider);
-          final uploadRes = await apiClient.uploadFile<Map<String, dynamic>>(
-            ApiEndpoints.temporaryImages,
-            filePath: state.receiptImage!.path,
-            fieldName: 'image',
+          !isCustomCoordination &&
+          (uploadedReceiptId == null || uploadedReceiptId.isEmpty)) {
+        final receiptFile = state.receiptImage;
+        if (receiptFile == null || !receiptFile.existsSync()) {
+          state = state.copyWith(
+            submissionStatus: CheckoutSubmissionStatus.failed,
+            receiptImage: () => null,
+            receiptUploadId: () => null,
+            receiptImageUrl: () => null,
+            errorMessage: () => 'صورة سند التحويل غير متوفرة حالياً، يرجى اختيار صورة السند مجدداً.',
           );
-          uploadedReceiptUrl = uploadRes.data?['url']?.toString();
-        } else {
-          uploadedReceiptUrl =
-              'https://rwnaqk.com/storage/temporary/images/receipt_mock.jpg';
+          return null;
         }
+
+        _uploadCancelToken?.cancel('Superseded receipt upload');
+        final uploadToken = CancelToken();
+        _uploadCancelToken = uploadToken;
+
+        final uploadRes = await _paymentMethodsRepo.uploadReceipt(
+          filePath: receiptFile.path,
+          cancelToken: uploadToken,
+        );
+
+        if (_disposed || uploadToken.isCancelled) {
+          return null;
+        }
+
+        uploadedReceiptId = uploadRes.uploadId;
+        uploadedReceiptUrl = uploadRes.url;
+
+        // تثبيت معرف الإيصال فوراً قبل طلب الإنشاء حتى لا يتكرر الرفع عند إعادة المحاولة
+        state = state.copyWith(
+          receiptUploadId: () => uploadedReceiptId,
+          receiptImageUrl: () => uploadedReceiptUrl,
+        );
       }
 
-      // 5. تجهيز بنود الطلب
-      final quoteItems = cart.items.map((line) {
-        final prodId = int.tryParse(line.productId) ??
-            int.tryParse(line.productId.replaceAll(RegExp(r'[^0-9]'), ''));
-        final varId = line.productVariationId ?? int.tryParse(line.id);
-        return <String, dynamic>{
-          if (varId != null && varId > 0) 'product_variation_id': varId,
-          if (prodId != null && prodId > 0) 'product_id': prodId,
-          'qty': line.quantity,
-        };
-      }).toList();
+      // 6. تجهيز بنود الطلب
+      final quoteItems = CartQuoteNotifier.serializeCartItems(cart.items);
 
-      final backendPaymentMethod =
-          state.isWalletPayment ? 'wallet' : 'cash_on_delivery';
+      final backendPaymentMethod = state.isWalletPayment
+          ? 'wallet'
+          : 'cash_on_delivery';
 
-      Map<String, dynamic>? backendWalletAccount;
-      if (state.isWalletPayment && walletAccount != null) {
-        backendWalletAccount = {
-          'company': walletAccount.companyName,
-          'number': walletAccount.walletNumber,
-          'name': walletAccount.receiverName,
-        };
-      }
+      final Map<String, dynamic>? backendWalletAccount =
+          (state.isWalletPayment && walletAccount != null)
+          ? walletAccount.toWalletAccountPayload()
+          : null;
 
-      final addressId = int.tryParse(address.id) ?? quote.addressId ?? 1;
+      final selectedDelivery = quote.selectedDeliveryType;
 
-      // 6. الإرسال إلى المستودع المعتمد
+      // 7. الإرسال إلى المستودع المعتمد
+      orderPostStarted = true;
       final order = await _ordersRepo.submitCheckout(
         addressId: addressId,
         items: quoteItems,
         paymentMethod: backendPaymentMethod,
         couponCode: quote.couponCode,
-        shippingOptionId: quote.shippingOptionId,
-        expectedGrandTotal: quote.grandTotal,
+        shippingOptionId: isCustomCoordination
+            ? null
+            : (quote.shippingOptionId ??
+                  quote.quote?.selectedShippingOption?.id),
+        deliveryTypeCode: isCustomCoordination
+            ? null
+            : (quote.deliveryTypeCode ?? selectedDelivery?.code),
+        deliveryTypeId: isCustomCoordination
+            ? null
+            : (quote.deliveryTypeId ??
+                  ((selectedDelivery != null &&
+                          selectedDelivery.deliveryTypeId > 0)
+                      ? selectedDelivery.deliveryTypeId
+                      : null)),
         walletAccount: backendWalletAccount,
-        receiptImageUrl: uploadedReceiptUrl,
+        receiptUploadId: (!isCustomCoordination && state.isWalletPayment)
+            ? uploadedReceiptId
+            : null,
+        receiptImageUrl: (!isCustomCoordination && state.isWalletPayment)
+            ? uploadedReceiptUrl
+            : null,
         notes: state.orderNotes.isNotEmpty ? state.orderNotes : null,
         idempotencyKey: idempotencyKey,
       );
 
-      // 7. النجاح: تحديث الحالة وتفريغ السلة وإضافة الطلب لقائمة الطلبات
+      if (_disposed) return null;
+
+      // 8. النجاح: تحديث الحالة وتفريغ السلة وإضافة الطلب لقائمة الطلبات
       state = state.copyWith(
         submissionStatus: CheckoutSubmissionStatus.success,
         createdOrder: () => order,
         activeIdempotencyKey: () => null,
         receiptImage: () => null,
+        receiptUploadId: () => null,
         receiptImageUrl: () => null,
         orderNotes: '',
       );
@@ -221,20 +354,84 @@ class CheckoutFlowNotifier extends Notifier<CheckoutState> {
 
       return order;
     } catch (e) {
+      if (_disposed) return null;
       debugPrint('[CheckoutFlowNotifier.submitCheckout] error: $e');
+
+      final shouldResetInvalidatedReceipt =
+          orderPostStarted && _isReceiptUploadInvalidatedError(e);
+      final localFileExists =
+          state.receiptImage != null && state.receiptImage!.existsSync();
+
+      // إذا رفض الخادم الإيصال المؤقت (منتهي أو مستهلك أو محذوف)، نصفّر معرفه
+      // ونحتفظ بالصورة المحلية إن وجدت ومفتاح Idempotency لإعادة الرفع في المحاولة التالية.
       state = state.copyWith(
         submissionStatus: CheckoutSubmissionStatus.failed,
-        errorMessage: () => e.toString(),
+        receiptImage: shouldResetInvalidatedReceipt && !localFileExists
+            ? () => null
+            : null,
+        receiptUploadId: shouldResetInvalidatedReceipt ? () => null : null,
+        receiptImageUrl: shouldResetInvalidatedReceipt ? () => null : null,
+        errorMessage: () => ApiErrorUtils.toMessage(e),
       );
       return null;
     }
+  }
+
+  static bool _isReceiptUploadInvalidatedError(Object error) {
+    final resolved = (error is DioException && error.error != null)
+        ? error.error!
+        : error;
+
+    if (resolved is ValidationException) {
+      if (resolved.hasErrorFor('receipt_image_url') ||
+          resolved.hasErrorFor('receipt_upload_id')) {
+        return true;
+      }
+      final raw = resolved.rawResponse;
+      if (raw is Map && raw['errors'] is Map) {
+        final errors = raw['errors'] as Map;
+        if (errors.containsKey('receipt_image_url') ||
+            errors.containsKey('receipt_upload_id')) {
+          return true;
+        }
+      }
+      return _matchesReceiptInvalidMessage(resolved.combinedErrorMessage);
+    }
+
+    if (error is DioException) {
+      final status = error.response?.statusCode;
+      final data = error.response?.data;
+      if (status == 422 && data is Map) {
+        final errors = data['errors'];
+        if (errors is Map &&
+            (errors.containsKey('receipt_image_url') ||
+                errors.containsKey('receipt_upload_id'))) {
+          return true;
+        }
+        final msg = data['message']?.toString() ?? '';
+        return _matchesReceiptInvalidMessage(msg);
+      }
+    }
+
+    return false;
+  }
+
+  static bool _matchesReceiptInvalidMessage(String message) {
+    final lower = message.toLowerCase();
+    return lower.contains('انتهت صلاحية رفع سند التحويل') ||
+        lower.contains('تم استخدامه مسبقاً في طلب آخر') ||
+        lower.contains('غير مسجل كملف رفع معتمد') ||
+        lower.contains('ملف سند التحويل غير موجود') ||
+        lower.contains('receipt_upload_id') ||
+        lower.contains('receipt_image_url');
   }
 }
 
 /// موفر تدفق إتمام الشراء والدفع الرئيسي [checkoutFlowProvider]
 final checkoutFlowProvider =
     NotifierProvider<CheckoutFlowNotifier, CheckoutState>(
-        CheckoutFlowNotifier.new);
+      CheckoutFlowNotifier.new,
+    );
 
 /// موفر حالة جاري الإرسال
 final isCheckoutSubmittingProvider = Provider<bool>((ref) {

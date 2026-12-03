@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
-import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
-import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
-import 'package:rwnaqk_frontend/modules/catalog/data/models/product_color_option.dart';
+import 'package:rwnaqk_frontend/modules/catalog/data/models/product_attribute_group.dart';
+import 'package:rwnaqk_frontend/modules/catalog/widgets/product_attribute_selector.dart';
 import 'package:rwnaqk_frontend/modules/catalog/widgets/product_details_header_gallery.dart';
 import 'package:rwnaqk_frontend/modules/catalog/widgets/product_details_header_info.dart';
-import 'package:rwnaqk_frontend/modules/catalog/widgets/product_size_guide_sheet.dart';
 
 class ProductDetailsHeaderCard extends StatelessWidget {
   final List<String> images;
 
   final String title;
+  final String? shortDescription;
   final String description;
   final String? brand;
 
@@ -26,30 +26,33 @@ class ProductDetailsHeaderCard extends StatelessWidget {
   final bool isFavorite;
   final VoidCallback? onFavorite;
 
-  final List<ProductColorOption> availableColors;
-  final String selectedColorId;
-  final ValueChanged<String>? onSelectColor;
-
-  final List<String> availableSizes;
-  final String selectedSize;
-  final ValueChanged<String>? onSelectSize;
-
-  final String variationsTitle;
+  // الخصائص والمتغيرات
+  final bool hasVariations;
   final List<String> selectedChips;
-  final List<String> variationImages;
-  final int selectedVariationImageIndex;
-  final ValueChanged<int> onSelectVariationImage;
-
-  final VoidCallback? onShare;
-  final bool showArrowButton;
-  final VoidCallback? onArrowTap;
   final VoidCallback? onOpenVariantsSheet;
+  final VoidCallback? onArrowTap;
+  final bool hasSizeGuide;
   final VoidCallback? onSizeGuideTap;
+
+  // الكمية والمجموع الإجمالي المباشر
+  final int quantity;
+  final VoidCallback? onIncrementQuantity;
+  final VoidCallback? onDecrementQuantity;
+  final String? totalPriceText;
+
+  // الخصائص التفاعلية
+  final List<ProductAttributeGroup> attributeGroups;
+  final Map<String, String> selectedAttributes;
+  final void Function(String groupId, String optionId)? onSelectAttribute;
+  final bool Function(String groupId, String optionId)? isOptionCompatible;
+  final bool Function(String groupId, String optionId)? isOptionInStock;
+  final VoidCallback? onShare;
 
   const ProductDetailsHeaderCard({
     super.key,
     required this.images,
     required this.title,
+    this.shortDescription,
     required this.description,
     this.brand,
     required this.priceText,
@@ -61,22 +64,22 @@ class ProductDetailsHeaderCard extends StatelessWidget {
     this.infoText,
     this.isFavorite = false,
     this.onFavorite,
-    this.availableColors = const [],
-    this.selectedColorId = '',
-    this.onSelectColor,
-    this.availableSizes = const [],
-    this.selectedSize = '',
-    this.onSelectSize,
-    this.variationsTitle = 'Variations',
+    this.hasVariations = false,
     this.selectedChips = const [],
-    required this.variationImages,
-    required this.selectedVariationImageIndex,
-    required this.onSelectVariationImage,
-    this.onShare,
-    this.showArrowButton = false,
-    this.onArrowTap,
     this.onOpenVariantsSheet,
+    this.onArrowTap,
+    this.hasSizeGuide = false,
     this.onSizeGuideTap,
+    this.quantity = 1,
+    this.onIncrementQuantity,
+    this.onDecrementQuantity,
+    this.totalPriceText,
+    this.attributeGroups = const [],
+    this.selectedAttributes = const {},
+    this.onSelectAttribute,
+    this.isOptionCompatible,
+    this.isOptionInStock,
+    this.onShare,
   });
 
   @override
@@ -103,7 +106,9 @@ class ProductDetailsHeaderCard extends StatelessWidget {
             border: Border.all(color: context.border.withValues(alpha: 0.55)),
             boxShadow: [
               BoxShadow(
-                color: context.shadow.withValues(alpha: context.isDark ? 0.14 : 0.07),
+                color: context.shadow.withValues(
+                  alpha: context.isDark ? 0.14 : 0.07,
+                ),
                 blurRadius: 18,
                 offset: const Offset(0, 10),
               ),
@@ -113,6 +118,7 @@ class ProductDetailsHeaderCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // 1. Gallery
               ProductDetailsHeaderGallery(
                 images: images,
                 radius: radius,
@@ -120,6 +126,8 @@ class ProductDetailsHeaderCard extends StatelessWidget {
                 onFavorite: onFavorite,
                 discountText: discountText,
               ),
+
+              // 2. Info & Selection Card
               Padding(
                 padding: EdgeInsets.fromLTRB(padH, padV, padH, padH),
                 child: Column(
@@ -127,6 +135,7 @@ class ProductDetailsHeaderCard extends StatelessWidget {
                   children: [
                     ProductDetailsHeaderInfo(
                       title: title,
+                      shortDescription: shortDescription,
                       description: description,
                       brand: brand,
                       priceText: priceText,
@@ -143,35 +152,27 @@ class ProductDetailsHeaderCard extends StatelessWidget {
                       isWide: isWide,
                       onShare: onShare,
                     ),
-                    if (availableColors.isNotEmpty ||
-                        availableSizes.isNotEmpty ||
-                        variationImages.isNotEmpty ||
-                        selectedChips.isNotEmpty) ...[
-                      const SizedBox(height: 14),
-                      _ProductVariantSelectorBar(
-                        selectedChips: selectedChips,
-                        onTap: () {
-                          if (onOpenVariantsSheet != null) {
-                            onOpenVariantsSheet!();
-                          } else {
-                            onArrowTap?.call();
-                          }
-                        },
-                        onSizeGuideTap: availableSizes.isNotEmpty
-                            ? () {
-                                if (onSizeGuideTap != null) {
-                                  onSizeGuideTap!();
-                                } else {
-                                  ProductSizeGuideSheet.show(
-                                    context,
-                                    currentSelectedSize: selectedSize,
-                                    onSizeSelected: onSelectSize,
-                                  );
-                                }
-                              }
-                            : null,
-                      ),
-                    ],
+
+                    const SizedBox(height: 14),
+
+                    // 3. Selection & Quantity Section (معروض مباشرة دون الحاجة لفتح نافذة الخيارات)
+                    _ProductSelectionAndQuantitySection(
+                      hasVariations: hasVariations,
+                      selectedChips: selectedChips,
+                      quantity: quantity,
+                      priceText: priceText,
+                      totalPriceText: totalPriceText,
+                      hasSizeGuide: hasSizeGuide,
+                      onOpenVariantsSheet: onOpenVariantsSheet ?? onArrowTap,
+                      onSizeGuideTap: onSizeGuideTap,
+                      onIncrement: onIncrementQuantity,
+                      onDecrement: onDecrementQuantity,
+                      attributeGroups: attributeGroups,
+                      selectedAttributes: selectedAttributes,
+                      onSelectAttribute: onSelectAttribute,
+                      isOptionCompatible: isOptionCompatible,
+                      isOptionInStock: isOptionInStock,
+                    ),
                   ],
                 ),
               ),
@@ -183,175 +184,298 @@ class ProductDetailsHeaderCard extends StatelessWidget {
   }
 }
 
-class _ProductVariantSelectorBar extends StatelessWidget {
+/// بطاقة عرض الخصائص المحددة والكمية والمبلغ الإجمالي مباشرة في الصفحة
+class _ProductSelectionAndQuantitySection extends StatelessWidget {
+  final bool hasVariations;
   final List<String> selectedChips;
-  final VoidCallback onTap;
+  final int quantity;
+  final String priceText;
+  final String? totalPriceText;
+  final bool hasSizeGuide;
+  final VoidCallback? onOpenVariantsSheet;
   final VoidCallback? onSizeGuideTap;
+  final VoidCallback? onIncrement;
+  final VoidCallback? onDecrement;
 
-  const _ProductVariantSelectorBar({
+  final List<ProductAttributeGroup> attributeGroups;
+  final Map<String, String> selectedAttributes;
+  final void Function(String groupId, String optionId)? onSelectAttribute;
+  final bool Function(String groupId, String optionId)? isOptionCompatible;
+  final bool Function(String groupId, String optionId)? isOptionInStock;
+
+  const _ProductSelectionAndQuantitySection({
+    required this.hasVariations,
     required this.selectedChips,
-    required this.onTap,
+    required this.quantity,
+    required this.priceText,
+    this.totalPriceText,
+    required this.hasSizeGuide,
+    this.onOpenVariantsSheet,
     this.onSizeGuideTap,
+    this.onIncrement,
+    this.onDecrement,
+    this.attributeGroups = const [],
+    this.selectedAttributes = const {},
+    this.onSelectAttribute,
+    this.isOptionCompatible,
+    this.isOptionInStock,
   });
+
+  bool get _shouldShowVariations =>
+      hasVariations &&
+      (attributeGroups.isNotEmpty || selectedChips.isNotEmpty);
 
   @override
   Widget build(BuildContext context) {
-    final summaryText = selectedChips.isNotEmpty
-        ? selectedChips.join(' • ')
-        : Tk.productDetailsSelectOptions.tr;
-
     return Container(
       decoration: BoxDecoration(
         color: context.background,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: context.border.withValues(alpha: 0.55),
-        ),
+        border: Border.all(color: context.border.withValues(alpha: 0.55)),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: onTap,
-              borderRadius: BorderRadius.circular(14),
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: context.primary.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Icon(
-                        Icons.tune_rounded,
-                        color: context.primary,
-                        size: 20,
-                      ),
+          // 1. إذا كان للمنتج خيارات/خصائص فعلية (_shouldShowVariations)
+          if (_shouldShowVariations) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+              child: Row(
+                children: [
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: context.primary.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(9),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Text(
-                                Tk.productDetailsVariations.tr,
-                                style: TextStyle(
-                                  color: context.foreground,
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 13.5,
-                                ),
+                    child: Icon(
+                      Icons.tune_rounded,
+                      color: context.primary,
+                      size: 17,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    'الخصائص',
+                    style: TextStyle(
+                      color: context.foreground,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const Spacer(),
+                  if (onOpenVariantsSheet != null)
+                    InkWell(
+                      onTap: onOpenVariantsSheet,
+                      borderRadius: BorderRadius.circular(6),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 3,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'المزيد',
+                              style: TextStyle(
+                                color: context.mutedForeground,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
                               ),
-                              if (selectedChips.isNotEmpty) ...[
-                                const SizedBox(width: 6),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 1.5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color:
-                                        context.primary.withValues(alpha: 0.1),
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                  child: Text(
-                                    'محدد',
-                                    style: TextStyle(
-                                      color: context.primary,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            summaryText,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: context.primary,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 12.5,
                             ),
-                          ),
-                        ],
+                            Icon(
+                              Icons.arrow_forward_ios_rounded,
+                              size: 9.5,
+                              color: context.mutedForeground,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'تحديد',
-                          style: TextStyle(
-                            color: context.primary,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(width: 2),
-                        Icon(
-                          Icons.arrow_forward_ios_rounded,
-                          size: 11,
-                          color: context.primary,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+                ],
               ),
             ),
-          ),
-          if (onSizeGuideTap != null) ...[
+
+            // خيارات الخصائص المباشرة التفاعلية
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: _buildInteractiveOptions(context),
+            ),
+
             Divider(
               height: 1,
               thickness: 0.6,
               color: context.border.withValues(alpha: 0.4),
             ),
-            InkWell(
-              onTap: onSizeGuideTap,
-              borderRadius:
-                  const BorderRadius.vertical(bottom: Radius.circular(14)),
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                child: Row(
+          ],
+
+          // صف اختيار الكمية وعرض المبلغ الإجمالي مباشرة
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            child: Row(
+              children: [
+                // مغير الكمية (- 1 +)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      Icons.straighten_rounded,
-                      size: 15,
-                      color: context.mutedForeground,
-                    ),
-                    const SizedBox(width: 6),
                     Text(
-                      Tk.productDetailsSizeGuide.tr,
+                      'الكمية:',
                       style: TextStyle(
-                        color: context.mutedForeground,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
+                        color: context.foreground,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 13,
                       ),
                     ),
-                    const Spacer(),
-                    Icon(
-                      Icons.arrow_forward_ios_rounded,
-                      size: 10,
-                      color: context.mutedForeground,
+                    const SizedBox(width: 10),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: context.card,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: context.border.withValues(alpha: 0.6),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _QuantityButton(
+                            icon: Icons.remove_rounded,
+                            enabled: quantity > 1,
+                            onTap: onDecrement,
+                          ),
+                          Container(
+                            constraints: const BoxConstraints(minWidth: 32),
+                            alignment: Alignment.center,
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            child: Text(
+                              '$quantity',
+                              style: TextStyle(
+                                color: context.foreground,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ),
+                          _QuantityButton(
+                            icon: Icons.add_rounded,
+                            enabled: true,
+                            onTap: onIncrement,
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
-              ),
+
+                const Spacer(),
+
+                // المبلغ الإجمالي بناءً على الخصائص والكمية المحددة
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      'المجموع',
+                      style: TextStyle(
+                        color: context.mutedForeground,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 11,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      totalPriceText ?? priceText,
+                      style: TextStyle(
+                        color: context.primary,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 15.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
-          ],
+          ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildInteractiveOptions(BuildContext context) {
+    if (attributeGroups.isEmpty) {
+      if (selectedChips.isNotEmpty) {
+        return Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          children: selectedChips.map((chip) {
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+              decoration: BoxDecoration(
+                color: context.card,
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(
+                  color: context.primary.withValues(alpha: 0.25),
+                ),
+              ),
+              child: Text(
+                chip,
+                style: TextStyle(
+                  color: context.primary,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 11.5,
+                ),
+              ),
+            );
+          }).toList(),
+        );
+      }
+      return const SizedBox.shrink();
+    }
+
+    return ProductAttributeSelector(
+      groups: attributeGroups,
+      selectedAttributes: selectedAttributes,
+      onSelect: onSelectAttribute,
+      isOptionCompatible: isOptionCompatible,
+      isOptionInStock: isOptionInStock,
+      hasSizeGuide: hasSizeGuide,
+      onSizeGuideTap: onSizeGuideTap,
+      groupSpacing: 10,
+    );
+  }
+}
+
+class _QuantityButton extends StatelessWidget {
+  final IconData icon;
+  final bool enabled;
+  final VoidCallback? onTap;
+
+  const _QuantityButton({
+    required this.icon,
+    required this.enabled,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: enabled
+          ? () {
+              HapticFeedback.selectionClick();
+              onTap?.call();
+            }
+          : null,
+      borderRadius: BorderRadius.circular(9),
+      child: Padding(
+        padding: const EdgeInsets.all(6),
+        child: Icon(
+          icon,
+          size: 16,
+          color: enabled
+              ? context.foreground
+              : context.mutedForeground.withValues(alpha: 0.4),
+        ),
       ),
     );
   }

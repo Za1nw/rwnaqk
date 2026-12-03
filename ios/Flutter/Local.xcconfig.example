@@ -1,0 +1,6 @@
+// Local configuration for iOS development
+// Copy this file to Local.xcconfig in the same folder (ios/Flutter/Local.xcconfig) and set your key:
+// MAPS_API_KEY_IOS=your_ios_api_key_here
+//
+// Do NOT commit Local.xcconfig to version control.
+MAPS_API_KEY_IOS=

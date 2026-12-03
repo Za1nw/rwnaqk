@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rwnaqk_frontend/core/constants/app_env.dart';
+import 'package:rwnaqk_frontend/core/services/firebase/firebase_app_check_interceptor.dart';
 import 'package:rwnaqk_frontend/modules/customer/data/models/geo_lookup_item.dart';
 
 /// خدمة استعلامات التغطية الجغرافية [GeoLookupApiService] مع دعم التخزين المؤقت
@@ -18,7 +19,9 @@ class GeoLookupApiService {
                     Duration(seconds: AppEnv.apiTimeoutSeconds),
                 headers: const {'Accept': 'application/json'},
               ),
-            );
+            ) {
+    FirebaseAppCheckInterceptor.attach(_dio);
+  }
 
   final Dio _dio;
   final SharedPreferences? prefs;
@@ -27,6 +30,7 @@ class GeoLookupApiService {
   static YemenGovernoratesLookup? _memoryYemenLookup;
   static List<GeoLookupItem>? _memoryCountries;
   static final Map<int?, List<GeoLookupItem>> _memoryGovernoratesByCountry = {};
+  static final Map<int?, List<GeoLookupItem>> _memoryDistrictsByGov = {};
 
   // مفتاح التخزين ومدة الصلاحية
   static const String yemenCacheKey = 'geo_cached_yemen_governorates_v1';
@@ -90,6 +94,7 @@ class GeoLookupApiService {
     _memoryYemenLookup = null;
     _memoryCountries = null;
     _memoryGovernoratesByCountry.clear();
+    _memoryDistrictsByGov.clear();
   }
 
   Future<SharedPreferences> _getPrefs() async {
@@ -136,6 +141,34 @@ class GeoLookupApiService {
       return items;
     } catch (_) {
       return _memoryGovernoratesByCountry[countryId] ?? const [];
+    }
+  }
+
+  /// استرجاع مديريات المحافظة من الخادم مع كاش محلي بالذاكرة
+  Future<List<GeoLookupItem>> districts({
+    int? countryId,
+    int? governorateId,
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh && _memoryDistrictsByGov.containsKey(governorateId)) {
+      return _memoryDistrictsByGov[governorateId]!;
+    }
+
+    try {
+      final response = await _dio.get<dynamic>(
+        '${AppEnv.geoLookupPrefix}/districts',
+        queryParameters: <String, dynamic>{
+          'country_id': ?countryId,
+          'governorate_id': ?governorateId,
+        },
+      );
+      final items = _parseItems(response.data);
+      if (items.isNotEmpty) {
+        _memoryDistrictsByGov[governorateId] = items;
+      }
+      return items;
+    } catch (_) {
+      return _memoryDistrictsByGov[governorateId] ?? const [];
     }
   }
 
@@ -236,6 +269,9 @@ class GeoLookupApiService {
   }
 
   List<GeoLookupItem> _parseItems(dynamic raw) {
+    if (raw is Map && raw['data'] is List) {
+      return _parseItemsFromRawList(raw['data']);
+    }
     if (raw is! List) return const [];
     return _parseItemsFromRawList(raw);
   }

@@ -58,6 +58,75 @@ class CartLineItem {
   /// إجمالي قيمة السطر = سعر الوحدة × الكمية
   double get lineTotal => unitPrice * quantity;
 
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'product_id': productId,
+      'title': title,
+      'image_url': imageUrl,
+      'unit_price': unitPrice,
+      'quantity': quantity,
+      'variant_text': variantText,
+      'stable_variant_id': stableVariantId,
+      'product_variation_id': productVariationId,
+      'rating': rating,
+      'reviews_count': reviewsCount,
+      'original_product': {
+        'id': originalProduct.id,
+        'title': originalProduct.title,
+        'image_url': originalProduct.imageUrl,
+        'images': originalProduct.images,
+        'price': originalProduct.price,
+        'discount_percent': originalProduct.discountPercent,
+        'discount_type': originalProduct.discountType,
+        'discount_value': originalProduct.discountValue,
+        'brand': originalProduct.brand,
+        'stock_qty': originalProduct.stockQty,
+        'has_variation': originalProduct.hasVariation,
+        'variations': originalProduct.variations
+            .map((v) => v.toJson())
+            .toList(growable: false),
+      },
+    };
+  }
+
+  factory CartLineItem.fromJson(Map<String, dynamic> json) {
+    final rawProduct = json['original_product'];
+    final productMap = rawProduct is Map
+        ? Map<String, dynamic>.from(rawProduct)
+        : <String, dynamic>{
+            'id': json['product_id'] ?? '',
+            'title': json['title'] ?? '',
+            'image_url': json['image_url'] ?? '',
+            'price': json['unit_price'] ?? 0,
+          };
+    final rawQty = json['quantity'];
+    final qty = rawQty is num ? rawQty.toInt() : int.tryParse('$rawQty') ?? 1;
+    final rawPrice = json['unit_price'];
+    final price = rawPrice is num
+        ? rawPrice.toDouble()
+        : double.tryParse('$rawPrice') ?? 0.0;
+
+    return CartLineItem(
+      id: (json['id'] ?? '').toString(),
+      productId: (json['product_id'] ?? '').toString(),
+      title: (json['title'] ?? '').toString(),
+      imageUrl: (json['image_url'] ?? '').toString(),
+      unitPrice: price,
+      quantity: qty > 0 ? qty : 1,
+      variantText: json['variant_text']?.toString(),
+      stableVariantId: json['stable_variant_id']?.toString(),
+      productVariationId: int.tryParse(
+        json['product_variation_id']?.toString() ?? '',
+      ),
+      rating: json['rating'] is num
+          ? (json['rating'] as num).toDouble()
+          : double.tryParse(json['rating']?.toString() ?? ''),
+      reviewsCount: int.tryParse(json['reviews_count']?.toString() ?? ''),
+      originalProduct: HomeProductItem.fromJson(productMap),
+    );
+  }
+
   CartLineItem copyWith({
     String? id,
     String? productId,
