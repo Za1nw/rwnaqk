@@ -104,13 +104,14 @@ class _EmailVerificationScreenState
     });
 
     HapticFeedback.lightImpact();
-    _startCountdown(60);
-    _gridKey.currentState?.clear();
 
     try {
       final message = await ref
           .read(loginServiceProvider)
           .sendEmailVerificationCode();
+      if (!mounted) return;
+      _gridKey.currentState?.clear();
+      _startCountdown(60);
       AppNotifier.success(message);
     } catch (error) {
       AppNotifier.errorFrom(error);

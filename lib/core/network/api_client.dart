@@ -74,6 +74,7 @@ class ApiClient {
     this.onUnauthorizedWithToken,
     this.onUnauthorizedWithDetails,
     this.onAccountBanned,
+    this.onAppCheckFailed,
     this.getSessionGeneration,
     this.getSessionTokenContext,
   })  : _tokenStorage = tokenStorage ?? SecureAuthTokenStorage() {
@@ -103,6 +104,7 @@ class ApiClient {
       onUnauthorizedWithDetails;
   final void Function(Map<String, dynamic>? customerData, String? reason)?
       onAccountBanned;
+  final void Function(String? reason)? onAppCheckFailed;
   final int? Function()? getSessionGeneration;
   final SessionTokenContext Function(RequestOptions options)?
       getSessionTokenContext;
@@ -125,6 +127,14 @@ class ApiClient {
     if (method.toUpperCase() != 'GET') return false;
     final cleanPath = Uri.tryParse(rawPath)?.path ?? rawPath;
     return cleanPath == AuthEndpoints.me;
+  }
+
+  /// التحقق من مسارات البريد الوحيدة المسموح بها قبل توثيق الحساب
+  static bool isEmailVerificationEndpoint(String method, String rawPath) {
+    if (method.toUpperCase() != 'POST') return false;
+    final cleanPath = Uri.tryParse(rawPath)?.path ?? rawPath;
+    return cleanPath == AuthEndpoints.sendVerificationCode ||
+        cleanPath == AuthEndpoints.verifyEmailCode;
   }
 
   /// تطهير شامل لترويسات Authorization بحيادية تامة لحالة الأحرف
@@ -262,7 +272,9 @@ class ApiClient {
 
   ApiException _mapDioException(DioException error) {
     if (error.error is AppCheckException) {
-      return error.error as AppCheckException;
+      final appCheckEx = error.error as AppCheckException;
+      onAppCheckFailed?.call(appCheckEx.message);
+      return appCheckEx;
     }
     if (error.error is ApiException) {
       return error.error as ApiException;
@@ -327,8 +339,10 @@ class ApiClient {
 
           // تمييز خطأ App Check الحصري من السيرفر
           if (data['error_code'] == 'APP_CHECK_INVALID_TOKEN') {
+            const message = 'تعذّر التحقق من أمان التطبيق، يرجى إعادة المحاولة';
+            onAppCheckFailed?.call(message);
             return AppCheckException(
-              message: 'تعذّر التحقق من أمان التطبيق، يرجى إعادة المحاولة',
+              message: message,
               statusCode: 403,
               rawResponse: data,
               errorCode: 'APP_CHECK_INVALID_TOKEN',

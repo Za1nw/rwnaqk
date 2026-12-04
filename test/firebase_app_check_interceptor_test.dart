@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
+import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rwnaqk_frontend/core/constants/app_env.dart';
 import 'package:rwnaqk_frontend/core/network/api_client.dart';
@@ -345,5 +347,136 @@ void main() {
         ),
       );
     });
+
+    test('ApiClient invokes onAppCheckFailed on local and remote AppCheckException',
+        () async {
+      final reasons = <String?>[];
+      final localFailClient = ApiClient(
+        baseUrl: AppEnv.apiBaseUrl,
+        appCheckService: MockAppCheckService(tokenToReturn: null),
+        onAppCheckFailed: reasons.add,
+      );
+
+      await expectLater(
+        localFailClient.get<dynamic>('/api/v1/products'),
+        throwsA(isA<AppCheckException>()),
+      );
+      expect(reasons.length, 1);
+
+      final remoteFailClient = ApiClient(
+        baseUrl: AppEnv.apiBaseUrl,
+        appCheckService: MockAppCheckService(tokenToReturn: 'bad_token'),
+        onAppCheckFailed: reasons.add,
+      );
+      remoteFailClient.dio.httpClientAdapter = TestMockAdapter((options) {
+        return jsonResponseBody({
+          'message': 'Invalid App Check token.',
+          'error_code': 'APP_CHECK_INVALID_TOKEN',
+        }, 403);
+      });
+
+      await expectLater(
+        remoteFailClient.get<dynamic>('/api/v1/products'),
+        throwsA(isA<AppCheckException>()),
+      );
+      expect(reasons.length, 2);
+    });
   });
+
+  group('FirebaseAppCheckService Unit Tests', () {
+    test('Deduplicates concurrent getToken calls into a single in-flight request',
+        () async {
+      final fakeAppCheck = _FakeFirebaseAppCheck();
+      final completer = Completer<String?>();
+      fakeAppCheck.onGetToken = (_) => completer.future;
+
+      final service = FirebaseAppCheckService(fakeAppCheck);
+
+      final futures = List.generate(5, (_) => service.getToken());
+      expect(fakeAppCheck.calls, [false]);
+
+      completer.complete('shared_token_123');
+      final results = await Future.wait(futures);
+
+      expect(results, List.filled(5, 'shared_token_123'));
+      expect(fakeAppCheck.calls.length, 1);
+
+      // Next sequential call starts a new request after completion
+      fakeAppCheck.onGetToken = (_) async => 'next_token_456';
+      expect(await service.getToken(), 'next_token_456');
+      expect(fakeAppCheck.calls.length, 2);
+    });
+
+    test(
+        'Concurrent non-force getToken reuses in-flight forceRefresh request',
+        () async {
+      final fakeAppCheck = _FakeFirebaseAppCheck();
+      final completer = Completer<String?>();
+      fakeAppCheck.onGetToken = (_) => completer.future;
+
+      final service = FirebaseAppCheckService(fakeAppCheck);
+
+      final forceFuture1 = service.getToken(forceRefresh: true);
+      final forceFuture2 = service.getToken(forceRefresh: true);
+      final normalFuture = service.getToken(forceRefresh: false);
+
+      expect(fakeAppCheck.calls, [true]);
+
+      completer.complete('refreshed_shared_token');
+      final results = await Future.wait([forceFuture1, forceFuture2, normalFuture]);
+
+      expect(results, [
+        'refreshed_shared_token',
+        'refreshed_shared_token',
+        'refreshed_shared_token',
+      ]);
+      expect(fakeAppCheck.calls.length, 1);
+    });
+
+    test('Applies cooldown after Too many attempts and recovers after cooldown',
+        () async {
+      var currentTime = DateTime(2026, 12, 4, 12, 0, 0);
+      final fakeAppCheck = _FakeFirebaseAppCheck();
+      fakeAppCheck.onGetToken = (_) async {
+        throw Exception('[firebase_app_check/unknown] Too many attempts.');
+      };
+
+      final service = FirebaseAppCheckService.withConfig(
+        appCheck: fakeAppCheck,
+        now: () => currentTime,
+        rateLimitCooldown: const Duration(seconds: 30),
+      );
+
+      // First call fails and triggers rate-limit cooldown
+      expect(await service.getToken(), isNull);
+      expect(fakeAppCheck.calls.length, 1);
+
+      // Immediate retries (even forceRefresh) are short-circuited during cooldown
+      expect(await service.getToken(), isNull);
+      expect(await service.getToken(forceRefresh: true), isNull);
+      expect(fakeAppCheck.calls.length, 1);
+
+      // After cooldown expires, requests hit App Check again and succeed
+      currentTime = currentTime.add(const Duration(seconds: 31));
+      fakeAppCheck.onGetToken = (_) async => 'recovered_token';
+      expect(await service.getToken(), 'recovered_token');
+      expect(fakeAppCheck.calls.length, 2);
+    });
+  });
+}
+
+class _FakeFirebaseAppCheck extends Fake implements FirebaseAppCheck {
+  final List<bool> calls = [];
+  Future<String?> Function(bool forceRefresh)? onGetToken;
+
+  @override
+  Future<String?> getToken([bool? forceRefresh]) {
+    final effectiveForceRefresh = forceRefresh ?? false;
+    calls.add(effectiveForceRefresh);
+    final handler = onGetToken;
+    if (handler != null) {
+      return handler(effectiveForceRefresh);
+    }
+    return Future<String?>.value('fake_token');
+  }
 }

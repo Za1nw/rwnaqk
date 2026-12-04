@@ -89,6 +89,9 @@ class _AppCheckErrorScreenState extends ConsumerState<AppCheckErrorScreen>
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final session = ref.watch(authSessionProvider);
+    final isLoggedIn =
+        (session.token ?? '').trim().isNotEmpty || session.customer != null;
 
     return Scaffold(
       backgroundColor: context.background,
@@ -145,27 +148,29 @@ class _AppCheckErrorScreenState extends ConsumerState<AppCheckErrorScreen>
                       onPressed: _handleRetry,
                     ),
 
-                    const SizedBox(height: 16),
+                    if (isLoggedIn) ...[
+                      const SizedBox(height: 16),
 
-                    // 5. زر تسجيل الخروج / التبديل لحساب آخر
-                    TextButton.icon(
-                      onPressed: _isRetrying ? null : _handleLogout,
-                      icon: const Icon(Icons.logout_rounded, size: 17),
-                      label: Text(
-                        'تسجيل الخروج أو استخدام حساب آخر',
-                        style: AppTextTheme.cairo(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
+                      // 5. زر تسجيل الخروج / التبديل لحساب آخر (يظهر فقط للمستخدم المسجل)
+                      TextButton.icon(
+                        onPressed: _isRetrying ? null : _handleLogout,
+                        icon: const Icon(Icons.logout_rounded, size: 17),
+                        label: Text(
+                          'تسجيل الخروج أو استخدام حساب آخر',
+                          style: AppTextTheme.cairo(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        style: TextButton.styleFrom(
+                          foregroundColor: context.mutedForeground,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 10,
+                          ),
                         ),
                       ),
-                      style: TextButton.styleFrom(
-                        foregroundColor: context.mutedForeground,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 10,
-                        ),
-                      ),
-                    ),
+                    ],
                   ],
                 ),
               ),

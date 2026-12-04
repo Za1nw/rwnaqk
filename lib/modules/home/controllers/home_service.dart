@@ -161,6 +161,7 @@ class HomeService {
 
       // الحالة الثانية: الخادم أعاد 200 OK (بيانات جديدة أو محدثة)
       var rawData = response.data;
+      print(rawData);
       if (rawData is String) {
         try {
           rawData = jsonDecode(rawData);

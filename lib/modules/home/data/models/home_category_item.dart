@@ -1,4 +1,4 @@
-import 'package:rwnaqk_frontend/core/constants/app_env.dart';
+import 'package:rwnaqk_frontend/core/utils/app_image_url_utils.dart';
 
 class HomeCategoryItem {
   final String id;
@@ -21,31 +21,8 @@ class HomeCategoryItem {
     this.hasChildren = false,
   });
 
-  static String resolveImageUrl(String? raw) {
-    if (raw == null || raw.trim().isEmpty) return '';
-    var url = raw.trim();
-    final baseUrl = AppEnv.apiBaseUrl.trim();
-    if (baseUrl.isNotEmpty) {
-      final baseUri = Uri.tryParse(baseUrl);
-      if (baseUri != null && baseUri.hasAuthority) {
-        if (url.startsWith('/')) {
-          return '${baseUri.scheme}://${baseUri.authority}$url';
-        }
-        final imgUri = Uri.tryParse(url);
-        if (imgUri != null &&
-            (imgUri.host == '127.0.0.1' || imgUri.host == 'localhost')) {
-          url = imgUri
-              .replace(
-                scheme: baseUri.scheme,
-                host: baseUri.host,
-                port: baseUri.hasPort ? baseUri.port : null,
-              )
-              .toString();
-        }
-      }
-    }
-    return url;
-  }
+  static String resolveImageUrl(String? raw) =>
+      AppImageUrlUtils.resolveImageUrl(raw);
 
   factory HomeCategoryItem.fromJson(Map<String, dynamic> json) {
     final rawImages =

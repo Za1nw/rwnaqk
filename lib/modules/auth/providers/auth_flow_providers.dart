@@ -192,6 +192,14 @@ class LoginFormNotifier extends Notifier<LoginFormState> {
       }
 
       if (result.requiresEmailVerification) {
+        if (result.token == null || result.token!.trim().isEmpty) {
+          throw StateError('لم يُرجع الخادم رمز جلسة لتأكيد البريد الإلكتروني');
+        }
+        await ref.read(authSessionProvider.notifier).startSession(
+              accessToken: result.token!,
+              customerPayload: result.customer,
+              emailVerificationRequired: true,
+            );
         AppNav.offAllNamed(
           AppRoutes.emailVerify,
           arguments: <String, dynamic>{'email': email},

@@ -7,7 +7,21 @@ import 'package:rwnaqk_frontend/core/services/firebase/firebase_app_check_interc
 /// تدعم الحماية عبر Play Integrity على أندرويد و DeviceCheck على iOS
 /// مع دعم Debug Provider أثناء بيئة التطوير لتجنب حظر الاختبارات
 class FirebaseAppCheckService {
-  FirebaseAppCheckService([this._appCheck]);
+  FirebaseAppCheckService([this._appCheck])
+      : _now = DateTime.now,
+        _failureCooldown = const Duration(seconds: 5),
+        _rateLimitCooldown = const Duration(seconds: 30);
+
+  @visibleForTesting
+  FirebaseAppCheckService.withConfig({
+    FirebaseAppCheck? appCheck,
+    DateTime Function()? now,
+    Duration failureCooldown = const Duration(seconds: 5),
+    Duration rateLimitCooldown = const Duration(seconds: 30),
+  })  : _appCheck = appCheck, // ignore: prefer_initializing_formals
+        _now = now ?? DateTime.now,
+        _failureCooldown = failureCooldown, // ignore: prefer_initializing_formals
+        _rateLimitCooldown = rateLimitCooldown; // ignore: prefer_initializing_formals
 
   static FirebaseAppCheckService? _instance;
 
@@ -18,10 +32,17 @@ class FirebaseAppCheckService {
   static set instance(FirebaseAppCheckService value) => _instance = value;
 
   final FirebaseAppCheck? _appCheck;
+  final DateTime Function() _now;
+  final Duration _failureCooldown;
+  final Duration _rateLimitCooldown;
 
   FirebaseAppCheck get appCheck => _appCheck ?? FirebaseAppCheck.instance;
 
   bool _isActivated = false;
+  Future<String?>? _inFlightTokenRequest;
+  Future<String?>? _inFlightForceRefreshRequest;
+  DateTime? _failureCooldownUntil;
+  DateTime? _rateLimitCooldownUntil;
 
   /// حالة تفعيل App Check لمنع التكرار
   bool get isActivated => _isActivated;
@@ -52,15 +73,77 @@ class FirebaseAppCheckService {
   }
 
   /// الحصول على توكن App Check الحالي
-  /// يمكن إرساله لسيرفر الباك إند المخصص للتحقق من هوية التطبيق
-  Future<String?> getToken({bool forceRefresh = false}) async {
+  /// يوحد الطلبات المتزامنة في Future واحد ويطبق تهدئة قصيرة عند الفشل لتجنب تجاوز حد المحاولات
+  Future<String?> getToken({bool forceRefresh = false}) {
+    if (forceRefresh) {
+      if (_inFlightForceRefreshRequest != null) {
+        return _inFlightForceRefreshRequest!;
+      }
+      if (_isInCooldown(forceRefresh: true)) {
+        return Future<String?>.value(null);
+      }
+      late final Future<String?> future;
+      future = _fetchToken(forceRefresh: true).whenComplete(() {
+        if (identical(_inFlightForceRefreshRequest, future)) {
+          _inFlightForceRefreshRequest = null;
+        }
+      });
+      _inFlightForceRefreshRequest = future;
+      return future;
+    }
+
+    if (_inFlightForceRefreshRequest != null) {
+      return _inFlightForceRefreshRequest!;
+    }
+    if (_inFlightTokenRequest != null) {
+      return _inFlightTokenRequest!;
+    }
+    if (_isInCooldown(forceRefresh: false)) {
+      return Future<String?>.value(null);
+    }
+
+    late final Future<String?> future;
+    future = _fetchToken(forceRefresh: false).whenComplete(() {
+      if (identical(_inFlightTokenRequest, future)) {
+        _inFlightTokenRequest = null;
+      }
+    });
+    _inFlightTokenRequest = future;
+    return future;
+  }
+
+  bool _isInCooldown({required bool forceRefresh}) {
+    final currentTime = _now();
+    if (_rateLimitCooldownUntil != null &&
+        currentTime.isBefore(_rateLimitCooldownUntil!)) {
+      return true;
+    }
+    if (!forceRefresh &&
+        _failureCooldownUntil != null &&
+        currentTime.isBefore(_failureCooldownUntil!)) {
+      return true;
+    }
+    return false;
+  }
+
+  Future<String?> _fetchToken({required bool forceRefresh}) async {
     try {
       final token = await appCheck.getToken(forceRefresh);
       if (token != null && token.isNotEmpty) {
+        _failureCooldownUntil = null;
+        _rateLimitCooldownUntil = null;
         debugPrint('[FirebaseAppCheck] Token acquired successfully');
       }
       return token;
     } catch (e) {
+      final currentTime = _now();
+      final errorText = e.toString().toLowerCase();
+      if (errorText.contains('too many attempts') ||
+          errorText.contains('too-many-attempts')) {
+        _rateLimitCooldownUntil = currentTime.add(_rateLimitCooldown);
+      } else {
+        _failureCooldownUntil = currentTime.add(_failureCooldown);
+      }
       debugPrint('[FirebaseAppCheck] Failed to get token: $e');
       return null;
     }

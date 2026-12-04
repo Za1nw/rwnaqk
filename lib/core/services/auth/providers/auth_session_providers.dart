@@ -488,6 +488,7 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
   Future<bool> retryBootstrap() async {
     final wasAppCheckFailed = state.isAppCheckFailed ||
         (state.errorMessage?.contains('أمان التطبيق') ?? false);
+    final wasGuest = _wasGuestBeforeAppCheckFailure;
 
     state = state.copyWith(
       status: AuthSessionStatus.authenticating,
@@ -497,12 +498,68 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
 
     try {
       // إذا كان الفشل بسبب App Check، نطلب تجديد التوكن أولاً قبل تكرار الطلب
+      String? refreshedAppCheckToken;
       if (wasAppCheckFailed) {
         try {
-          await FirebaseAppCheckService.instance.getToken(forceRefresh: true);
+          refreshedAppCheckToken = await FirebaseAppCheckService.instance
+              .getToken(forceRefresh: true);
         } catch (_) {}
       }
 
+      var activeToken = (state.token ?? '').trim();
+      if (activeToken.isEmpty) {
+        try {
+          activeToken =
+              (await ref.read(authTokenStorageProvider).readToken() ?? '')
+                  .trim();
+        } catch (_) {}
+      }
+
+      if (activeToken.isEmpty) {
+        if (wasAppCheckFailed &&
+            !AppEnv.enableMockData &&
+            (refreshedAppCheckToken == null ||
+                refreshedAppCheckToken.trim().isEmpty)) {
+          state = state.copyWith(
+            status: AuthSessionStatus.appCheckFailed,
+            errorMessage: 'تعذّر التحقق من أمان التطبيق، يرجى إعادة المحاولة',
+            isBootstrapping: false,
+          );
+          return false;
+        }
+
+        SharedPreferences? prefs;
+        try {
+          prefs = ref.read(sharedPreferencesInstanceProvider);
+        } catch (_) {}
+        final isPersistedGuest =
+            wasGuest || (prefs?.getBool(LocalStorageKeys.guestMode) ?? false);
+        _wasGuestBeforeAppCheckFailure = false;
+
+        if (isPersistedGuest) {
+          state = state.copyWith(
+            status: AuthSessionStatus.guest,
+            clearToken: true,
+            clearCustomer: true,
+            isBootstrapping: false,
+            clearErrorMessage: true,
+          );
+          AppNav.offAllNamed(AppRoutes.main);
+          return true;
+        }
+
+        state = state.copyWith(
+          status: AuthSessionStatus.unauthenticated,
+          clearToken: true,
+          clearCustomer: true,
+          isBootstrapping: false,
+          clearErrorMessage: true,
+        );
+        AppNav.offAllNamed(AppRoutes.login);
+        return true;
+      }
+
+      _wasGuestBeforeAppCheckFailure = false;
       final authRepo = ref.read(authRepositoryProvider);
       final customer = await authRepo.me();
 
@@ -592,6 +649,7 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
       state = state.copyWith(
         status: AuthSessionStatus.unauthenticated,
         errorMessage: 'رمز المصادقة غير صالح',
+        isBootstrapping: false,
       );
       return;
     }
@@ -648,6 +706,7 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
       clearTwoFactorPayload: true,
       clearErrorMessage: true,
       sessionGeneration: nextGen,
+      isBootstrapping: false,
     );
 
     _syncSessionScopedProviders(
@@ -993,7 +1052,10 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
     final currentToken = (state.token ?? '').trim();
 
     if (currentToken.isEmpty) {
-      state = state.copyWith(status: AuthSessionStatus.unauthenticated);
+      state = state.copyWith(
+        status: AuthSessionStatus.unauthenticated,
+        isBootstrapping: false,
+      );
       return;
     }
 
@@ -1023,7 +1085,43 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
     state = state.copyWith(
       status: AuthSessionStatus.authenticated,
       customer: updatedCustomer ?? currentCustomer,
+      isBootstrapping: false,
     );
+  }
+
+  bool _wasGuestBeforeAppCheckFailure = false;
+
+  /// وسم الجلسة بفشل التحقق من أمان التطبيق (App Check) والتوجيه لشاشة الخطأ المستقلة
+  /// مع الحفاظ على التوكن أو وضع الزائر دون مسح الجلسة
+  void markAsAppCheckFailed({String? reason}) {
+    final effectiveMessage = (reason != null && reason.trim().isNotEmpty)
+        ? reason.trim()
+        : 'تعذّر التحقق من أمان التطبيق، يرجى إعادة المحاولة';
+
+    if (!state.isAppCheckFailed) {
+      _wasGuestBeforeAppCheckFailure = state.isGuest;
+    }
+
+    if (state.isAppCheckFailed &&
+        state.errorMessage == effectiveMessage &&
+        !state.isBootstrapping) {
+      if (AppNav.context != null &&
+          AppNav.currentRoute != AppRoutes.appCheckError) {
+        AppNav.offAllNamed(AppRoutes.appCheckError);
+      }
+      return;
+    }
+
+    state = state.copyWith(
+      status: AuthSessionStatus.appCheckFailed,
+      errorMessage: effectiveMessage,
+      isBootstrapping: false,
+    );
+
+    if (AppNav.context != null &&
+        AppNav.currentRoute != AppRoutes.appCheckError) {
+      AppNav.offAllNamed(AppRoutes.appCheckError);
+    }
   }
 
   /// وسم الحساب كمحظور وإعادة توجيهه بشكل فوري إلى شاشة الحظر

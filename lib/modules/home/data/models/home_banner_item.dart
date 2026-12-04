@@ -1,4 +1,4 @@
-import 'package:rwnaqk_frontend/core/constants/app_env.dart';
+import 'package:rwnaqk_frontend/core/utils/app_image_url_utils.dart';
 
 abstract final class BannerPlacements {
   static const String homeTop = 'home_top';
@@ -35,51 +35,32 @@ class HomeBannerItem {
   int orderForPlacement(String placement) => placementOrders[placement] ?? 0;
 
   /// تحويل مسار الصورة ليتوافق مع عنوان الخادم الحقيقي للهاتف أو المحاكي
-  static String resolveImageUrl(String? raw) {
-    if (raw == null || raw.trim().isEmpty) return '';
-    var url = raw.trim();
-    final baseUrl = AppEnv.apiBaseUrl.trim();
-    if (baseUrl.isNotEmpty) {
-      final baseUri = Uri.tryParse(baseUrl);
-      if (baseUri != null && baseUri.hasAuthority) {
-        if (url.startsWith('/')) {
-          return '${baseUri.scheme}://${baseUri.authority}$url';
-        }
-        final imgUri = Uri.tryParse(url);
-        if (imgUri != null &&
-            (imgUri.host == '127.0.0.1' || imgUri.host == 'localhost')) {
-          url = imgUri
-              .replace(
-                scheme: baseUri.scheme,
-                host: baseUri.host,
-                port: baseUri.hasPort ? baseUri.port : null,
-              )
-              .toString();
-        }
-      }
-    }
-    return url;
-  }
+  static String resolveImageUrl(String? raw) =>
+      AppImageUrlUtils.resolveImageUrl(raw);
 
   /// Factory from Laravel API response
   factory HomeBannerItem.fromJson(Map<String, dynamic> json) {
     final translations = json['translations'] as Map<String, dynamic>?;
     final rawPlacements = json['placements'];
     final placements = rawPlacements is List
-        ? rawPlacements.map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
+        ? rawPlacements
+              .map((e) => e.toString())
+              .where((e) => e.isNotEmpty)
+              .toList()
         : const <String>[];
 
     final rawOrders = json['placement_orders'];
     final placementOrders = <String, int>{};
     if (rawOrders is Map) {
       rawOrders.forEach((key, value) {
-        final parsed = value is num ? value.toInt() : int.tryParse(value.toString());
+        final parsed = value is num
+            ? value.toInt()
+            : int.tryParse(value.toString());
         if (parsed != null) {
           placementOrders[key.toString()] = parsed;
         }
       });
     }
-
     return HomeBannerItem(
       id: json['id']?.toString() ?? '',
       titleKey: json['title']?.toString() ?? '',

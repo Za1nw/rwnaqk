@@ -11,6 +11,8 @@ import 'package:rwnaqk_frontend/core/network/api_exceptions.dart';
 import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/core/services/auth/auth_token_storage.dart';
 import 'package:rwnaqk_frontend/core/services/auth/models/auth_session_state.dart';
+import 'package:rwnaqk_frontend/core/services/firebase/firebase_app_check_service.dart';
+import 'package:rwnaqk_frontend/core/services/firebase/firebase_providers.dart';
 import 'package:rwnaqk_frontend/main.dart';
 import 'package:rwnaqk_frontend/modules/auth/data/repositories/auth_repository.dart';
 import 'package:rwnaqk_frontend/modules/customer/data/models/customer_model.dart';
@@ -121,12 +123,16 @@ void main() {
     required SharedPreferences prefs,
     required _MemoryTokenStorage storage,
     required _StubAuthRepository repo,
+    FirebaseAppCheckService? appCheckService,
   }) {
     final container = ProviderContainer(
       overrides: [
         sharedPreferencesInstanceProvider.overrideWithValue(prefs),
         authTokenStorageProvider.overrideWithValue(storage),
         authRepositoryProvider.overrideWithValue(repo),
+        firebaseAppCheckServiceProvider.overrideWithValue(
+          appCheckService ?? _StubAppCheckService(tokenToReturn: 'test_app_check_token'),
+        ),
         homeContentProvider.overrideWith(_TestHomeContentNotifier.new),
         wishlistRepositoryProvider.overrideWithValue(_FakeWishlistRepository()),
         ordersProvider.overrideWith(_FakeOrdersNotifier.new),
@@ -489,6 +495,7 @@ void main() {
         expect(observer.pushed.last, AppRoutes.appCheckError);
         expect(find.text('تعذّر التحقق من أمان التطبيق'), findsOneWidget);
         expect(find.text('إعادة المحاولة'), findsOneWidget);
+        expect(find.text('تسجيل الخروج أو استخدام حساب آخر'), findsOneWidget);
       },
     );
 
@@ -709,5 +716,84 @@ void main() {
         expect(prefs.getBool(LocalStorageKeys.guestMode), isTrue);
       },
     );
+
+    testWidgets(
+      '11. Guest App Check failure navigates to AppRoutes.appCheckError and Retry restores Guest Mode when token recovers',
+      (tester) async {
+        final previousAppCheck = FirebaseAppCheckService.instance;
+        final stubAppCheck = _StubAppCheckService(tokenToReturn: null);
+        FirebaseAppCheckService.instance = stubAppCheck;
+        addTearDown(() {
+          FirebaseAppCheckService.instance = previousAppCheck;
+        });
+
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+        final storage = _MemoryTokenStorage();
+        final repo = _StubAuthRepository();
+        final observer = _RouteObserver();
+
+        final container = createAppContainer(
+          prefs: prefs,
+          storage: storage,
+          repo: repo,
+          appCheckService: stubAppCheck,
+        );
+        addTearDown(container.dispose);
+
+        await container.read(authSessionProvider.notifier).enterGuestMode();
+        await tester.pumpWidget(
+          buildTestApp(container, observer, AppRoutes.main),
+        );
+        await tester.pumpAndSettle();
+
+        // Simulate App Check failure on a guest API call (e.g. products)
+        container
+            .read(authSessionProvider.notifier)
+            .markAsAppCheckFailed(reason: 'تعذّر التحقق من أمان التطبيق');
+        await tester.pumpAndSettle();
+
+        expect(
+          container.read(authSessionProvider).status,
+          AuthSessionStatus.appCheckFailed,
+        );
+        expect(observer.pushed.last, AppRoutes.appCheckError);
+        expect(prefs.getBool(LocalStorageKeys.guestMode), isTrue);
+        expect(find.text('تسجيل الخروج أو استخدام حساب آخر'), findsNothing);
+
+        // Retry while App Check is still failing -> stays on AppCheckErrorScreen
+        await tester.tap(find.text('إعادة المحاولة'));
+        await tester.pumpAndSettle();
+
+        expect(
+          container.read(authSessionProvider).status,
+          AuthSessionStatus.appCheckFailed,
+        );
+        expect(observer.pushed.last, AppRoutes.appCheckError);
+
+        // App Check recovers -> Retry restores Guest Mode and returns to MainScreen
+        stubAppCheck.tokenToReturn = 'recovered_guest_app_check_token';
+        await tester.tap(find.text('إعادة المحاولة'));
+        await tester.pumpAndSettle();
+
+        expect(
+          container.read(authSessionProvider).status,
+          AuthSessionStatus.guest,
+        );
+        expect(observer.pushed.last, AppRoutes.main);
+        expect(observer.pushed, isNot(contains(AppRoutes.login)));
+      },
+    );
   });
+}
+
+class _StubAppCheckService extends FirebaseAppCheckService {
+  _StubAppCheckService({this.tokenToReturn});
+
+  String? tokenToReturn;
+
+  @override
+  Future<String?> getToken({bool forceRefresh = false}) async {
+    return tokenToReturn;
+  }
 }

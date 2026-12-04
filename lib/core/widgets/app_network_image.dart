@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
 import 'package:rwnaqk_frontend/core/constants/app_env.dart';
@@ -71,6 +72,7 @@ class AppNetworkImage extends StatelessWidget {
     final bgColor = backgroundColor ?? context.card;
 
     Widget buildPlaceholder() {
+      
       return Container(
         width: width,
         height: height,
@@ -131,6 +133,11 @@ class AppNetworkImage extends StatelessWidget {
       maxWidthDiskCache: 1440,
       maxHeightDiskCache: 1440,
       placeholder: (_, _) => buildPlaceholder(),
+      errorListener: (error) {
+        if (kDebugMode && AppEnv.enableDebugLogs) {
+          debugPrint('[AppNetworkImage] Failed to load "$resolvedUrl": $error');
+        }
+      },
       errorWidget: (_, _, _) => buildError(),
     );
 
@@ -160,14 +167,16 @@ class AppNetworkImage extends StatelessWidget {
         imageHost == '0.0.0.0' ||
         imageHost == '::1' ||
         imageHost.startsWith('127.');
-    if (!isLocalHost) return rawUrl;
+    final isApiHost = imageHost == apiBase.host.toLowerCase();
+    if (!isLocalHost && !isApiHost) return rawUrl;
 
-    return imageUri
-        .replace(
-          scheme: apiBase.scheme,
-          host: apiBase.host,
-          port: apiBase.hasPort ? apiBase.port : null,
-        )
-        .toString();
+    return Uri(
+      scheme: apiBase.scheme,
+      host: apiBase.host,
+      port: apiBase.hasPort ? apiBase.port : null,
+      path: imageUri.path,
+      query: imageUri.hasQuery ? imageUri.query : null,
+      fragment: imageUri.hasFragment ? imageUri.fragment : null,
+    ).toString();
   }
 }

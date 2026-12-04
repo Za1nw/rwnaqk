@@ -27,10 +27,16 @@ class AppFirebaseService {
     if (_isInitialized) return;
 
     try {
-      // 1. تهيئة Firebase Core بسرعة مع تحديد حد أقصى للانتظار (Timeout)
-      await Firebase.initializeApp(
-        options: DefaultFirebaseOptions.currentPlatform,
-      ).timeout(const Duration(seconds: 4));
+      // 1. تهيئة Firebase Core بسرعة مع تجاوز حالة وجود التطبيق مسبقاً (مثل Hot Restart)
+      if (Firebase.apps.isEmpty) {
+        try {
+          await Firebase.initializeApp(
+            options: DefaultFirebaseOptions.currentPlatform,
+          ).timeout(const Duration(seconds: 4));
+        } on FirebaseException catch (e) {
+          if (e.code != 'duplicate-app') rethrow;
+        }
+      }
 
       // 2. تفعيل Firebase App Check وانتظاره لضمان جاهزية التوكن قبل خروج أي طلب API
       await FirebaseAppCheckService.instance

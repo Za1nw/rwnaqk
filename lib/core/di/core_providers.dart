@@ -5,6 +5,7 @@ import 'package:rwnaqk_frontend/core/network/api_client.dart';
 import 'package:rwnaqk_frontend/core/services/auth/auth_token_storage.dart';
 import 'package:rwnaqk_frontend/core/services/auth/models/auth_session_state.dart';
 import 'package:rwnaqk_frontend/core/services/auth/providers/auth_session_providers.dart';
+import 'package:rwnaqk_frontend/core/services/firebase/firebase_providers.dart';
 import 'package:rwnaqk_frontend/modules/auth/data/repositories/auth_repository.dart';
 import 'package:rwnaqk_frontend/modules/auth/data/repositories/auth_repository_impl.dart';
 import 'package:rwnaqk_frontend/modules/catalog/data/repositories/products_repository.dart';
@@ -35,8 +36,10 @@ final authTokenStorageProvider = Provider<IAuthTokenStorage>((ref) {
 /// مزود عميل الشبكة الموحد [ApiClient] المبني على Dio مع حماية الجلسة وتطهير التوكن
 final apiClientProvider = Provider<ApiClient>((ref) {
   final storage = ref.watch(authTokenStorageProvider);
+  final appCheckService = ref.watch(firebaseAppCheckServiceProvider);
   return ApiClient(
     tokenStorage: storage,
+    appCheckService: appCheckService,
     getSessionTokenContext: (options) {
       try {
         if (ApiClient.isPublicAuthEndpoint(options.method, options.path)) {
@@ -59,6 +62,23 @@ final apiClientProvider = Provider<ApiClient>((ref) {
         final isMePath = ApiClient.isMeEndpoint(options.method, options.path);
         if (session.isBootstrapping &&
             isMePath &&
+            session.token != null &&
+            session.token!.trim().isNotEmpty) {
+          return SessionTokenContext(
+            policy: TokenInjectionPolicy.allowed,
+            currentSessionToken: session.token!.trim(),
+            sessionGeneration: session.sessionGeneration,
+            sessionStatus: session.status,
+            isBanned: false,
+          );
+        }
+
+        // قبل تأكيد البريد، اسمح فقط بطلبات إرسال/تأكيد الرمز باستخدام توكن التسجيل.
+        if (session.requiresEmailVerification &&
+            ApiClient.isEmailVerificationEndpoint(
+              options.method,
+              options.path,
+            ) &&
             session.token != null &&
             session.token!.trim().isNotEmpty) {
           return SessionTokenContext(
@@ -164,6 +184,15 @@ final apiClientProvider = Provider<ApiClient>((ref) {
         );
       } catch (e, st) {
         debugPrint('[ApiClient Provider] Error in onAccountBanned: $e\n$st');
+      }
+    },
+    onAppCheckFailed: (reason) {
+      try {
+        ref.read(authSessionProvider.notifier).markAsAppCheckFailed(
+              reason: reason,
+            );
+      } catch (e, st) {
+        debugPrint('[ApiClient Provider] Error in onAppCheckFailed: $e\n$st');
       }
     },
   );

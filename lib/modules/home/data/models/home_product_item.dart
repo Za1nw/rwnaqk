@@ -1,4 +1,4 @@
-import 'package:rwnaqk_frontend/core/constants/app_env.dart';
+import 'package:rwnaqk_frontend/core/utils/app_image_url_utils.dart';
 import 'package:rwnaqk_frontend/core/utils/app_money_utils.dart';
 import 'package:rwnaqk_frontend/modules/catalog/data/models/product_attribute_group.dart';
 import 'package:rwnaqk_frontend/modules/catalog/data/models/product_color_option.dart';
@@ -287,31 +287,8 @@ class HomeProductItem {
     return bestMatch;
   }
 
-  static String resolveImageUrl(String? raw) {
-    if (raw == null || raw.trim().isEmpty) return '';
-    var url = raw.trim();
-    final baseUrl = AppEnv.apiBaseUrl.trim();
-    if (baseUrl.isNotEmpty) {
-      final baseUri = Uri.tryParse(baseUrl);
-      if (baseUri != null && baseUri.hasAuthority) {
-        if (url.startsWith('/')) {
-          return '${baseUri.scheme}://${baseUri.authority}$url';
-        }
-        final imgUri = Uri.tryParse(url);
-        if (imgUri != null &&
-            (imgUri.host == '127.0.0.1' || imgUri.host == 'localhost')) {
-          url = imgUri
-              .replace(
-                scheme: baseUri.scheme,
-                host: baseUri.host,
-                port: baseUri.hasPort ? baseUri.port : null,
-              )
-              .toString();
-        }
-      }
-    }
-    return url;
-  }
+  static String resolveImageUrl(String? raw) =>
+      AppImageUrlUtils.resolveImageUrl(raw);
 
   factory HomeProductItem.fromMap(Map<String, dynamic> map) =>
       HomeProductItem.fromJson(map);
