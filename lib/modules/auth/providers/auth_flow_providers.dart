@@ -63,7 +63,7 @@ String? _sanitizeReturnRoute(String? route) {
     AppRoutes.reviews,
     AppRoutes.listing,
     AppRoutes.helpCenter,
-    AppRoutes.supportChat,
+    AppRoutes.socialMedia,
     AppRoutes.wishlist,
     AppRoutes.settings,
     AppRoutes.main,

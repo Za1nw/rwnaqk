@@ -26,7 +26,7 @@ abstract class AppRoutes {
   static const passwordAndSecurity = '/password-and-security';
   static const twoFactorAndPasskeys = '/two-factor-and-passkeys';
   static const helpCenter = '/help-center';
-  static const supportChat = '/support-chat';
+  static const socialMedia = '/social-media';
   static const editProfile = '/edit-profile';
   static const addresses = '/addresses';
   static const orders = '/orders';

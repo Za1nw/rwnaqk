@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
+import 'package:rwnaqk_frontend/core/constants/app_env.dart';
 import 'package:rwnaqk_frontend/core/di/core_providers.dart';
 import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
 import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
@@ -9,13 +10,13 @@ import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:rwnaqk_frontend/core/widgets/dialogs/app_confirm_dialog.dart';
 import 'package:rwnaqk_frontend/modules/customer/providers/customer_profile_providers.dart';
 import 'package:rwnaqk_frontend/modules/customer/widgets/settings/ecommerce_orders_hub.dart';
-import 'package:rwnaqk_frontend/modules/customer/widgets/settings/ecommerce_wallet_hub.dart';
 import 'package:rwnaqk_frontend/modules/customer/widgets/settings/language_selection_sheet.dart';
 import 'package:rwnaqk_frontend/modules/customer/widgets/settings/settings_group_card.dart';
 import 'package:rwnaqk_frontend/modules/customer/widgets/settings/settings_list_tile.dart';
 import 'package:rwnaqk_frontend/modules/customer/widgets/settings/settings_user_header.dart';
 import 'package:rwnaqk_frontend/modules/customer/widgets/settings/theme_mode_selection_sheet.dart';
 import 'package:rwnaqk_frontend/modules/orders/providers/orders_providers.dart';
+import 'package:rwnaqk_frontend/modules/support/controllers/support_contact_actions.dart';
 import 'package:rwnaqk_frontend/routes/app_routes.dart';
 
 /// الشاشة الرئيسية لـ "حسابي والإعدادات" وفق أفضل معايير تجربة المستخدم للمتاجر العالمية
@@ -52,13 +53,12 @@ class SettingsScreen extends ConsumerWidget {
 
     final firstName = customer?.firstName?.trim();
     final fullName = customer?.fullName?.trim();
+    final phone = customer?.phone?.trim() ?? '';
     final String displayName = (firstName != null && firstName.isNotEmpty)
         ? firstName
         : ((fullName != null && fullName.isNotEmpty)
               ? fullName.split(RegExp(r'\s+')).first
               : '');
-
-    final phone = customer?.phone?.trim() ?? '';
 
     String themeBadge;
     switch (currentTheme) {
@@ -125,11 +125,11 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                     const Spacer(),
 
-                    // زر محادثة الدعم الفوري
+                    // زر التواصل عبر واتساب
                     _TopActionButton(
                       icon: Icons.chat_bubble_outline_rounded,
-                      tooltip: 'محادثة الدعم المباشر',
-                      onTap: () => AppNav.toNamed(AppRoutes.supportChat),
+                      tooltip: 'تواصل مع خدمة العملاء عبر واتساب',
+                      onTap: SupportContactActions.launchWhatsApp,
                     ),
                     const SizedBox(width: 8),
 
@@ -316,15 +316,22 @@ class SettingsScreen extends ConsumerWidget {
                 children: [
                   SettingsListTile(
                     icon: Icons.headset_mic_outlined,
-                    title: 'تواصل معنا والمحادثة المباشرة',
-                    subtitle: 'فريق رَوْنَقُك جاهز لمساعدتك دائماً',
-                    onTap: () => AppNav.toNamed(AppRoutes.supportChat),
+                    title: 'تواصل معنا',
+                    subtitle: 'خدمة العملاء ومواقع التواصل الاجتماعي',
+                    onTap: () =>
+                        SupportContactActions.showContactOptions(context),
                   ),
                   SettingsListTile(
                     icon: Icons.help_outline_rounded,
                     title: Tk.settingsHelpCenter.tr,
                     subtitle: Tk.settingsHelpCenterSubtitle.tr,
                     onTap: () => AppNav.toNamed(AppRoutes.helpCenter),
+                  ),
+                  SettingsListTile(
+                    icon: Icons.phone_outlined,
+                    title: 'اتصال بخدمة العملاء',
+                    subtitle: 'اتصل على ${AppEnv.supportPhone}',
+                    onTap: SupportContactActions.callCustomerService,
                   ),
                 ],
               ),
@@ -704,7 +711,6 @@ class _AuthenticatedCommerceSections extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final customer = ref.watch(currentCustomerProvider);
     final allOrders = ref.watch(ordersProvider).orders;
     final ordersCount = allOrders.length;
 
@@ -737,10 +743,6 @@ class _AuthenticatedCommerceSections extends ConsumerWidget {
         )
         .length;
 
-    final walletText = customer?.walletBalance != null
-        ? '${customer!.walletBalance!.toStringAsFixed(0)} ر.ي'
-        : '0 ر.ي';
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -751,15 +753,6 @@ class _AuthenticatedCommerceSections extends ConsumerWidget {
           shippingCount: shippingCount,
           reviewCount: reviewCount,
           onAllOrders: () => AppNav.toNamed(AppRoutes.orders),
-        ),
-        const SizedBox(height: 16),
-        EcommerceWalletHub(
-          walletBalance: walletText,
-          activeCouponsCount: '0 كوبونات',
-          loyaltyPoints: '0 نقطة',
-          onWalletTap: () {},
-          onCouponsTap: () {},
-          onPointsTap: () {},
         ),
         const SizedBox(height: 16),
         SettingsGroupCard(

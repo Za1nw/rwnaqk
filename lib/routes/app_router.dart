@@ -55,7 +55,7 @@ import 'package:rwnaqk_frontend/modules/orders/views/orders_view.dart';
 
 // Support Views
 import 'package:rwnaqk_frontend/modules/support/views/help_center_view.dart';
-import 'package:rwnaqk_frontend/modules/support/views/support_chat_view.dart';
+import 'package:rwnaqk_frontend/modules/support/views/social_media_view.dart';
 
 // Wishlist Views
 import 'package:rwnaqk_frontend/modules/wishlist/views/wishlist_view.dart';
@@ -89,7 +89,7 @@ abstract final class AppRouter {
     AppRoutes.collections,
     AppRoutes.collectionDetails,
     AppRoutes.helpCenter,
-    AppRoutes.supportChat,
+    AppRoutes.socialMedia,
     AppRoutes.wishlist,
     AppRoutes.settings,
     AppRoutes.cart,
@@ -301,8 +301,8 @@ abstract final class AppRouter {
         return (_) => const TwoFactorAndPasskeysScreen();
       case AppRoutes.helpCenter:
         return (_) => const HelpCenterScreen();
-      case AppRoutes.supportChat:
-        return (_) => const SupportChatScreen();
+      case AppRoutes.socialMedia:
+        return (_) => const SocialMediaScreen();
       case AppRoutes.editProfile:
         return (_) => const EditProfileScreen();
       case AppRoutes.addresses:

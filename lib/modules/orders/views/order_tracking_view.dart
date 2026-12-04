@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
 import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
 import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
+import 'package:rwnaqk_frontend/modules/support/controllers/support_contact_actions.dart';
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:rwnaqk_frontend/core/utils/app_order_utils.dart';
 import 'package:rwnaqk_frontend/core/widgets/dialogs/review_dialog.dart';
@@ -321,7 +322,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                 if (AppOrderUtils.canReorder(order.status)) {
                   AppNav.toNamed(AppRoutes.cart);
                 } else {
-                  AppNav.toNamed(AppRoutes.supportChat);
+                  SupportContactActions.launchWhatsApp();
                 }
               },
               onViewDetails: () {

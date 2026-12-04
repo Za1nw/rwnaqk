@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
-import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/core/widgets/feedback/app_toast.dart';
-import 'package:rwnaqk_frontend/routes/app_routes.dart';
+import 'package:rwnaqk_frontend/modules/support/controllers/support_contact_actions.dart';
 
 class OrderTrackingCourierCard extends StatelessWidget {
   final String courierName;
@@ -26,7 +25,7 @@ class OrderTrackingCourierCard extends StatelessWidget {
   }
 
   void _chatWithSupport() {
-    AppNav.toNamed(AppRoutes.supportChat);
+    SupportContactActions.launchWhatsApp();
   }
 
   @override

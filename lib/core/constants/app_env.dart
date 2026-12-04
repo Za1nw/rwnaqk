@@ -61,6 +61,14 @@ class AppEnv {
       _safeGet('SUPPORT_EMAIL', 'support@rwnaqk.com');
   static String get supportPhone =>
       _safeGet('SUPPORT_PHONE', '+9671234567');
+  static String get socialInstagramUrl =>
+      _safeGet('SOCIAL_INSTAGRAM_URL', '');
+  static String get socialFacebookUrl =>
+      _safeGet('SOCIAL_FACEBOOK_URL', '');
+  static String get socialTikTokUrl => _safeGet('SOCIAL_TIKTOK_URL', '');
+  static String get socialYouTubeUrl => _safeGet('SOCIAL_YOUTUBE_URL', '');
+  static String get socialThreadsUrl => _safeGet('SOCIAL_THREADS_URL', '');
+  static String get socialXUrl => _safeGet('SOCIAL_X_URL', '');
 
   // Legal URLs
   static String get termsUrl => _safeGet('TERMS_URL', '/terms');

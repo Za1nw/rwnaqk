@@ -50,23 +50,6 @@ const Map<String, String> enAccountTranslations = {
   'help_center.faq_refund_question': 'When will I receive my refund?',
   'help_center.faq_refund_answer':
       'Refund timing depends on the payment method, but it usually appears within a few business days after approval.',
-  'support_chat.title': 'Support Chat',
-  'support_chat.online_now': 'Online now',
-  'support_chat.reply_time': 'Usually replies in a few minutes',
-  'support_chat.quick_actions': 'Quick Topics',
-  'support_chat.orders': 'Orders',
-  'support_chat.payment': 'Payment',
-  'support_chat.address': 'Address',
-  'support_chat.general': 'General',
-  'support_chat.hint': 'Write your message',
-  'support_chat.send': 'Send',
-  'support_chat.agent_name': 'Support Team',
-  'support_chat.greeting':
-      'Hello, we are here to help you with your order, payment, or account issue.',
-  'support_chat.order_prompt':
-      'If you have an order number, send it here so we can review the case faster.',
-  'support_chat.composer_mock':
-      'Message sending is still mock, but the screen is ready for real chat integration.',
   'settings.danger_zone': 'Danger zone',
   'settings.logout': 'Logout',
   'settings.logout_subtitle':
@@ -272,23 +255,6 @@ const Map<String, String> arAccountTranslations = {
   'help_center.faq_refund_question': 'متى يصلني المبلغ المسترد؟',
   'help_center.faq_refund_answer':
       'يعتمد وقت الاسترداد على وسيلة الدفع، لكنه يظهر عادة خلال عدة أيام عمل بعد اعتماد الطلب.',
-  'support_chat.title': 'محادثة الدعم',
-  'support_chat.online_now': 'متصل الآن',
-  'support_chat.reply_time': 'يرد عادة خلال دقائق',
-  'support_chat.quick_actions': 'مواضيع سريعة',
-  'support_chat.orders': 'الطلبات',
-  'support_chat.payment': 'الدفع',
-  'support_chat.address': 'العنوان',
-  'support_chat.general': 'عام',
-  'support_chat.hint': 'اكتب رسالتك',
-  'support_chat.send': 'إرسال',
-  'support_chat.agent_name': 'فريق الدعم',
-  'support_chat.greeting':
-      'مرحبًا، نحن هنا لمساعدتك بخصوص الطلب أو الدفع أو مشاكل الحساب.',
-  'support_chat.order_prompt':
-      'إذا كان لديك رقم طلب فأرسله هنا حتى نراجع الحالة بشكل أسرع.',
-  'support_chat.composer_mock':
-      'إرسال الرسائل ما زال تجريبيًا، لكن الشاشة جاهزة للربط مع شات حقيقي.',
   'settings.danger_zone': 'منطقة حساسة',
   'settings.logout': 'تسجيل الخروج',
   'settings.logout_subtitle': 'هل أنت متأكد أنك تريد تسجيل الخروج من حسابك؟',

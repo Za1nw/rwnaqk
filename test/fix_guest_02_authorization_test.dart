@@ -104,7 +104,7 @@ void main() {
         AppRoutes.reviews,
         AppRoutes.listing,
         AppRoutes.helpCenter,
-        AppRoutes.supportChat,
+        AppRoutes.socialMedia,
         AppRoutes.wishlist,
         AppRoutes.settings,
         AppRoutes.cart,
