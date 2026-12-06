@@ -6,6 +6,7 @@ import 'package:rwnaqk_frontend/modules/cart/widgets/cart_item_tile.dart';
 class CartItemsList extends StatelessWidget {
   final List<HomeProductItem> items;
   final Map<String, int> quantities;
+  final Map<String, int?> maxQuantities;
   final Map<String, String> variantTexts;
   final Map<String, double> ratings;
   final Map<String, int> reviewsCounts;
@@ -17,6 +18,7 @@ class CartItemsList extends StatelessWidget {
     super.key,
     required this.items,
     required this.quantities,
+    this.maxQuantities = const {},
     this.variantTexts = const {},
     this.ratings = const {},
     this.reviewsCounts = const {},
@@ -40,6 +42,9 @@ class CartItemsList extends StatelessWidget {
         return CartItemTile(
           item: item,
           quantity: quantities[item.id] ?? 1,
+          canIncrement:
+              maxQuantities[item.id] == null ||
+              (quantities[item.id] ?? 1) < maxQuantities[item.id]!,
           variantText: variant,
           rating: ratings[item.id],
           reviewsCount: reviewsCounts[item.id],

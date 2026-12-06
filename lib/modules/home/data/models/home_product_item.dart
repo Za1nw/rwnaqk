@@ -84,6 +84,16 @@ class HomeProductItem {
         normalized == '0';
   }
 
+  /// Inventory for a selected product SKU; simple products use the parent stock.
+  int? stockForVariation(int? variationId) {
+    if (!hasVariation) return stockQty;
+    if (variationId == null) return stockQty;
+    for (final variation in variations) {
+      if (variation.id == variationId) return variation.stockQty;
+    }
+    return 0;
+  }
+
   bool get isInStock => !isOutOfStock;
 
   bool get isFixedDiscount =>

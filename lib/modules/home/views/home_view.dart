@@ -20,8 +20,6 @@ import 'package:rwnaqk_frontend/modules/home/widgets/home_most_popular_section.d
 import 'package:rwnaqk_frontend/modules/home/widgets/home_new_items_section.dart';
 import 'package:rwnaqk_frontend/modules/home/widgets/home_top_products_section.dart';
 import 'package:rwnaqk_frontend/modules/home/widgets/shop_top_bar.dart';
-import 'package:rwnaqk_frontend/modules/home/widgets/store_perks_strip.dart';
-import 'package:rwnaqk_frontend/modules/home/widgets/vip_club_banner.dart';
 import 'package:rwnaqk_frontend/modules/search/providers/search_providers.dart';
 import 'package:rwnaqk_frontend/routes/app_routes.dart';
 
@@ -127,11 +125,6 @@ class HomeScreen extends ConsumerWidget {
 
                     const SizedBox(height: 14),
 
-                    // 3. Store Trust & Perks Strip (Fast delivery, Genuine, Easy returns, COD)
-                    const StorePerksStrip(),
-
-                    const SizedBox(height: 18),
-
                     // 4. Quick Category Story Pills
                     const HomeCategoriesSection(),
 
@@ -158,11 +151,6 @@ class HomeScreen extends ConsumerWidget {
                     ),
 
                     const SizedBox(height: 20),
-
-                    // 8. Mid-Page VIP Club Privilege Promotion (RAWNAQ 15% discount)
-                    const VipClubBanner(),
-
-                    const SizedBox(height: 22),
 
                     // 9. New Arrivals
                     HomeNewItemsSection(

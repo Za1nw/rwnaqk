@@ -4,6 +4,11 @@ import 'firebase_analytics_service.dart';
 import 'firebase_app_check_service.dart';
 import 'firebase_messaging_service.dart';
 
+/// حالة إذن الإشعارات كما يراها نظام التشغيل.
+final notificationPermissionProvider = FutureProvider<bool>((ref) {
+  return ref.watch(firebaseMessagingServiceProvider).areNotificationsEnabled();
+});
+
 /// مزود خدمة تحليلات Firebase
 final firebaseAnalyticsServiceProvider = Provider<FirebaseAnalyticsService>((ref) {
   return FirebaseAnalyticsService.instance;

@@ -5,6 +5,7 @@ import 'package:rwnaqk_frontend/core/constants/app_env.dart';
 import 'package:rwnaqk_frontend/core/di/core_providers.dart';
 import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
 import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
+import 'package:rwnaqk_frontend/core/services/firebase/firebase_providers.dart';
 import 'package:rwnaqk_frontend/core/theme/app_text_theme.dart';
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:rwnaqk_frontend/core/widgets/dialogs/app_confirm_dialog.dart';
@@ -20,8 +21,33 @@ import 'package:rwnaqk_frontend/modules/support/controllers/support_contact_acti
 import 'package:rwnaqk_frontend/routes/app_routes.dart';
 
 /// الشاشة الرئيسية لـ "حسابي والإعدادات" وفق أفضل معايير تجربة المستخدم للمتاجر العالمية
-class SettingsScreen extends ConsumerWidget {
+class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
+
+  @override
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ref.invalidate(notificationPermissionProvider);
+    }
+  }
 
   Future<void> _confirmLogout(BuildContext context, WidgetRef ref) async {
     final confirmed = await AppConfirmDialog.show(
@@ -37,7 +63,7 @@ class SettingsScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final access = ref.watch(accountViewAccessProvider);
     final isAuthenticated = access == AccountViewAccessState.authenticated;
     final isCheckingSession = access == AccountViewAccessState.checkingSession;
@@ -46,6 +72,7 @@ class SettingsScreen extends ConsumerWidget {
         : null;
     final settings = ref.watch(customerSettingsProvider);
     final settingsNotifier = ref.read(customerSettingsProvider.notifier);
+    final notificationPermission = ref.watch(notificationPermissionProvider);
     final currentTheme = ref.watch(appThemeModeProvider);
     final currentLocale = ref.watch(appLocaleProvider);
 
@@ -184,12 +211,25 @@ class SettingsScreen extends ConsumerWidget {
                     title: 'الإشعارات العامة',
                     subtitle: 'إشعارات العروض الخاصة وحالة الشحنات',
                     showChevron: false,
-                    trailing: Switch.adaptive(
-                      value: settings.notificationsEnabled,
-                      activeTrackColor: isDark
-                          ? BrandColors.gold
-                          : BrandColors.burgundy,
-                      onChanged: settingsNotifier.toggleNotifications,
+                    trailing: notificationPermission.when(
+                      data: (isEnabled) => _BrandNotificationSwitch(
+                        value: isEnabled,
+                        isDark: isDark,
+                        onChanged: settings.isUpdatingNotifications
+                            ? null
+                            : settingsNotifier.updateNotificationsPermission,
+                      ),
+                      loading: () => _BrandNotificationSwitch(
+                        value: false,
+                        isDark: isDark,
+                        onChanged: null,
+                      ),
+                      error: (error, stackTrace) => IconButton(
+                        tooltip: 'تعذر التحقق من إذن الإشعارات. اضغط لإعادة المحاولة.',
+                        onPressed: () =>
+                            ref.invalidate(notificationPermissionProvider),
+                        icon: const Icon(Icons.refresh_rounded),
+                      ),
                     ),
                   ),
 
@@ -380,6 +420,62 @@ class SettingsScreen extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _BrandNotificationSwitch extends StatelessWidget {
+  const _BrandNotificationSwitch({
+    required this.value,
+    required this.isDark,
+    required this.onChanged,
+  });
+
+  final bool value;
+  final bool isDark;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final inactiveTrack = isDark
+        ? AppColors.burgundy900
+        : AppColors.burgundy50;
+    final inactiveThumb = isDark
+        ? AppColors.burgundy300
+        : AppColors.burgundy500;
+
+    return Switch(
+      value: value,
+      onChanged: onChanged,
+      trackColor: WidgetStateProperty.resolveWith<Color?>((states) {
+        if (states.contains(WidgetState.selected)) {
+          return BrandColors.burgundy.withValues(
+            alpha: states.contains(WidgetState.disabled) ? 0.75 : 1,
+          );
+        }
+        return inactiveTrack;
+      }),
+      thumbColor: WidgetStateProperty.resolveWith<Color?>((states) {
+        if (states.contains(WidgetState.selected)) return Colors.white;
+        return inactiveThumb;
+      }),
+      trackOutlineColor: WidgetStateProperty.resolveWith<Color?>((states) {
+        if (states.contains(WidgetState.selected)) {
+          return BrandColors.burgundy;
+        }
+        return isDark ? AppColors.burgundy400 : AppColors.burgundy200;
+      }),
+      thumbIcon: WidgetStateProperty.resolveWith<Icon?>((states) {
+        if (states.contains(WidgetState.selected)) {
+          return const Icon(
+            Icons.check_rounded,
+            size: 14,
+            color: BrandColors.burgundy,
+          );
+        }
+        return null;
+      }),
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
   }
 }

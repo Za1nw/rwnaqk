@@ -1,5 +1,6 @@
 import java.util.Properties
 import java.io.FileInputStream
+import org.gradle.api.GradleException
 
 plugins {
     id("com.android.application")
@@ -12,6 +13,50 @@ val localProperties = Properties()
 val localPropertiesFile = rootProject.file("local.properties")
 if (localPropertiesFile.exists()) {
     localProperties.load(FileInputStream(localPropertiesFile))
+}
+
+val releaseSigningProperties = Properties()
+val releaseSigningPropertiesFile = rootProject.file("key.properties")
+if (releaseSigningPropertiesFile.exists()) {
+    releaseSigningProperties.load(FileInputStream(releaseSigningPropertiesFile))
+}
+
+val verifyReleaseSigning = tasks.register("verifyReleaseSigning") {
+    doLast {
+        val requiredProperties = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+        val missingProperties = requiredProperties.filter {
+            releaseSigningProperties.getProperty(it).isNullOrBlank()
+        }
+
+        if (missingProperties.isNotEmpty()) {
+            throw GradleException(
+                "Release signing is not configured. Copy android/key.properties.example " +
+                    "to android/key.properties and provide the upload-key values locally."
+            )
+        }
+
+        val storeFile = rootProject.file(releaseSigningProperties.getProperty("storeFile"))
+        if (!storeFile.isFile) {
+            throw GradleException(
+                "The release keystore configured by android/key.properties was not found."
+            )
+        }
+    }
+}
+
+tasks.configureEach {
+    if (name in setOf(
+            "assembleRelease",
+            "bundleRelease",
+            "packageRelease",
+            "packageReleaseBundle",
+            "packageReleaseUniversalApk",
+            "signReleaseBundle",
+            "zipApksForRelease"
+        )
+    ) {
+        dependsOn(verifyReleaseSigning)
+    }
 }
 
 val mapsApiKeyAndroid: String = localProperties.getProperty("MAPS_API_KEY_ANDROID")
@@ -54,11 +99,21 @@ android {
         manifestPlaceholders["MAPS_API_KEY_ANDROID"] = mapsApiKeyAndroid
     }
 
+    signingConfigs {
+        create("release") {
+            val releaseStoreFile = releaseSigningProperties.getProperty("storeFile")
+            if (!releaseStoreFile.isNullOrBlank()) {
+                storeFile = rootProject.file(releaseStoreFile)
+            }
+            storePassword = releaseSigningProperties.getProperty("storePassword")
+            keyAlias = releaseSigningProperties.getProperty("keyAlias")
+            keyPassword = releaseSigningProperties.getProperty("keyPassword")
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 }
@@ -71,4 +126,14 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    constraints {
+        implementation("com.google.guava:guava") {
+            version {
+                strictly("33.7.2-android")
+            }
+        }
+    }
 }

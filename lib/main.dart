@@ -15,6 +15,8 @@ import 'core/services/auth/models/auth_session_state.dart';
 import 'core/services/cache/app_image_storage_service.dart';
 import 'core/services/firebase/app_firebase_service.dart';
 import 'core/services/firebase/firebase_analytics_service.dart';
+import 'core/services/firebase/firebase_messaging_service.dart';
+import 'core/services/firebase/firebase_providers.dart';
 import 'core/theme/dark_theme.dart';
 import 'core/theme/light_theme.dart';
 import 'modules/customer/providers/customer_profile_providers.dart';
@@ -68,6 +70,26 @@ Future<void> main() async {
   }
 
   runApp(buildRootApp());
+  _scheduleFirstLaunchNotificationPermissionRequest();
+}
+
+void _scheduleFirstLaunchNotificationPermissionRequest() {
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    // انتظر ظهور أول إطار واستقرار الواجهة قبل عرض نافذة النظام.
+    unawaited(
+      Future<void>.delayed(const Duration(milliseconds: 800), () async {
+        final lifecycleState = WidgetsBinding.instance.lifecycleState;
+        if (lifecycleState != null &&
+            lifecycleState != AppLifecycleState.resumed) {
+          return;
+        }
+
+        await FirebaseMessagingService.instance
+            .requestNotificationPermissionOnFirstLaunch();
+        globalProviderContainer.invalidate(notificationPermissionProvider);
+      }),
+    );
+  });
 }
 
 /// تحديد الشاشة الأولى للتطبيق انطلاقاً من حالة المصادقة المركزية المحسومة

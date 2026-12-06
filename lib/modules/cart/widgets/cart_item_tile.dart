@@ -13,6 +13,7 @@ import 'package:rwnaqk_frontend/modules/home/data/models/home_product_item.dart'
 class CartItemTile extends StatelessWidget {
   final HomeProductItem item;
   final int quantity;
+  final bool canIncrement;
   final String? variantText;
   final double? rating;
   final int? reviewsCount;
@@ -26,6 +27,7 @@ class CartItemTile extends StatelessWidget {
     super.key,
     required this.item,
     required this.quantity,
+    this.canIncrement = true,
     required this.onRemove,
     required this.onIncrement,
     required this.onDecrement,
@@ -412,6 +414,7 @@ class CartItemTile extends StatelessWidget {
             onTap: onIncrement,
             isDark: isDark,
             isHighlight: true,
+            enabled: canIncrement,
           ),
         ],
       ),
@@ -423,15 +426,18 @@ class CartItemTile extends StatelessWidget {
     required VoidCallback onTap,
     required bool isDark,
     bool isHighlight = false,
+    bool enabled = true,
   }) {
     return InkWell(
-      onTap: onTap,
+      onTap: enabled ? onTap : null,
       borderRadius: BorderRadius.circular(8),
       child: Container(
         width: 28,
         height: 28,
         decoration: BoxDecoration(
-          color: isHighlight
+          color: !enabled
+              ? (isDark ? Colors.white24 : Colors.black12)
+              : isHighlight
               ? (isDark ? BrandColors.gold : BrandColors.burgundy)
               : (isDark ? Colors.white.withValues(alpha: 0.08) : Colors.white),
           borderRadius: BorderRadius.circular(8),

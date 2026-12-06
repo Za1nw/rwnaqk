@@ -199,6 +199,24 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     final quantities = {
       for (final line in cartState.items) line.id: line.quantity,
     };
+    final maxQuantities = {
+      for (final line in cartState.items)
+        line.id: () {
+          final stock = line.originalProduct.stockForVariation(
+            line.productVariationId,
+          );
+          if (stock == null) return null;
+          final other = cartState.items
+              .where(
+                (other) =>
+                    other.productId == line.productId &&
+                    other.productVariationId == line.productVariationId &&
+                    other.id != line.id,
+              )
+              .fold<int>(0, (sum, other) => sum + other.quantity);
+          return stock - other;
+        }(),
+    };
     final variantTexts = {
       for (final line in cartState.items)
         if (line.variantText != null) line.id: line.variantText!,
@@ -451,6 +469,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                           CartItemsList(
                             items: cartItems,
                             quantities: quantities,
+                            maxQuantities: maxQuantities,
                             variantTexts: variantTexts,
                             ratings: ratings,
                             reviewsCounts: reviewsCounts,

@@ -1,0 +1,6 @@
+# Copy this file to android/key.properties and fill it with your upload-key values.
+# Keep android/key.properties and the keystore file out of version control.
+storeFile=upload-keystore.jks
+storePassword=REPLACE_WITH_KEYSTORE_PASSWORD
+keyAlias=upload
+keyPassword=REPLACE_WITH_KEY_PASSWORD

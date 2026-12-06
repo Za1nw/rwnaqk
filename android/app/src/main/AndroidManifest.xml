@@ -10,7 +10,7 @@
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:fullBackupContent="false"
-        android:usesCleartextTraffic="true">
+        android:usesCleartextTraffic="false">
         <!-- Google Maps API Key injected at build-time -->
         <meta-data
             android:name="com.google.android.geo.API_KEY"

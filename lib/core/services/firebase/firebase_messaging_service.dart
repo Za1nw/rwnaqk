@@ -1,8 +1,13 @@
 import 'dart:async';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:rwnaqk_frontend/core/constants/local_storage_keys.dart';
 import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// معالج إشعارات الخلفية والتطبيق مغلق
 /// يجب أن يكون دالة حرة على مستوى الملف وموسومة بـ @pragma('vm:entry-point')
@@ -13,14 +18,16 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   } catch (_) {
     // تم التهيئة مسبقاً
   }
-  debugPrint(
-    '[FCM-Background] Message received: ID=${message.messageId}, Title=${message.notification?.title}',
-  );
+  debugPrint('[FCM-Background] Message received.');
 }
 
 /// خدمة إدارة الإشعارات الفورية Firebase Cloud Messaging (FCM)
 /// مصممة للربط مع سيرفر الباك إند المخصص (Laravel) لإرسال واستقبال التوكن
 class FirebaseMessagingService {
+  static const MethodChannel _notificationSettingsChannel = MethodChannel(
+    'com.rwnaqk.app/notification_settings',
+  );
+
   FirebaseMessagingService([this._messaging]);
 
   static FirebaseMessagingService? _instance;
@@ -92,22 +99,18 @@ class FirebaseMessagingService {
 
     // 6. الاستماع لتحديث التوكن عبر onRegistered
     _tokenRefreshSubscription = messaging.onRegistered.listen((token) {
-      debugPrint('[FCM] Token registered/refreshed: $token');
+      debugPrint('[FCM] Registration token refreshed.');
       _syncTokenWithBackend(token);
     });
 
-    // 7. طلب الصلاحيات والتسجيل بشكل غير حاظر في الخلفية
-    unawaited(_requestPermissionAndRegister());
+    // التسجيل وجلب/تحديث FCM Token مستقلان عن إذن عرض الإشعارات.
+    // طلب الإذن المجدول بعد ظهور أول إطار مستقل عن تسجيل FCM Token.
+    unawaited(_registerAndSyncToken());
   }
 
-  /// طلب الصلاحيات والتسجيل في الخلفية
-  Future<void> _requestPermissionAndRegister() async {
-    try {
-      await requestNotificationPermissions().timeout(const Duration(seconds: 5));
-    } catch (e) {
-      debugPrint('[FCM] Permission request error: $e');
-    }
-
+  /// يسجل الجهاز في FCM عند بدء التطبيق حتى يبقى التوكن متاحًا للخدمة الخلفية.
+  /// لا يعتمد التسجيل على منح إذن الإشعارات.
+  Future<void> _registerAndSyncToken() async {
     try {
       await messaging.register().timeout(const Duration(seconds: 5));
     } catch (e) {
@@ -124,6 +127,40 @@ class FirebaseMessagingService {
     }
   }
 
+  /// يعيد حالة إذن الإشعارات الفعلية في النظام.
+  Future<bool> areNotificationsEnabled() async {
+    final settings = await messaging.getNotificationSettings().timeout(
+      const Duration(seconds: 5),
+    );
+    return settings.authorizationStatus == AuthorizationStatus.authorized ||
+        settings.authorizationStatus == AuthorizationStatus.provisional;
+  }
+
+  /// يطلب الإذن تلقائيًا مرة واحدة بعد بدء الواجهة، مع احترام أي قرار محفوظ.
+  Future<void> requestNotificationPermissionOnFirstLaunch() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final promptHandled =
+          preferences.getBool(
+            LocalStorageKeys.notificationPermissionPromptHandled,
+          ) ??
+          false;
+      if (promptHandled) return;
+
+      if (await areNotificationsEnabled()) {
+        await _rememberNotificationPermissionDecision();
+        return;
+      }
+
+      await requestNotificationPermissions();
+    } catch (error) {
+      // لا نحفظ القرار عند فشل الطلب حتى يعاد التحقق في تشغيل لاحق.
+      debugPrint(
+        '[FCM] First-launch notification permission request failed: $error',
+      );
+    }
+  }
+
   /// طلب صلاحية استقبال الإشعارات
   Future<NotificationSettings> requestNotificationPermissions() async {
     try {
@@ -137,6 +174,7 @@ class FirebaseMessagingService {
         sound: true,
       );
       debugPrint('[FCM] Permission status: ${settings.authorizationStatus}');
+      await _rememberNotificationPermissionDecision();
       return settings;
     } catch (e) {
       debugPrint('[FCM] Error requesting permissions: $e');
@@ -144,12 +182,55 @@ class FirebaseMessagingService {
     }
   }
 
+  Future<void> _rememberNotificationPermissionDecision() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final saved = await preferences.setBool(
+        LocalStorageKeys.notificationPermissionPromptHandled,
+        true,
+      );
+      if (!saved) {
+        debugPrint('[FCM] Could not persist notification permission decision.');
+      }
+    } catch (error) {
+      // الإذن تغيّر بالفعل؛ تعذر حفظ علامة التذكّر فقط.
+      debugPrint(
+        '[FCM] Could not persist notification permission decision: $error',
+      );
+    }
+  }
+
+  /// يفتح صفحة إعدادات إشعارات التطبيق كي يستطيع العميل إيقافها من النظام.
+  Future<void> openAppNotificationSettings() async {
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      await _notificationSettingsChannel.invokeMethod<void>(
+        'openAppNotificationSettings',
+      );
+      return;
+    }
+
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      final opened = await launchUrl(
+        Uri.parse('app-settings:'),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!opened) {
+        throw StateError('Could not open notification settings.');
+      }
+      return;
+    }
+
+    throw UnsupportedError(
+      'Notification settings are not available on this platform.',
+    );
+  }
+
   /// جلب توكن الجهاز الحالي
   Future<String?> getDeviceToken() async {
     try {
       // ignore: deprecated_member_use
       final token = await messaging.getToken().timeout(const Duration(seconds: 5));
-      debugPrint('[FCM] Device Token: $token');
+      debugPrint('[FCM] Device token retrieved.');
       return token;
     } catch (e) {
       debugPrint('[FCM] Failed to retrieve device token: $e');
@@ -190,14 +271,12 @@ class FirebaseMessagingService {
 
   /// معالجة وصول إشعار والتطبيق في الواجهة الأمامية
   void _handleForegroundMessage(RemoteMessage message) {
-    debugPrint(
-      '[FCM-Foreground] Received: ${message.notification?.title ?? message.data['title']}',
-    );
+    debugPrint('[FCM-Foreground] Notification received.');
   }
 
   /// معالجة النقر على الإشعار للتوجيه إلى الصفحة المناسبة
   void _handleNotificationClick(RemoteMessage message) {
-    debugPrint('[FCM-Click] Opened with data: ${message.data}');
+    debugPrint('[FCM-Click] Notification opened.');
 
     final route = message.data['route']?.toString();
     if (route != null && route.isNotEmpty) {

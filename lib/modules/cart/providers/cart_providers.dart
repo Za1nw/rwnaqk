@@ -74,7 +74,29 @@ class CartNotifier extends Notifier<CartState> {
           .whereType<Map>()
           .map((e) => CartLineItem.fromJson(Map<String, dynamic>.from(e)))
           .where((line) => line.id.isNotEmpty && line.productId.isNotEmpty)
-          .toList(growable: false);
+          .toList(growable: true);
+
+      // Clamp persisted lines too: stock may have changed while the app was closed.
+      final seenStock = <String, int>{};
+      for (var i = 0; i < restored.length; i++) {
+        final line = restored[i];
+        final stock = line.originalProduct.stockForVariation(
+          line.productVariationId,
+        );
+        if (stock == null) continue;
+        final stockKey =
+            '${line.productId}:${line.productVariationId ?? 'simple'}';
+        final used = seenStock[stockKey] ?? 0;
+        final allowed = stock - used;
+        if (allowed <= 0) {
+          restored[i] = line.copyWith(quantity: 0);
+        } else {
+          final qty = line.quantity > allowed ? allowed : line.quantity;
+          restored[i] = line.copyWith(quantity: qty);
+          seenStock[stockKey] = used + qty;
+        }
+      }
+      restored.removeWhere((line) => line.quantity <= 0);
 
       if (!ref.mounted || _activeUserId != userId) return;
       if (state.items.isEmpty && restored.isNotEmpty) {
@@ -139,7 +161,7 @@ class CartNotifier extends Notifier<CartState> {
       return false;
     }
 
-    final qty = quantity > 0 ? quantity : 1;
+    final requestedQty = quantity > 0 ? quantity : 1;
     final vText = (variantText ?? '').trim();
     final stableKey =
         (stableVariantId != null && stableVariantId.trim().isNotEmpty)
@@ -155,6 +177,26 @@ class CartNotifier extends Notifier<CartState> {
 
     final existingIndex = state.items.indexWhere((e) => e.id == lineId);
     final updatedList = List<CartLineItem>.from(state.items);
+
+    final stockLimit = item.stockForVariation(productVariationId);
+    if (stockLimit != null && stockLimit <= 0) return false;
+    final alreadyInCart = state.items
+        .where(
+          (line) =>
+              line.productId == realProductId &&
+              line.productVariationId == productVariationId &&
+              line.id != lineId,
+        )
+        .fold<int>(0, (sum, line) => sum + line.quantity);
+    final existingQty = existingIndex == -1
+        ? 0
+        : updatedList[existingIndex].quantity;
+    final qty = stockLimit == null
+        ? requestedQty
+        : (requestedQty > stockLimit - alreadyInCart - existingQty
+              ? stockLimit - alreadyInCart - existingQty
+              : requestedQty);
+    if (qty <= 0) return false;
 
     if (existingIndex == -1) {
       final newLine = CartLineItem(
@@ -213,11 +255,29 @@ class CartNotifier extends Notifier<CartState> {
     final target = state.findLine(lineId);
     if (target == null) return;
 
+    final stockLimit = target.originalProduct.stockForVariation(
+      target.productVariationId,
+    );
+    final otherQuantity = state.items
+        .where(
+          (line) =>
+              line.productId == target.productId &&
+              line.productVariationId == target.productVariationId &&
+              line.id != target.id,
+        )
+        .fold<int>(0, (sum, line) => sum + line.quantity);
+    final cappedQuantity = stockLimit == null
+        ? newQuantity
+        : (newQuantity > stockLimit - otherQuantity
+              ? stockLimit - otherQuantity
+              : newQuantity);
+    if (cappedQuantity <= 0) return;
+
     final index = state.items.indexWhere((e) => e.id == target.id);
     if (index == -1) return;
 
     final updatedList = List<CartLineItem>.from(state.items);
-    updatedList[index] = updatedList[index].copyWith(quantity: newQuantity);
+    updatedList[index] = updatedList[index].copyWith(quantity: cappedQuantity);
 
     state = state.copyWith(items: updatedList);
     unawaited(_persistCurrent());

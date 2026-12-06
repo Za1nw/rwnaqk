@@ -519,6 +519,7 @@ class _LuxurySplitOtpGridState extends State<_LuxurySplitOtpGrid>
       c.clear();
     }
     _isSyncing = false;
+    setState(() {});
     _emit();
     if (_focusNodes.isNotEmpty) {
       _focusNodes[0].requestFocus();
@@ -573,6 +574,7 @@ class _LuxurySplitOtpGridState extends State<_LuxurySplitOtpGrid>
       }
     }
     _isSyncing = false;
+    setState(() {});
     _emit();
 
     final nextIndex = (startIndex + digits.length).clamp(0, _cellCount - 1);
@@ -724,7 +726,6 @@ class _LuxurySplitOtpGridState extends State<_LuxurySplitOtpGrid>
                   keyboardType: TextInputType.number,
                   textAlign: TextAlign.center,
                   textDirection: TextDirection.ltr,
-                  maxLength: 2,
                   maxLines: 1,
                   showCursor: false,
                   style: AppTextTheme.cairo(

@@ -99,6 +99,7 @@ class ProductDetailsState {
 
   /// المتغير المطابق للمواصفات والسمات المحددة حالياً
   ProductVariationItem? get selectedVariation {
+    if (product != null && !product!.hasVariation) return null;
     return product?.findMatchingVariation(
       colorId: selectedColorId,
       colorName: selectedColorOption?.name,
@@ -174,6 +175,11 @@ class ProductDetailsState {
   }
 
   bool get isOutOfStock {
+    // Simple products use the parent inventory even if a stale API payload
+    // happens to include variations.
+    if (product != null && !product!.hasVariation) {
+      return product!.isOutOfStock;
+    }
     if (variations.isNotEmpty) {
       final matched = selectedVariation;
       return matched == null || matched.stockQty <= 0;
@@ -182,6 +188,14 @@ class ProductDetailsState {
   }
 
   bool get isInStock => !isOutOfStock;
+
+  int? get availableQuantity {
+    final current = product;
+    if (current == null) return 0;
+    if (!current.hasVariation) return current.stockQty;
+    if (variations.isNotEmpty) return selectedVariation?.stockQty ?? 0;
+    return current.stockQty;
+  }
 
   /// السعر المتغير ديناميكياً بحسب المتغير (Variation) المحدد
   double get price {
@@ -216,8 +230,7 @@ class ProductDetailsState {
       final optId = selectedAttributes[g.id];
       if (optId != null) {
         for (final opt in g.options) {
-          if (opt.id == optId &&
-              (opt.imageUrl ?? '').trim().isNotEmpty) {
+          if (opt.id == optId && (opt.imageUrl ?? '').trim().isNotEmpty) {
             prioritized.add(opt.imageUrl!.trim());
           }
         }

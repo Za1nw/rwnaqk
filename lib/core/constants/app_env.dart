@@ -24,8 +24,14 @@ class AppEnv {
   // API & Networking
   static String get apiBaseUrl {
     final url = _safeGet('API_BASE_URL', 'http://192.168.8.124:8000');
-    if (isProduction && url.startsWith('http://')) {
-      debugPrint('[SECURITY ALERT] Insecure cleartext HTTP API_BASE_URL detected in production: $url');
+    final uri = Uri.tryParse(url);
+    final usesHttps = uri != null &&
+        uri.scheme.toLowerCase() == 'https' &&
+        uri.host.isNotEmpty;
+    if ((kReleaseMode || isProduction) && !usesHttps) {
+      throw StateError(
+        'API_BASE_URL must be a valid HTTPS URL in production builds.',
+      );
     }
     return url;
   }

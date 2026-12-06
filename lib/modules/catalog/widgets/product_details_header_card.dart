@@ -36,6 +36,7 @@ class ProductDetailsHeaderCard extends StatelessWidget {
 
   // الكمية والمجموع الإجمالي المباشر
   final int quantity;
+  final int? maxQuantity;
   final VoidCallback? onIncrementQuantity;
   final VoidCallback? onDecrementQuantity;
   final String? totalPriceText;
@@ -71,6 +72,7 @@ class ProductDetailsHeaderCard extends StatelessWidget {
     this.hasSizeGuide = false,
     this.onSizeGuideTap,
     this.quantity = 1,
+    this.maxQuantity,
     this.onIncrementQuantity,
     this.onDecrementQuantity,
     this.totalPriceText,
@@ -160,6 +162,7 @@ class ProductDetailsHeaderCard extends StatelessWidget {
                       hasVariations: hasVariations,
                       selectedChips: selectedChips,
                       quantity: quantity,
+                      maxQuantity: maxQuantity,
                       priceText: priceText,
                       totalPriceText: totalPriceText,
                       hasSizeGuide: hasSizeGuide,
@@ -189,6 +192,7 @@ class _ProductSelectionAndQuantitySection extends StatelessWidget {
   final bool hasVariations;
   final List<String> selectedChips;
   final int quantity;
+  final int? maxQuantity;
   final String priceText;
   final String? totalPriceText;
   final bool hasSizeGuide;
@@ -207,6 +211,7 @@ class _ProductSelectionAndQuantitySection extends StatelessWidget {
     required this.hasVariations,
     required this.selectedChips,
     required this.quantity,
+    this.maxQuantity,
     required this.priceText,
     this.totalPriceText,
     required this.hasSizeGuide,
@@ -222,8 +227,7 @@ class _ProductSelectionAndQuantitySection extends StatelessWidget {
   });
 
   bool get _shouldShowVariations =>
-      hasVariations &&
-      (attributeGroups.isNotEmpty || selectedChips.isNotEmpty);
+      hasVariations && (attributeGroups.isNotEmpty || selectedChips.isNotEmpty);
 
   @override
   Widget build(BuildContext context) {
@@ -360,7 +364,8 @@ class _ProductSelectionAndQuantitySection extends StatelessWidget {
                           ),
                           _QuantityButton(
                             icon: Icons.add_rounded,
-                            enabled: true,
+                            enabled:
+                                maxQuantity == null || quantity < maxQuantity!,
                             onTap: onIncrement,
                           ),
                         ],

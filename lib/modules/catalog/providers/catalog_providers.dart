@@ -52,9 +52,9 @@ final categoriesProvider = FutureProvider<List<HomeCategoryItem>>((ref) async {
 /// موفر الأبناء المباشرين لفئة محددة في شاشة المنتجات بالاعتماد على الكاش [listingSubcategoriesProvider]
 final listingSubcategoriesProvider = FutureProvider.autoDispose
     .family<List<CategoryFacetItem>, int>((ref, parentId) async {
-  final repo = ref.watch(productsRepositoryProvider);
-  return AppFilterUtils.loadCategoryLevel(repo, parentId);
-});
+      final repo = ref.watch(productsRepositoryProvider);
+      return AppFilterUtils.loadCategoryLevel(repo, parentId);
+    });
 
 /// موفر حالة قائمة المنتجات والكتالوج [productsListingProvider]
 final productsListingProvider =
@@ -87,13 +87,14 @@ class ProductsListingNotifier extends Notifier<ProductsListingState> {
     final brandId = map['brandId'] is int
         ? map['brandId'] as int
         : (map['brandId'] != null
-            ? int.tryParse(map['brandId'].toString())
-            : null);
+              ? int.tryParse(map['brandId'].toString())
+              : null);
     final search = map['search']?.toString() ?? map['query']?.toString();
     final isFlash = map['isFlashSale'] == true || s == 'flash_sale';
 
     final initialList = _service.resolveItems(raw);
-    final isNewContext = catId != state.categoryId ||
+    final isNewContext =
+        catId != state.categoryId ||
         brandId != state.brandId ||
         search != state.searchQuery ||
         (isFlash ? true : null) != state.isFlashSale ||
@@ -139,7 +140,8 @@ class ProductsListingNotifier extends Notifier<ProductsListingState> {
     try {
       final double? minPrice = state.filterResult?.priceRange.start;
       final double? maxPrice = state.filterResult?.priceRange.end;
-      final categoryId = (state.filterResult?.selectedCategories.isNotEmpty == true)
+      final categoryId =
+          (state.filterResult?.selectedCategories.isNotEmpty == true)
           ? state.filterResult!.selectedCategories.first.toString()
           : state.categoryId;
       final brandIds = state.filterResult?.selectedBrandIds.isNotEmpty == true
@@ -183,7 +185,9 @@ class ProductsListingNotifier extends Notifier<ProductsListingState> {
     } catch (_) {
       state = state.copyWith(
         isLoading: false,
-        errorMessage: state.items.isEmpty ? () => 'Something went wrong' : () => null,
+        errorMessage: state.items.isEmpty
+            ? () => 'Something went wrong'
+            : () => null,
       );
     }
   }
@@ -199,7 +203,8 @@ class ProductsListingNotifier extends Notifier<ProductsListingState> {
       final nextPage = state.page + 1;
       final double? minPrice = state.filterResult?.priceRange.start;
       final double? maxPrice = state.filterResult?.priceRange.end;
-      final categoryId = (state.filterResult?.selectedCategories.isNotEmpty == true)
+      final categoryId =
+          (state.filterResult?.selectedCategories.isNotEmpty == true)
           ? state.filterResult!.selectedCategories.first.toString()
           : state.categoryId;
       final brandIds = state.filterResult?.selectedBrandIds.isNotEmpty == true
@@ -235,7 +240,8 @@ class ProductsListingNotifier extends Notifier<ProductsListingState> {
           items: [...state.items, ...more],
           isLoadingMore: false,
           page: nextPage,
-          hasMore: envelope.pagination.currentPage < envelope.pagination.lastPage,
+          hasMore:
+              envelope.pagination.currentPage < envelope.pagination.lastPage,
         );
       }
     } catch (_) {
@@ -538,13 +544,15 @@ class ProductDetailsNotifier extends Notifier<ProductDetailsState> {
 
       if (!exactExists) {
         // إعادة تقييم الخصائص الأخرى باختيار أقرب متغير متوافق (يفضل المتوفر في المخزون)
-        final candidates = variations.where(
-          (v) => v.combinations.any(
-            (c) =>
-                c.variationId.toString() == groupId &&
-                c.valueId.toString() == optionId,
-          ),
-        ).toList();
+        final candidates = variations
+            .where(
+              (v) => v.combinations.any(
+                (c) =>
+                    c.variationId.toString() == groupId &&
+                    c.valueId.toString() == optionId,
+              ),
+            )
+            .toList();
 
         candidates.sort((a, b) {
           final stockCmp = (b.stockQty > 0 ? 1 : 0).compareTo(
@@ -561,6 +569,7 @@ class ProductDetailsNotifier extends Notifier<ProductDetailsState> {
             }
             return count;
           }
+
           return overlap(b).compareTo(overlap(a));
         });
 
@@ -613,6 +622,8 @@ class ProductDetailsNotifier extends Notifier<ProductDetailsState> {
   }
 
   void incrementQuantity() {
+    final maximum = state.availableQuantity;
+    if (maximum != null && state.quantity >= maximum) return;
     state = state.copyWith(quantity: state.quantity + 1);
   }
 
@@ -650,6 +661,11 @@ class ProductDetailsNotifier extends Notifier<ProductDetailsState> {
     if (state.isOutOfStock) {
       AppToast.error('هذا المنتج غير متوفر حالياً');
       return false;
+    }
+
+    final stockLimit = state.availableQuantity;
+    if (stockLimit != null && state.quantity > stockLimit) {
+      state = state.copyWith(quantity: stockLimit);
     }
 
     final session = ref.read(authSessionProvider);
@@ -711,6 +727,11 @@ class ProductDetailsNotifier extends Notifier<ProductDetailsState> {
     if (state.isOutOfStock) {
       AppToast.error('هذا المنتج غير متوفر حالياً');
       return;
+    }
+
+    final stockLimit = state.availableQuantity;
+    if (stockLimit != null && state.quantity > stockLimit) {
+      state = state.copyWith(quantity: stockLimit);
     }
 
     final session = ref.read(authSessionProvider);
@@ -891,7 +912,8 @@ class FlashSaleNotifier extends Notifier<FlashSaleState> {
     try {
       final double? minPrice = state.filterResult?.priceRange.start;
       final double? maxPrice = state.filterResult?.priceRange.end;
-      final categoryId = (state.filterResult?.selectedCategories.isNotEmpty == true)
+      final categoryId =
+          (state.filterResult?.selectedCategories.isNotEmpty == true)
           ? state.filterResult!.selectedCategories.first.toString()
           : null;
       final brandIds = state.filterResult?.selectedBrandIds.toList();
@@ -969,14 +991,12 @@ class FlashSaleNotifier extends Notifier<FlashSaleState> {
         ),
         onResolveCategoryAncestors: (categoryId) =>
             AppFilterUtils.loadCategoryAncestors(
-          _repo,
-          categoryId,
-          facetCounts: state.facets?.categories,
-        ),
-        onLoadBrands: (query) => AppFilterUtils.loadBrands(
-          _repo,
-          search: query,
-        ),
+              _repo,
+              categoryId,
+              facetCounts: state.facets?.categories,
+            ),
+        onLoadBrands: (query) =>
+            AppFilterUtils.loadBrands(_repo, search: query),
       ),
     );
 
@@ -997,10 +1017,7 @@ class FlashSaleNotifier extends Notifier<FlashSaleState> {
   }
 
   void clearFilters() {
-    state = state.copyWith(
-      filterResult: () => null,
-      activeFiltersCount: 0,
-    );
+    state = state.copyWith(filterResult: () => null, activeFiltersCount: 0);
     refresh();
   }
 

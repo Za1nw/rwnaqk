@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
@@ -39,6 +40,17 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
   static String get _resolvedApiBaseUrl => AppEnv.apiBaseUrl;
 
   static Uri _buildLegalUri(String path) {
+    final configuredUri = Uri.tryParse(path.trim());
+    if (configuredUri != null && configuredUri.hasScheme) {
+      final isSecureScheme = configuredUri.scheme == 'https';
+      final isDebugHttp =
+          configuredUri.scheme == 'http' && !kReleaseMode && !AppEnv.isProduction;
+      if (!isSecureScheme && !isDebugHttp) {
+        throw FormatException('Unsupported legal page URL scheme.');
+      }
+      return configuredUri;
+    }
+
     final normalizedPath = path.startsWith('/') ? path : '/$path';
     final baseUrl = _resolvedApiBaseUrl.endsWith('/')
         ? _resolvedApiBaseUrl.substring(0, _resolvedApiBaseUrl.length - 1)
@@ -47,9 +59,16 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
   }
 
   Future<void> _openLegalPage(String path) async {
-    final uri = _buildLegalUri(path);
-    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!opened) {
+    try {
+      final uri = _buildLegalUri(path);
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (opened || !mounted) return;
+      AppNotifier.error(Tk.commonUnexpectedError.tr, title: Tk.commonError.tr);
+    } catch (error) {
+      debugPrint(
+        '[RegisterScreen] Failed to open legal page (${error.runtimeType}).',
+      );
+      if (!mounted) return;
       AppNotifier.error(Tk.commonUnexpectedError.tr, title: Tk.commonError.tr);
     }
   }

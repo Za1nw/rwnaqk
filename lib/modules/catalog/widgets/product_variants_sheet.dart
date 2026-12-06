@@ -342,7 +342,9 @@ class ProductVariantsSheet extends ConsumerWidget {
                             ),
                             _MiniQtyButton(
                               icon: Icons.add_rounded,
-                              isEnabled: state.quantity < 10,
+                              isEnabled: state.availableQuantity == null
+                                  ? true
+                                  : state.quantity < state.availableQuantity!,
                               onTap: notifier.incrementQuantity,
                             ),
                           ],
@@ -450,7 +452,6 @@ class ProductVariantsSheet extends ConsumerWidget {
     );
   }
 }
-
 
 class _MiniQtyButton extends StatelessWidget {
   final IconData icon;

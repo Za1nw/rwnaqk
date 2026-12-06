@@ -135,7 +135,9 @@ class AppNetworkImage extends StatelessWidget {
       placeholder: (_, _) => buildPlaceholder(),
       errorListener: (error) {
         if (kDebugMode && AppEnv.enableDebugLogs) {
-          debugPrint('[AppNetworkImage] Failed to load "$resolvedUrl": $error');
+          final host = Uri.tryParse(resolvedUrl)?.host;
+          final source = host == null || host.isEmpty ? 'an unknown host' : host;
+          debugPrint('[AppNetworkImage] Failed to load an image from $source (${error.runtimeType}).');
         }
       },
       errorWidget: (_, _, _) => buildError(),
@@ -151,6 +153,8 @@ class AppNetworkImage extends StatelessWidget {
 
   String _resolveImageUrl(String value) {
     final rawUrl = value.trim();
+    if (rawUrl.isEmpty) return '';
+
     final apiBase = Uri.tryParse(AppEnv.apiBaseUrl);
     final imageUri = Uri.tryParse(rawUrl);
     if (apiBase == null || apiBase.host.isEmpty || imageUri == null) {

@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rwnaqk_frontend/core/services/auth/models/auth_session_state.dart';
 import 'package:rwnaqk_frontend/core/services/auth/providers/auth_session_providers.dart';
 import 'package:rwnaqk_frontend/modules/cart/data/models/cart_quote_model.dart';
-import 'package:rwnaqk_frontend/modules/cart/data/repositories/cart_repository.dart';
 import 'package:rwnaqk_frontend/modules/cart/providers/cart_providers.dart';
 import 'package:rwnaqk_frontend/modules/checkout/views/shipping_screen.dart';
 import 'package:rwnaqk_frontend/modules/customer/data/models/customer_model.dart';

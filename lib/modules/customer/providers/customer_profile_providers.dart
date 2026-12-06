@@ -1,8 +1,10 @@
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rwnaqk_frontend/core/di/core_providers.dart';
 import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
 import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
+import 'package:rwnaqk_frontend/core/services/firebase/firebase_providers.dart';
 import 'package:rwnaqk_frontend/core/services/auth/customer_auth_api_service.dart';
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:rwnaqk_frontend/core/utils/app_notifier.dart';
@@ -59,22 +61,23 @@ class AppThemeModeNotifier extends Notifier<ThemeMode> {
 
 class CustomerSettingsState {
   const CustomerSettingsState({
-    this.notificationsEnabled = true,
+    this.isUpdatingNotifications = false,
     this.selectedCurrency = 'YER',
     this.isLoggingOut = false,
   });
 
-  final bool notificationsEnabled;
+  final bool isUpdatingNotifications;
   final String selectedCurrency;
   final bool isLoggingOut;
 
   CustomerSettingsState copyWith({
-    bool? notificationsEnabled,
+    bool? isUpdatingNotifications,
     String? selectedCurrency,
     bool? isLoggingOut,
   }) {
     return CustomerSettingsState(
-      notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
+      isUpdatingNotifications:
+          isUpdatingNotifications ?? this.isUpdatingNotifications,
       selectedCurrency: selectedCurrency ?? this.selectedCurrency,
       isLoggingOut: isLoggingOut ?? this.isLoggingOut,
     );
@@ -90,12 +93,40 @@ class CustomerSettingsNotifier extends Notifier<CustomerSettingsState> {
   @override
   CustomerSettingsState build() => const CustomerSettingsState();
 
-  void toggleNotifications(bool enabled) {
-    state = state.copyWith(notificationsEnabled: enabled);
-    AppNotifier.info(
-      enabled ? 'تم تفعيل إشعارات المتجر' : 'تم تعطيل إشعارات المتجر',
-      isKey: false,
-    );
+  Future<void> updateNotificationsPermission(bool enabled) async {
+    if (state.isUpdatingNotifications) return;
+    state = state.copyWith(isUpdatingNotifications: true);
+
+    try {
+      final messagingService = ref.read(firebaseMessagingServiceProvider);
+      if (enabled) {
+        final settings = await messagingService
+            .requestNotificationPermissions();
+        final isAuthorized =
+            settings.authorizationStatus == AuthorizationStatus.authorized ||
+            settings.authorizationStatus == AuthorizationStatus.provisional;
+
+        if (isAuthorized) {
+          AppNotifier.success('تم تفعيل إشعارات المتجر', isKey: false);
+        } else {
+          AppNotifier.warning(
+            'لم يتم منح إذن الإشعارات. يمكنك تغييره من إعدادات التطبيق.',
+            isKey: false,
+          );
+        }
+      } else {
+        await messagingService.openAppNotificationSettings();
+      }
+    } catch (error) {
+      debugPrint('[Settings] Notification permission update failed: $error');
+      AppNotifier.error(
+        'تعذر تحديث إذن الإشعارات. تحقق من إعدادات التطبيق وحاول مجددًا.',
+        isKey: false,
+      );
+    } finally {
+      state = state.copyWith(isUpdatingNotifications: false);
+      ref.invalidate(notificationPermissionProvider);
+    }
   }
 
   void setCurrency(String currency) {

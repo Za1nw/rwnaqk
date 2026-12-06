@@ -356,7 +356,7 @@ CartQuoteModel _buildQuote({
     shippingFee: shippingFee,
     grandTotal: grandTotal,
     deliveryOptions: [
-      if (selectedOption != null) selectedOption,
+      ?selectedOption,
       ...extraDeliveryOptions,
     ],
     selectedDeliveryType: selectedOption,
