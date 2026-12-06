@@ -843,7 +843,6 @@ class _LuxurySplitOtpGridState extends State<_LuxurySplitOtpGrid>
                   keyboardType: TextInputType.number,
                   textAlign: TextAlign.center,
                   textDirection: TextDirection.ltr,
-                  maxLength: 2,
                   maxLines: 1,
                   showCursor: false,
                   style: AppTextTheme.cairo(

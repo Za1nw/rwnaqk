@@ -1,4 +1,6 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:rwnaqk_frontend/core/network/api_exceptions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rwnaqk_frontend/core/constants/app_env.dart';
 import 'package:rwnaqk_frontend/core/di/core_providers.dart';
@@ -359,6 +361,7 @@ class RegisterFormState {
     this.obscurePassword = true,
     this.obscureConfirm = true,
     this.errorMessage,
+    this.fieldErrors = const {},
   });
 
   final List<String> governorates;
@@ -369,6 +372,7 @@ class RegisterFormState {
   final bool obscurePassword;
   final bool obscureConfirm;
   final String? errorMessage;
+  final Map<String, String> fieldErrors;
 
   RegisterFormState copyWith({
     List<String>? governorates,
@@ -379,6 +383,7 @@ class RegisterFormState {
     bool? obscurePassword,
     bool? obscureConfirm,
     String? errorMessage,
+    Map<String, String>? fieldErrors,
   }) {
     return RegisterFormState(
       governorates: governorates ?? this.governorates,
@@ -389,6 +394,7 @@ class RegisterFormState {
       obscurePassword: obscurePassword ?? this.obscurePassword,
       obscureConfirm: obscureConfirm ?? this.obscureConfirm,
       errorMessage: errorMessage,
+      fieldErrors: fieldErrors ?? this.fieldErrors,
     );
   }
 }
@@ -481,6 +487,7 @@ class RegisterFormNotifier extends Notifier<RegisterFormState> {
 
   Future<void> register({GlobalKey<FormState>? key}) async {
     final activeKey = key ?? formKey;
+    state = state.copyWith(fieldErrors: const {}, errorMessage: null);
     final isValid = activeKey.currentState?.validate() ?? false;
     final canProceed = ref.read(registerServiceProvider).canRegister(
           isFormValid: isValid,
@@ -531,12 +538,49 @@ class RegisterFormNotifier extends Notifier<RegisterFormState> {
       }
 
       AppNav.offAllNamed(AppRoutes.main);
-    } catch (error) {
-      AppNotifier.errorFrom(error);
-      state = state.copyWith(errorMessage: ApiErrorUtils.toMessage(error));
+    } catch (error, stackTrace) {
+      debugPrint(
+          '[RegisterFormNotifier] register error (${error.runtimeType}): $error\n$stackTrace');
+      final parsedErrors = _extractFieldErrors(error);
+      if (parsedErrors.isNotEmpty) {
+        state = state.copyWith(fieldErrors: parsedErrors, errorMessage: null);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          activeKey.currentState?.validate();
+        });
+      } else {
+        AppNotifier.errorFrom(error);
+        state = state.copyWith(errorMessage: ApiErrorUtils.toMessage(error));
+      }
     } finally {
       state = state.copyWith(isLoading: false);
     }
+  }
+
+  Map<String, String> _extractFieldErrors(Object error) {
+    if (error is ValidationException) {
+      final result = <String, String>{};
+      for (final entry in error.errors.entries) {
+        if (entry.value.isNotEmpty) {
+          result[entry.key] = entry.value.first;
+        }
+      }
+      return result;
+    }
+    if (error is! DioException) return const {};
+    final data = error.response?.data;
+    if (data is! Map || data['errors'] is! Map) return const {};
+    final rawErrors = data['errors'] as Map;
+    final result = <String, String>{};
+    for (final entry in rawErrors.entries) {
+      final key = entry.key.toString();
+      final val = entry.value;
+      if (val is List && val.isNotEmpty) {
+        result[key] = val.first.toString();
+      } else if (val != null) {
+        result[key] = val.toString();
+      }
+    }
+    return result;
   }
 }
 
@@ -712,6 +756,33 @@ class ForgotPasswordFlowNotifier extends Notifier<ForgotPasswordFlowState> {
       state = state.copyWith(isLoading: false);
     }
   }
+
+  Map<String, String> _extractFieldErrors(Object error) {
+    if (error is ValidationException) {
+      final result = <String, String>{};
+      for (final entry in error.errors.entries) {
+        if (entry.value.isNotEmpty) {
+          result[entry.key] = entry.value.first;
+        }
+      }
+      return result;
+    }
+    if (error is! DioException) return const {};
+    final data = error.response?.data;
+    if (data is! Map || data['errors'] is! Map) return const {};
+    final rawErrors = data['errors'] as Map;
+    final result = <String, String>{};
+    for (final entry in rawErrors.entries) {
+      final key = entry.key.toString();
+      final val = entry.value;
+      if (val is List && val.isNotEmpty) {
+        result[key] = val.first.toString();
+      } else if (val != null) {
+        result[key] = val.toString();
+      }
+    }
+    return result;
+  }
 }
 
 // ==========================================
@@ -855,5 +926,32 @@ class TwoFactorChallengeFlowNotifier
     } finally {
       state = state.copyWith(isLoading: false);
     }
+  }
+
+  Map<String, String> _extractFieldErrors(Object error) {
+    if (error is ValidationException) {
+      final result = <String, String>{};
+      for (final entry in error.errors.entries) {
+        if (entry.value.isNotEmpty) {
+          result[entry.key] = entry.value.first;
+        }
+      }
+      return result;
+    }
+    if (error is! DioException) return const {};
+    final data = error.response?.data;
+    if (data is! Map || data['errors'] is! Map) return const {};
+    final rawErrors = data['errors'] as Map;
+    final result = <String, String>{};
+    for (final entry in rawErrors.entries) {
+      final key = entry.key.toString();
+      final val = entry.value;
+      if (val is List && val.isNotEmpty) {
+        result[key] = val.first.toString();
+      } else if (val != null) {
+        result[key] = val.toString();
+      }
+    }
+    return result;
   }
 }

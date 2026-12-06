@@ -170,8 +170,7 @@ class ApiErrorUtils {
             if (_looksLikeInternalServerLeak(firstMsg)) {
               return Tk.commonServerError.tr;
             }
-            if (_isInvalidCredentials(firstMsg) ||
-                _isInvalidCredentials(entry.key.toString())) {
+            if (_isInvalidCredentials(firstMsg)) {
               return Tk.loginInvalidCredentials.tr;
             }
             return firstMsg;
@@ -203,7 +202,7 @@ class ApiErrorUtils {
 
     // د) فحص رمز الحالة HTTP
     if (statusCode == 422) {
-      return Tk.loginInvalidCredentials.tr;
+      return 'يرجى التحقق من البيانات المدخلة';
     }
     if (statusCode == 401) {
       return Tk.commonUnauthorized.tr;

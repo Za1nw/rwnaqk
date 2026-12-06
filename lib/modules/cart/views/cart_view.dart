@@ -1231,25 +1231,34 @@ class _CartScreenState extends ConsumerState<CartScreen> {
   }) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          title,
-          style: TextStyle(
-            color: isDark ? Colors.white70 : const Color(0xFF6E5664),
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            fontFamily: 'Cairo',
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: isDark ? Colors.white70 : const Color(0xFF6E5664),
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              fontFamily: 'Cairo',
+            ),
           ),
         ),
-        Text(
-          value,
-          style: TextStyle(
-            color: isHighlight
-                ? const Color(0xFF10B981)
-                : (isDark ? Colors.white : const Color(0xFF1E0A17)),
-            fontSize: 13.5,
-            fontWeight: FontWeight.w800,
-            fontFamily: 'Cairo',
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: TextStyle(
+              color: isHighlight
+                  ? const Color(0xFF10B981)
+                  : (isDark ? Colors.white : const Color(0xFF1E0A17)),
+              fontSize: 13.5,
+              fontWeight: FontWeight.w800,
+              fontFamily: 'Cairo',
+            ),
           ),
         ),
       ],

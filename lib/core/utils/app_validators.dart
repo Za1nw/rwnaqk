@@ -72,7 +72,7 @@ class AppValidators {
     String? value, {
     String? requiredMsg,
     String? shortMsg,
-    int minLength = 6,
+    int minLength = 4,
   }) {
     final text = value ?? '';
     if (text.isEmpty) {

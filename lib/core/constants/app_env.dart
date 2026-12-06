@@ -62,24 +62,31 @@ class AppEnv {
 
   // Support Contacts
   static String get supportWhatsapp =>
-      _safeGet('SUPPORT_WHATSAPP', '+967770000000');
+      _safeGet('SUPPORT_WHATSAPP', '+967771508902');
   static String get supportEmail =>
       _safeGet('SUPPORT_EMAIL', 'support@rwnaqk.com');
   static String get supportPhone =>
-      _safeGet('SUPPORT_PHONE', '+9671234567');
-  static String get socialInstagramUrl =>
-      _safeGet('SOCIAL_INSTAGRAM_URL', '');
+      _safeGet('SUPPORT_PHONE', '+967771508902');
+  static String get socialInstagramUrl => _safeGet(
+      'SOCIAL_INSTAGRAM_URL', 'https://www.instagram.com/rwnqk.stor/');
   static String get socialFacebookUrl =>
       _safeGet('SOCIAL_FACEBOOK_URL', '');
-  static String get socialTikTokUrl => _safeGet('SOCIAL_TIKTOK_URL', '');
-  static String get socialYouTubeUrl => _safeGet('SOCIAL_YOUTUBE_URL', '');
-  static String get socialThreadsUrl => _safeGet('SOCIAL_THREADS_URL', '');
-  static String get socialXUrl => _safeGet('SOCIAL_X_URL', '');
+  static String get socialTikTokUrl => _safeGet('SOCIAL_TIKTOK_URL',
+      'https://www.tiktok.com/@.rwnqk?_r=1&_t=ZS-9BxW3y7N8an');
+  static String get socialYouTubeUrl => _safeGet('SOCIAL_YOUTUBE_URL',
+      'https://www.tiktok.com/@.rwnqk?_r=1&_t=ZS-9BxW3y7N8an');
+  static String get socialThreadsUrl =>
+      _safeGet('SOCIAL_THREADS_URL', 'https://www.threads.com/@rwnqk.stor');
+  static String get socialXUrl =>
+      _safeGet('SOCIAL_X_URL', 'https://x.com/rwnqkstor');
+  static String get socialSnapchatUrl => _safeGet('SOCIAL_SNAPCHAT_URL',
+      'https://www.snapchat.com/add/rwnqk.stor?share_id=foX3NBYZJgA&locale=ar-OM');
 
   // Legal URLs
-  static String get termsUrl => _safeGet('TERMS_URL', '/terms');
+  static String get termsUrl =>
+      _safeGet('TERMS_URL', 'https://rwnqk.com/terms');
   static String get privacyPolicyUrl =>
-      _safeGet('PRIVACY_POLICY_URL', '/privacy');
+      _safeGet('PRIVACY_POLICY_URL', 'https://rwnqk.com/privacy-policy');
 
   // Storage Keys
   static String get storageAuthTokenKey =>

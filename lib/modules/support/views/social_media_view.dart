@@ -30,6 +30,11 @@ class SocialMediaScreen extends StatelessWidget {
         AppEnv.socialThreadsUrl,
       ),
       _SocialLink('إكس', Icons.close_rounded, AppEnv.socialXUrl),
+      _SocialLink(
+        'سناب شات',
+        Icons.chat_bubble_outline_rounded,
+        AppEnv.socialSnapchatUrl,
+      ),
       _SocialLink.whatsApp(),
     ];
 

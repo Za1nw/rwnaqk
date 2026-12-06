@@ -1,4 +1,22 @@
-import 'package:rwnaqk_frontend/modules/support/controllers/help_center_service.dart';
+class HelpCenterEntry {
+  final String title;
+  final String subtitle;
+
+  const HelpCenterEntry({
+    required this.title,
+    this.subtitle = '',
+  });
+}
+
+class HelpCenterContactEntry {
+  final String title;
+  final String value;
+
+  const HelpCenterContactEntry({
+    required this.title,
+    required this.value,
+  });
+}
 
 /// نموذج الحالة غير القابل للتعديل لشاشة مركز المساعدة [HelpCenterScreen].
 class HelpCenterState {

@@ -253,42 +253,54 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                 ),
                                 const SizedBox(height: 16),
 
-                                // الاسم الأول واسم العائلة
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Expanded(
-                                      child: AppInputField(
-                                        controller:
-                                            notifier.firstNameController,
-                                        label: Tk.registerFirstNameLabel.tr,
-                                        hint: Tk.registerFirstNameHint.tr,
-                                        prefixIcon:
-                                            Icons.person_outline_rounded,
-                                        textInputAction: TextInputAction.next,
-                                        validator: (v) =>
-                                            AppValidators.required(
-                                          v,
-                                          Tk.registerFirstNameRequired.tr,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: AppInputField(
-                                        controller: notifier.lastNameController,
-                                        label: Tk.registerLastNameLabel.tr,
-                                        hint: Tk.registerLastNameHint.tr,
-                                        prefixIcon: Icons.badge_outlined,
-                                        textInputAction: TextInputAction.next,
-                                        validator: (v) =>
-                                            AppValidators.required(
-                                          v,
-                                          Tk.registerLastNameRequired.tr,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
+                                // الاسم الأول واسم العائلة (بعرض كامل لوضوح الاسم الثلاثي)
+                                AppInputField(
+                                  controller: notifier.firstNameController,
+                                  label: Tk.registerFirstNameLabel.tr,
+                                  hint: Tk.registerFirstNameHint.tr,
+                                  prefixIcon: Icons.person_outline_rounded,
+                                  textInputAction: TextInputAction.next,
+                                  validator: (v) {
+                                    final serverErr =
+                                        state.fieldErrors['first_name'];
+                                    if (serverErr != null) return serverErr;
+                                    return AppValidators.required(
+                                      v,
+                                      Tk.registerFirstNameRequired.tr,
+                                    );
+                                  },
+                                ),
+                                const SizedBox(height: 12),
+                                AppInputField(
+                                  controller: notifier.lastNameController,
+                                  label: Tk.registerLastNameLabel.tr,
+                                  hint: Tk.registerLastNameHint.tr,
+                                  prefixIcon: Icons.badge_outlined,
+                                  textInputAction: TextInputAction.next,
+                                  validator: (v) {
+                                    final serverErr =
+                                        state.fieldErrors['last_name'];
+                                    if (serverErr != null) return serverErr;
+                                    final requiredError =
+                                        AppValidators.required(
+                                      v,
+                                      Tk.registerLastNameRequired.tr,
+                                    );
+                                    if (requiredError != null) {
+                                      return requiredError;
+                                    }
+                                    final combined =
+                                        '${notifier.firstNameController.text.trim()} ${(v ?? '').trim()}'
+                                            .trim();
+                                    final parts = combined
+                                        .split(RegExp(r'\s+'))
+                                        .where((e) => e.isNotEmpty)
+                                        .toList();
+                                    if (parts.length < 3) {
+                                      return 'يرجى إدخال الاسم الثلاثي على الأقل';
+                                    }
+                                    return null;
+                                  },
                                 ),
                                 const SizedBox(height: 12),
 
@@ -300,11 +312,15 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                   prefixIcon: Icons.alternate_email_rounded,
                                   keyboardType: TextInputType.emailAddress,
                                   textInputAction: TextInputAction.next,
-                                  validator: (v) => AppValidators.email(
-                                    v,
-                                    requiredMsg: Tk.registerEmailRequired.tr,
-                                    invalidMsg: Tk.registerEmailInvalid.tr,
-                                  ),
+                                  validator: (v) {
+                                    final serverErr = state.fieldErrors['email'];
+                                    if (serverErr != null) return serverErr;
+                                    return AppValidators.email(
+                                      v,
+                                      requiredMsg: Tk.registerEmailRequired.tr,
+                                      invalidMsg: Tk.registerEmailInvalid.tr,
+                                    );
+                                  },
                                 ),
                                 const SizedBox(height: 12),
 
@@ -316,7 +332,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                   prefixIcon: Icons.phone_android_rounded,
                                   keyboardType: TextInputType.phone,
                                   textInputAction: TextInputAction.next,
-                                  validator: AppValidators.phone,
+                                  validator: (v) {
+                                    final serverErr = state.fieldErrors['phone'];
+                                    if (serverErr != null) return serverErr;
+                                    return AppValidators.phone(v);
+                                  },
                                 ),
                                 const SizedBox(height: 12),
 
@@ -380,11 +400,17 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                       _currentPassword = val;
                                     });
                                   },
-                                  validator: (v) => AppValidators.password(
-                                    v,
-                                    requiredMsg: Tk.registerPasswordRequired.tr,
-                                    shortMsg: Tk.registerPasswordShort.tr,
-                                  ),
+                                  validator: (v) {
+                                    final serverErr =
+                                        state.fieldErrors['password'];
+                                    if (serverErr != null) return serverErr;
+                                    return AppValidators.password(
+                                      v,
+                                      requiredMsg:
+                                          Tk.registerPasswordRequired.tr,
+                                      shortMsg: Tk.registerPasswordShort.tr,
+                                    );
+                                  },
                                 ),
 
                                 // مقياس قوة كلمة المرور الذكي
