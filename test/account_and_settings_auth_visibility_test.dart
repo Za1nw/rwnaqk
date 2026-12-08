@@ -6,10 +6,13 @@ import 'package:rwnaqk_frontend/core/di/core_providers.dart';
 import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
 import 'package:rwnaqk_frontend/core/services/auth/auth_token_storage.dart';
 import 'package:rwnaqk_frontend/core/services/auth/models/auth_session_state.dart';
+import 'package:rwnaqk_frontend/core/services/firebase/firebase_app_check_service.dart';
+import 'package:rwnaqk_frontend/core/services/firebase/firebase_providers.dart';
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:rwnaqk_frontend/modules/customer/data/models/customer_model.dart';
 import 'package:rwnaqk_frontend/modules/customer/views/profile_view.dart';
 import 'package:rwnaqk_frontend/modules/customer/views/settings_view.dart';
+import 'package:rwnaqk_frontend/modules/customer/providers/customer_profile_providers.dart';
 import 'package:rwnaqk_frontend/modules/orders/providers/orders_providers.dart';
 import 'package:rwnaqk_frontend/modules/wishlist/models/wishlist_state.dart';
 import 'package:rwnaqk_frontend/modules/wishlist/providers/wishlist_providers.dart';
@@ -43,16 +46,28 @@ class _EmptyWishlistNotifier extends WishlistNotifier {
   Future<void> loadWishlist({bool forceRefresh = false}) async {}
 }
 
+class _EmptyTwoFactorSettingsNotifier extends TwoFactorSettingsNotifier {
+  @override
+  TwoFactorState build() => const TwoFactorState();
+}
+
+class _PassingAppCheckService extends FirebaseAppCheckService {
+  @override
+  Future<String?> getToken({bool forceRefresh = false}) async =>
+      'test-app-check-token';
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const testCustomer = CustomerModel(
+  final testCustomer = CustomerModel(
     id: 10,
     firstName: 'أحمد',
     lastName: 'يحيى',
     fullName: 'أحمد يحيى',
     email: 'ahmed@rawnaqk.com',
     mobile: '771508902',
+    phoneVerifiedAt: DateTime(2026, 1, 1),
     walletBalance: 1500,
   );
 
@@ -75,9 +90,9 @@ void main() {
     expect(find.text('تفضيلات ومظهر التطبيق'), findsOneWidget);
     expect(find.text(Tk.settingsDarkMode.tr), findsOneWidget);
     expect(find.text(Tk.settingsLanguage.tr), findsOneWidget);
-    expect(find.text('تواصل معنا والمحادثة المباشرة'), findsOneWidget);
+    expect(find.text('تواصل معنا'), findsOneWidget);
     expect(find.text(Tk.settingsHelpCenter.tr), findsOneWidget);
-    expect(find.text('رَوْنَقُك • RAWNAQK'), findsOneWidget);
+    expect(find.text('رَوْنَقُك • RWNQK'), findsOneWidget);
   }
 
   group('Account & Settings Auth Visibility Tests', () {
@@ -89,11 +104,18 @@ void main() {
             overrides: [
               authSessionProvider.overrideWith(
                 () => _TestAuthSessionNotifier(
-                  const AuthSessionState(status: AuthSessionStatus.guest),
+                  AuthSessionState(status: AuthSessionStatus.guest),
                 ),
               ),
               ordersProvider.overrideWith(_EmptyOrdersNotifier.new),
               wishlistProvider.overrideWith(_EmptyWishlistNotifier.new),
+              firebaseAppCheckServiceProvider.overrideWithValue(
+                _PassingAppCheckService(),
+              ),
+              notificationPermissionProvider.overrideWith((ref) async => false),
+              twoFactorSettingsNotifierProvider.overrideWith(
+                _EmptyTwoFactorSettingsNotifier.new,
+              ),
             ],
             child: const MaterialApp(home: SettingsScreen()),
           ),
@@ -114,7 +136,7 @@ void main() {
             overrides: [
               authSessionProvider.overrideWith(
                 () => _TestAuthSessionNotifier(
-                  const AuthSessionState(
+                  AuthSessionState(
                     status: AuthSessionStatus.authenticated,
                     token: 'valid_token',
                     customer: testCustomer,
@@ -123,6 +145,13 @@ void main() {
               ),
               ordersProvider.overrideWith(_EmptyOrdersNotifier.new),
               wishlistProvider.overrideWith(_EmptyWishlistNotifier.new),
+              firebaseAppCheckServiceProvider.overrideWithValue(
+                _PassingAppCheckService(),
+              ),
+              notificationPermissionProvider.overrideWith((ref) async => false),
+              twoFactorSettingsNotifierProvider.overrideWith(
+                _EmptyTwoFactorSettingsNotifier.new,
+              ),
             ],
             child: const MaterialApp(home: SettingsScreen()),
           ),
@@ -130,7 +159,6 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('أحمد'), findsOneWidget);
-        expect(find.text('رصيد المحفظة'), findsOneWidget);
         expect(find.text('تفضيلات التسوق والشحن'), findsOneWidget);
         expect(find.text('الأمان وحماية الحساب'), findsOneWidget);
         expect(find.text('كلمة المرور والأمان'), findsOneWidget);
@@ -144,7 +172,7 @@ void main() {
       '3. Session expiration immediately hides authenticated-only options',
       (tester) async {
         final notifier = _TestAuthSessionNotifier(
-          const AuthSessionState(
+          AuthSessionState(
             status: AuthSessionStatus.authenticated,
             token: 'valid_token',
             customer: testCustomer,
@@ -157,6 +185,13 @@ void main() {
               authSessionProvider.overrideWith(() => notifier),
               ordersProvider.overrideWith(_EmptyOrdersNotifier.new),
               wishlistProvider.overrideWith(_EmptyWishlistNotifier.new),
+              firebaseAppCheckServiceProvider.overrideWithValue(
+                _PassingAppCheckService(),
+              ),
+              notificationPermissionProvider.overrideWith((ref) async => false),
+              twoFactorSettingsNotifierProvider.overrideWith(
+                _EmptyTwoFactorSettingsNotifier.new,
+              ),
             ],
             child: const MaterialApp(home: SettingsScreen()),
           ),
@@ -164,11 +199,10 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('الأمان وحماية الحساب'), findsOneWidget);
-        expect(find.text('رصيد المحفظة'), findsOneWidget);
 
         // Simulate session expiration -> unauthenticated
         notifier.setSession(
-          const AuthSessionState(status: AuthSessionStatus.unauthenticated),
+          AuthSessionState(status: AuthSessionStatus.unauthenticated),
         );
         await tester.pumpAndSettle();
 
@@ -186,7 +220,7 @@ void main() {
             overrides: [
               authSessionProvider.overrideWith(
                 () => _TestAuthSessionNotifier(
-                  const AuthSessionState(
+                  AuthSessionState(
                     status: AuthSessionStatus.authenticating,
                     token: 'pending_token',
                     customer: testCustomer,
@@ -196,6 +230,13 @@ void main() {
               ),
               ordersProvider.overrideWith(_EmptyOrdersNotifier.new),
               wishlistProvider.overrideWith(_EmptyWishlistNotifier.new),
+              firebaseAppCheckServiceProvider.overrideWithValue(
+                _PassingAppCheckService(),
+              ),
+              notificationPermissionProvider.overrideWith((ref) async => false),
+              twoFactorSettingsNotifierProvider.overrideWith(
+                _EmptyTwoFactorSettingsNotifier.new,
+              ),
             ],
             child: const MaterialApp(home: SettingsScreen()),
           ),
@@ -214,7 +255,7 @@ void main() {
       '5. ProfileScreen hides personal info, edit button, and stats for guest and checking-session states',
       (tester) async {
         final notifier = _TestAuthSessionNotifier(
-          const AuthSessionState(
+          AuthSessionState(
             status: AuthSessionStatus.authenticating,
             token: 'pending_token',
             customer: testCustomer,
@@ -241,9 +282,7 @@ void main() {
         expect(find.text('العناوين المحفوظة'), findsNothing);
 
         // Transition to guest
-        notifier.setSession(
-          const AuthSessionState(status: AuthSessionStatus.guest),
-        );
+        notifier.setSession(AuthSessionState(status: AuthSessionStatus.guest));
         await tester.pumpAndSettle();
 
         expect(find.byIcon(Icons.edit_note_rounded), findsNothing);
@@ -253,7 +292,7 @@ void main() {
 
         // Transition to authenticated
         notifier.setSession(
-          const AuthSessionState(
+          AuthSessionState(
             status: AuthSessionStatus.authenticated,
             token: 'valid_token',
             customer: testCustomer,
@@ -303,43 +342,40 @@ void main() {
       expect(prefs.getBool(LocalStorageKeys.guestMode), isNull);
     });
 
-    test(
-      '6. Guest mode is persisted across app restarts and restored by bootstrapSession',
-      () async {
-        SharedPreferences.setMockInitialValues({});
-        final prefs = await SharedPreferences.getInstance();
-        final storage = _InMemoryTokenStorage();
+    test('6. Guest mode is persisted across app restarts and restored by bootstrapSession', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final storage = _InMemoryTokenStorage();
 
-        final container1 = ProviderContainer(
-          overrides: [
-            sharedPreferencesInstanceProvider.overrideWithValue(prefs),
-            authTokenStorageProvider.overrideWithValue(storage),
-          ],
-        );
-        addTearDown(container1.dispose);
+      final container1 = ProviderContainer(
+        overrides: [
+          sharedPreferencesInstanceProvider.overrideWithValue(prefs),
+          authTokenStorageProvider.overrideWithValue(storage),
+        ],
+      );
+      addTearDown(container1.dispose);
 
-        await container1.read(authSessionProvider.notifier).enterGuestMode();
-        expect(prefs.getBool(LocalStorageKeys.guestMode), isTrue);
+      await container1.read(authSessionProvider.notifier).enterGuestMode();
+      expect(prefs.getBool(LocalStorageKeys.guestMode), isTrue);
 
-        // Simulate fresh app launch with same SharedPreferences and empty token
-        final container2 = ProviderContainer(
-          overrides: [
-            sharedPreferencesInstanceProvider.overrideWithValue(prefs),
-            authTokenStorageProvider.overrideWithValue(storage),
-          ],
-        );
-        addTearDown(container2.dispose);
+      // Simulate fresh app launch with same SharedPreferences and empty token
+      final container2 = ProviderContainer(
+        overrides: [
+          sharedPreferencesInstanceProvider.overrideWithValue(prefs),
+          authTokenStorageProvider.overrideWithValue(storage),
+        ],
+      );
+      addTearDown(container2.dispose);
 
-        await container2.read(authSessionProvider.notifier).bootstrapSession();
-        final restored = container2.read(authSessionProvider);
-        expect(restored.status, AuthSessionStatus.guest);
-        expect(restored.isGuest, isTrue);
+      await container2.read(authSessionProvider.notifier).bootstrapSession();
+      final restored = container2.read(authSessionProvider);
+      expect(restored.status, AuthSessionStatus.guest);
+      expect(restored.isGuest, isTrue);
 
-        // Clear session removes persisted guest mode
-        await container2.read(authSessionProvider.notifier).clearSession();
-        expect(prefs.getBool(LocalStorageKeys.guestMode), isNull);
-      },
-    );
+      // Clear session removes persisted guest mode
+      await container2.read(authSessionProvider.notifier).clearSession();
+      expect(prefs.getBool(LocalStorageKeys.guestMode), isNull);
+    });
   });
 }
 

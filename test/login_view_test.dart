@@ -9,8 +9,7 @@ void main() {
 
   setUpAll(() {
     dotenv.loadFromString(
-      envString:
-          'APP_ENV=development\nENABLE_MOCK_DATA=true\nAPI_BASE_URL=https://staging.rawnaqk.test/api/v1',
+      envString: 'APP_ENV=development\nENABLE_MOCK_DATA=true\nAPI_BASE_URL=https://staging.rawnaqk.test/api/v1',
     );
   });
 
@@ -39,50 +38,42 @@ void main() {
     });
 
     testWidgets(
-        'Renders boutique hero lock icon, security badge, pod header, input fields, and social buttons',
-        (tester) async {
-      await tester.pumpWidget(buildTestableScreen(container: container));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 700));
+      'Renders phone and password fields with the login and guest actions',
+      (tester) async {
+        await tester.pumpWidget(buildTestableScreen(container: container));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
 
-      // Verify Hero Icon & Security Badge
-      expect(find.byIcon(Icons.lock_open_rounded), findsOneWidget);
-      expect(find.text('تسجيل الدخول الآمن'), findsOneWidget);
+        // Verify Hero Icon & Security Badge
+        expect(find.byIcon(Icons.lock_open_rounded), findsOneWidget);
+        expect(find.text('تسجيل الدخول الآمن'), findsOneWidget);
 
-      // Verify Title & Subtitle
-      expect(find.text('مرحبًا بعودتك'), findsOneWidget);
-      expect(
-        find.text('سجّل دخولك للمتابعة والوصول إلى حقيبتك ومفضلاتك'),
-        findsOneWidget,
-      );
+        // Verify Title & Subtitle
+        expect(find.text('مرحبًا بعودتك'), findsOneWidget);
+        expect(
+          find.text('سجّل دخولك للمتابعة والوصول إلى حقيبتك ومفضلاتك'),
+          findsOneWidget,
+        );
 
-      // Verify Form Pod Header
-      expect(find.text('بيانات الحساب'), findsOneWidget);
+        // Verify Form Pod Header
+        expect(find.text('بيانات الحساب'), findsOneWidget);
 
-      // Verify Email and Password Fields
-      expect(find.byType(TextField), findsNWidgets(2));
+        // Phone and password are the customer authentication credentials.
+        expect(find.byType(TextFormField), findsNWidgets(2));
+        expect(find.text('رقم الهاتف'), findsOneWidget);
 
-      // Verify Forgot Password
-      expect(find.text('نسيت كلمة المرور؟'), findsOneWidget);
+        // Verify Forgot Password
+        expect(find.text('نسيت كلمة المرور؟'), findsOneWidget);
 
-      // Verify Primary Button and Biometric Login Button
-      expect(find.text('تسجيل الدخول'), findsOneWidget);
-      expect(
-        find.byTooltip('الدخول ببصمة الإصبع أو رمز قفل الهاتف'),
-        findsOneWidget,
-      );
+        // Verify primary phone sign-in button.
+        expect(find.text('تسجيل الدخول'), findsOneWidget);
 
-      // Verify Social Buttons (Only Google is retained; Apple & Facebook removed)
-      expect(find.textContaining('Google'), findsOneWidget);
-      expect(find.text('Apple'), findsNothing);
-      expect(find.text('Facebook'), findsNothing);
+        // Verify Guest Exploration Card
+        expect(find.text('تصفح المتجر كزائر'), findsOneWidget);
 
-      // Verify Guest Exploration Card
-      expect(find.text('تصفح المتجر كزائر'), findsOneWidget);
-
-      // Verify Create Account Footer
-      expect(find.text('إنشاء حساب'), findsOneWidget);
-    });
+        // Verify Create Account Footer
+        expect(find.text('إنشاء حساب'), findsOneWidget);
+      },
+    );
   });
 }
-

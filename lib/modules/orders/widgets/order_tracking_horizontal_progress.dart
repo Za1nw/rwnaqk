@@ -72,7 +72,7 @@ class OrderTrackingHorizontalProgress extends StatelessWidget {
 
     final steps = [
       _MilestoneSpec(title: 'تم الاستلام', icon: Icons.receipt_long_rounded),
-      _MilestoneSpec(title: 'التجهيز الفاخر', icon: Icons.inventory_2_rounded),
+      _MilestoneSpec(title: 'تجهيز الطلب', icon: Icons.inventory_2_rounded),
       _MilestoneSpec(title: 'في الطريق', icon: Icons.local_shipping_rounded),
       _MilestoneSpec(title: 'تم التسليم', icon: Icons.home_rounded),
     ];

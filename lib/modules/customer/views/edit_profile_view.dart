@@ -47,8 +47,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     final initialName = (customer?.fullName?.isNotEmpty == true)
         ? customer!.fullName!
         : ((customer?.firstName?.isNotEmpty == true)
-            ? customer!.firstName!
-            : (customer?.displayName ?? ''));
+              ? customer!.firstName!
+              : (customer?.displayName ?? ''));
     final initialEmail = customer?.email ?? '';
     final initialMobile = customer?.mobile ?? '';
 
@@ -69,6 +69,81 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
 
   bool get _isBusy => _isUploadingAvatar || _isSaving || _isSuccess;
 
+  Future<String?> _askForValue({
+    required String title,
+    required String label,
+    bool obscure = false,
+    TextInputType keyboardType = TextInputType.text,
+  }) async {
+    final controller = TextEditingController();
+    try {
+      return await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(title),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            obscureText: obscure,
+            keyboardType: keyboardType,
+            decoration: InputDecoration(labelText: label),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () =>
+                  Navigator.pop(dialogContext, controller.text.trim()),
+              child: const Text('متابعة'),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      controller.dispose();
+    }
+  }
+
+  Future<bool> _verifyPhoneChange(String phone) async {
+    final password = await _askForValue(
+      title: 'تأكيد تغيير رقم الهاتف',
+      label: 'كلمة المرور الحالية',
+      obscure: true,
+    );
+    if (!mounted || password == null) return false;
+    if (password.isEmpty) {
+      AppNotifier.warning('أدخل كلمة المرور الحالية لتغيير رقم الهاتف.');
+      return false;
+    }
+
+    final repository = ref.read(authRepositoryProvider);
+    final challenge = await repository.requestPhoneChange(
+      phone: phone,
+      currentPassword: password,
+    );
+    if (!mounted) return false;
+    final code = await _askForValue(
+      title: 'تحقق من الرقم الجديد',
+      label: 'رمز التحقق المرسل إلى الهاتف',
+      keyboardType: TextInputType.number,
+    );
+    if (!mounted || code == null) return false;
+    if (!RegExp(r'^\d{6}$').hasMatch(code)) {
+      AppNotifier.warning(
+        'أدخل رمز التحقق المكوّن من 6 أرقام لإتمام تغيير الهاتف.',
+      );
+      return false;
+    }
+    await repository.verifyPhoneChange(
+      phone: phone,
+      challengeId: challenge.challengeId,
+      code: code,
+    );
+    return true;
+  }
+
   Future<void> _pickAvatar(ImageSource source) async {
     if (_isBusy) return;
     setState(() => _isUploadingAvatar = true);
@@ -85,7 +160,9 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
 
       final directory = await getApplicationDocumentsDirectory();
       final dotIndex = file.path.lastIndexOf('.');
-      final ext = dotIndex != -1 ? file.path.substring(dotIndex).toLowerCase() : '.jpg';
+      final ext = dotIndex != -1
+          ? file.path.substring(dotIndex).toLowerCase()
+          : '.jpg';
       final targetPath =
           '${directory.path}${Platform.pathSeparator}profile_avatar$ext';
       final targetFile = File(targetPath);
@@ -101,7 +178,10 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
           _avatarUrl = '';
           _isUploadingAvatar = false;
         });
-        AppToast.success(Tk.profileEditPhotoUpdated.tr, title: Tk.commonDone.tr);
+        AppToast.success(
+          Tk.profileEditPhotoUpdated.tr,
+          title: Tk.commonDone.tr,
+        );
       }
     } catch (_) {
       if (mounted) {
@@ -121,7 +201,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     final email = _emailCtrl.text.trim();
     final mobile = _mobileCtrl.text.trim();
 
-    if (name.isEmpty || email.isEmpty || mobile.isEmpty) {
+    if (name.isEmpty || mobile.isEmpty) {
       AppToast.warning(Tk.profileEditFillAll.tr, title: Tk.commonError.tr);
       return;
     }
@@ -144,17 +224,29 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
         final lastName = parts.length > 1 ? parts.sublist(1).join(' ') : '';
 
         final authRepo = ref.read(authRepositoryProvider);
+        final currentPhone =
+            ref.read(currentCustomerProvider)?.phone ??
+            ref.read(currentCustomerProvider)?.mobile ??
+            '';
+        if (mobile != currentPhone) {
+          final verified = await _verifyPhoneChange(mobile);
+          if (!verified) {
+            if (mounted) setState(() => _isSaving = false);
+            return;
+          }
+        }
         final updatedCustomer = await authRepo.updateProfile(
           firstName: firstName,
           lastName: lastName,
           name: name,
           email: email,
-          mobile: mobile,
           gender: _selectedGender,
           avatarFilePath: _avatarPath.isNotEmpty ? _avatarPath : null,
         );
-
-        ref.read(authSessionProvider.notifier).setCustomer(updatedCustomer);
+        final refreshedCustomer = mobile == currentPhone
+            ? updatedCustomer
+            : await authRepo.me();
+        ref.read(authSessionProvider.notifier).setCustomer(refreshedCustomer);
       } else {
         ref.read(authSessionProvider.notifier).updateCustomer((current) {
           if (current == null) {
@@ -211,11 +303,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       children: [
         Row(
           children: [
-            Icon(
-              Icons.wc_rounded,
-              size: 16,
-              color: context.mutedForeground,
-            ),
+            Icon(Icons.wc_rounded, size: 16, color: context.mutedForeground),
             const SizedBox(width: 6),
             Text(
               'الجنس',
@@ -282,8 +370,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     final bgColor = isSelected
         ? activeColor.withValues(alpha: isDark ? 0.22 : 0.08)
         : (isDark
-            ? Colors.white.withValues(alpha: 0.03)
-            : context.muted.withValues(alpha: 0.25));
+              ? Colors.white.withValues(alpha: 0.03)
+              : context.muted.withValues(alpha: 0.25));
 
     return InkWell(
       onTap: onTap,
@@ -294,10 +382,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
         decoration: BoxDecoration(
           color: bgColor,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: borderColor,
-            width: isSelected ? 1.6 : 1.0,
-          ),
+          border: Border.all(color: borderColor, width: isSelected ? 1.6 : 1.0),
           boxShadow: isSelected
               ? [
                   BoxShadow(
@@ -317,8 +402,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                 color: isSelected
                     ? activeColor.withValues(alpha: isDark ? 0.3 : 0.15)
                     : (isDark
-                        ? Colors.white.withValues(alpha: 0.05)
-                        : Colors.white),
+                          ? Colors.white.withValues(alpha: 0.05)
+                          : Colors.white),
                 borderRadius: BorderRadius.circular(9),
                 border: Border.all(
                   color: isSelected
@@ -343,8 +428,9 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                     label,
                     style: AppTextTheme.cairo(
                       fontSize: 13,
-                      fontWeight:
-                          isSelected ? FontWeight.w800 : FontWeight.w600,
+                      fontWeight: isSelected
+                          ? FontWeight.w800
+                          : FontWeight.w600,
                       color: isSelected ? activeColor : context.foreground,
                     ),
                   ),
@@ -411,10 +497,11 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                       borderRadius: BorderRadius.circular(15),
                       boxShadow: [
                         BoxShadow(
-                          color: (isDark
-                                  ? AppColors.successDark
-                                  : AppColors.success)
-                              .withValues(alpha: isDark ? 0.45 : 0.28),
+                          color:
+                              (isDark
+                                      ? AppColors.successDark
+                                      : AppColors.success)
+                                  .withValues(alpha: isDark ? 0.45 : 0.28),
                           blurRadius: 14,
                           offset: const Offset(0, 4),
                         ),
@@ -427,10 +514,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                           tween: Tween(begin: 0.0, end: 1.0),
                           duration: const Duration(milliseconds: 400),
                           curve: Curves.elasticOut,
-                          builder: (context, val, child) => Transform.scale(
-                            scale: val,
-                            child: child,
-                          ),
+                          builder: (context, val, child) =>
+                              Transform.scale(scale: val, child: child),
                           child: const Icon(
                             Icons.check_circle_rounded,
                             color: Colors.white,
@@ -545,6 +630,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                           controller: _emailCtrl,
                           label: Tk.profileEditEmail.tr,
                           hint: Tk.profileEditEmailHint.tr,
+                          validator: (_) => null,
                           keyboardType: TextInputType.emailAddress,
                           textInputAction: TextInputAction.next,
                         ),
@@ -555,6 +641,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                           hint: Tk.registerPhoneHint.tr,
                           keyboardType: TextInputType.phone,
                           textInputAction: TextInputAction.next,
+                          validator: AppValidators.yemenPhone,
                         ),
                         const SizedBox(height: 14),
                         _buildGenderSelector(context, isDark),

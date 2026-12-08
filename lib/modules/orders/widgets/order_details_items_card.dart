@@ -8,8 +8,13 @@ import 'package:rwnaqk_frontend/modules/orders/widgets/order_details_section_car
 
 class OrderDetailsItemsCard extends StatelessWidget {
   final List<OrderDetailsItem> items;
+  final void Function(OrderDetailsItem item)? onReviewItem;
 
-  const OrderDetailsItemsCard({super.key, required this.items});
+  const OrderDetailsItemsCard({
+    super.key,
+    required this.items,
+    this.onReviewItem,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -135,14 +140,71 @@ class OrderDetailsItemsCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Text(
-                      AppMoneyUtils.riyal(item.lineTotal),
-                      style: TextStyle(
-                        color: isDark ? Colors.white : const Color(0xFF1E0A17),
-                        fontWeight: FontWeight.w900,
-                        fontSize: 13,
-                        fontFamily: 'Cairo',
-                      ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          AppMoneyUtils.riyal(item.lineTotal),
+                          style: TextStyle(
+                            color: isDark
+                                ? Colors.white
+                                : const Color(0xFF1E0A17),
+                            fontWeight: FontWeight.w900,
+                            fontSize: 13,
+                            fontFamily: 'Cairo',
+                          ),
+                        ),
+                        if (onReviewItem != null) ...[
+                          const SizedBox(height: 6),
+                          InkWell(
+                            onTap: () => onReviewItem!(item),
+                            borderRadius: BorderRadius.circular(8),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: (isDark
+                                        ? BrandColors.gold
+                                        : BrandColors.burgundy)
+                                    .withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: (isDark
+                                          ? BrandColors.gold
+                                          : BrandColors.burgundy)
+                                      .withValues(alpha: 0.35),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.star_rate_rounded,
+                                    size: 14,
+                                    color: isDark
+                                        ? BrandColors.gold
+                                        : BrandColors.burgundy,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    'تقييم',
+                                    style: TextStyle(
+                                      color: isDark
+                                          ? BrandColors.gold
+                                          : BrandColors.burgundy,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 11.5,
+                                      fontFamily: 'Cairo',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ],
                 ),

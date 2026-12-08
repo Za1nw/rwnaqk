@@ -355,10 +355,7 @@ CartQuoteModel _buildQuote({
     couponDiscountTotal: 0,
     shippingFee: shippingFee,
     grandTotal: grandTotal,
-    deliveryOptions: [
-      ?selectedOption,
-      ...extraDeliveryOptions,
-    ],
+    deliveryOptions: [?selectedOption, ...extraDeliveryOptions],
     selectedDeliveryType: selectedOption,
     shippingOptions: const [],
     paymentPolicy: CartPaymentPolicyModel(
@@ -1705,6 +1702,20 @@ void main() {
           hasVariation: true,
           availableSizes: ['M', 'XL'],
           availableColors: [],
+          variations: [
+            ProductVariationItem(
+              id: 161,
+              sku: 'JEANS-M',
+              price: 14500,
+              stockQty: 8,
+            ),
+            ProductVariationItem(
+              id: 162,
+              sku: 'JEANS-XL',
+              price: 15000,
+              stockQty: 8,
+            ),
+          ],
         );
 
         final cartRepo = _MockCartRepository()

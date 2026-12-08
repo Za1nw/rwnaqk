@@ -132,21 +132,21 @@ class AddressCard extends StatelessWidget {
                           ],
                         ],
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        address.postcode.isNotEmpty
-                            ? 'المديرية: ${address.postcode}'
-                            : address.country,
-                        style: AppTextTheme.cairo(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: isDark
-                              ? Colors.white54
-                              : const Color(0xFF8A7784),
+                      if (address.postcode.trim().isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          'المديرية: ${address.postcode.trim()}',
+                          style: AppTextTheme.cairo(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: isDark
+                                ? Colors.white54
+                                : const Color(0xFF8A7784),
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                      ],
                     ],
                   ),
                 ),

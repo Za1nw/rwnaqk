@@ -45,13 +45,10 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen>
       parent: _animController,
       curve: Curves.easeOutCubic,
     );
-    _slideAnim = Tween<Offset>(
-      begin: const Offset(0, 0.05),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(
-      parent: _animController,
-      curve: Curves.easeOutCubic,
-    ));
+    _slideAnim = Tween<Offset>(begin: const Offset(0, 0.05), end: Offset.zero)
+        .animate(
+          CurvedAnimation(parent: _animController, curve: Curves.easeOutCubic),
+        );
 
     _animController.forward();
   }
@@ -65,8 +62,16 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen>
           .toString()
           .trim();
       final code = (args['code'] ?? '').toString().trim();
+      final challengeId = (args[AppRouteArgs.challengeId] ?? '')
+          .toString()
+          .trim();
       if (code.isNotEmpty) {
         _routeCode = code;
+      }
+      if (challengeId.isNotEmpty) {
+        ref
+            .read(forgotPasswordFlowProvider.notifier)
+            .setChallenge(challengeId: challengeId);
       }
       if (target.isNotEmpty) {
         final currentTarget = ref.read(forgotPasswordFlowProvider).target;
@@ -105,15 +110,15 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen>
 
     final targetDisplay = state.target.isNotEmpty
         ? state.target
-        : notifier.emailController.text.trim();
+        : notifier.phoneController.text.trim();
 
     final strength = _calculateStrength(_currentPassword);
     final hasMinLength = _currentPassword.length >= 6;
     final hasStrongLength = _currentPassword.length >= 8;
-    final hasNumberOrSpecial =
-        RegExp(r'[0-9!@#$%^&*(),.?":{}|<>_~`\-+=]').hasMatch(_currentPassword);
-    final isMatching = _currentConfirm.isNotEmpty &&
-        _currentConfirm == _currentPassword;
+    final hasNumberOrSpecial = RegExp(r'[0-9!@#$%^&*(),.?":{}|<>_~`\-+=]')
+        .hasMatch(_currentPassword);
+    final isMatching =
+        _currentConfirm.isNotEmpty && _currentConfirm == _currentPassword;
 
     final activeCode = state.otp.isNotEmpty ? state.otp : _routeCode;
 
@@ -161,7 +166,11 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen>
 
                       // 3. كبسولة الحساب المؤكد
                       if (targetDisplay.isNotEmpty) ...[
-                        _buildVerifiedAccountBadge(context, targetDisplay, isDark),
+                        _buildVerifiedAccountBadge(
+                          context,
+                          targetDisplay,
+                          isDark,
+                        ),
                         const SizedBox(height: 22),
                       ],
 
@@ -234,9 +243,9 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen>
                         onPressed: state.isLoading
                             ? null
                             : () => notifier.resetPassword(
-                                  code: activeCode,
-                                  key: _formKey,
-                                ),
+                                code: activeCode,
+                                key: _formKey,
+                              ),
                       ),
                       const SizedBox(height: 12),
 
@@ -280,18 +289,13 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen>
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: isDark
-              ? [
-                  const Color(0xFF380C23),
-                  const Color(0xFF1B0713),
-                ]
-              : [
-                  Colors.white,
-                  AppColors.burgundy50,
-                ],
+              ? [const Color(0xFF380C23), const Color(0xFF1B0713)]
+              : [Colors.white, AppColors.burgundy50],
         ),
         border: Border.all(
-          color: (isDark ? BrandColors.gold : BrandColors.burgundy)
-              .withValues(alpha: 0.28),
+          color: (isDark ? BrandColors.gold : BrandColors.burgundy).withValues(
+            alpha: 0.28,
+          ),
           width: 1.4,
         ),
         boxShadow: [
@@ -305,11 +309,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen>
         ],
       ),
       child: Center(
-        child: Icon(
-          Icons.key_rounded,
-          size: 36,
-          color: context.primary,
-        ),
+        child: Icon(Icons.key_rounded, size: 36, color: context.primary),
       ),
     );
   }
@@ -459,8 +459,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen>
     final isDark = context.isDark;
 
     Widget checkItem(String text, bool isPassed) {
-      final successColor =
-          isDark ? AppColors.successDark : AppColors.success;
+      final successColor = isDark ? AppColors.successDark : AppColors.success;
       final inactiveColor = context.mutedForeground.withValues(alpha: 0.6);
 
       return AnimatedContainer(

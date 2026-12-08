@@ -35,7 +35,10 @@ class AppSelectField<T> extends StatelessWidget {
         : AppColors.borderLight;
 
     final focusedBorderColor = context.primary;
-    final selectedLabel = value == null ? null : itemLabel(value as T);
+    final effectiveValue =
+        (value != null && items.contains(value)) ? value : null;
+    final selectedLabel =
+        effectiveValue == null ? null : itemLabel(effectiveValue);
 
     return Container(
       decoration: BoxDecoration(
@@ -57,7 +60,8 @@ class AppSelectField<T> extends StatelessWidget {
         ],
       ),
       child: DropdownButtonFormField<T>(
-        initialValue: value,
+        key: ValueKey<T?>(effectiveValue),
+        initialValue: effectiveValue,
         isExpanded: true,
         onChanged: onChanged,
         validator: validator,

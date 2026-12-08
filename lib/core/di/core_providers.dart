@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rwnaqk_frontend/core/network/api_client.dart';
@@ -41,6 +42,7 @@ final apiClientProvider = Provider<ApiClient>((ref) {
     tokenStorage: storage,
     appCheckService: appCheckService,
     getSessionTokenContext: (options) {
+      if (!ref.mounted) return const SessionTokenContext.denied();
       try {
         if (ApiClient.isPublicAuthEndpoint(options.method, options.path)) {
           return const SessionTokenContext.denied();
@@ -62,23 +64,6 @@ final apiClientProvider = Provider<ApiClient>((ref) {
         final isMePath = ApiClient.isMeEndpoint(options.method, options.path);
         if (session.isBootstrapping &&
             isMePath &&
-            session.token != null &&
-            session.token!.trim().isNotEmpty) {
-          return SessionTokenContext(
-            policy: TokenInjectionPolicy.allowed,
-            currentSessionToken: session.token!.trim(),
-            sessionGeneration: session.sessionGeneration,
-            sessionStatus: session.status,
-            isBanned: false,
-          );
-        }
-
-        // قبل تأكيد البريد، اسمح فقط بطلبات إرسال/تأكيد الرمز باستخدام توكن التسجيل.
-        if (session.requiresEmailVerification &&
-            ApiClient.isEmailVerificationEndpoint(
-              options.method,
-              options.path,
-            ) &&
             session.token != null &&
             session.token!.trim().isNotEmpty) {
           return SessionTokenContext(
@@ -118,6 +103,7 @@ final apiClientProvider = Provider<ApiClient>((ref) {
       }
     },
     getSessionGeneration: () {
+      if (!ref.mounted) return 0;
       try {
         return ref.read(authSessionProvider).sessionGeneration;
       } catch (e) {
@@ -126,6 +112,7 @@ final apiClientProvider = Provider<ApiClient>((ref) {
       }
     },
     onUnauthorizedWithDetails: (failedToken, staleGen) {
+      if (!ref.mounted) return;
       try {
         ref
             .read(authSessionProvider.notifier)
@@ -134,63 +121,76 @@ final apiClientProvider = Provider<ApiClient>((ref) {
               staleGeneration: staleGen,
             )
             .catchError((Object e, StackTrace st) {
-          debugPrint('[ApiClient Provider] Async error in handleUnauthorized: $e\n$st');
-        });
+              debugPrint(
+                '[ApiClient Provider] Async error in handleUnauthorized: $e\n$st',
+              );
+            });
       } catch (e, st) {
-        debugPrint('[ApiClient Provider] Error in onUnauthorizedWithDetails: $e\n$st');
+        debugPrint(
+          '[ApiClient Provider] Error in onUnauthorizedWithDetails: $e\n$st',
+        );
       }
     },
     onUnauthorizedWithToken: (failedToken) {
+      if (!ref.mounted) return;
       try {
         ref
             .read(authSessionProvider.notifier)
-            .handleUnauthorized(
-              failedToken: failedToken,
-            )
+            .handleUnauthorized(failedToken: failedToken)
             .catchError((Object e, StackTrace st) {
-          debugPrint('[ApiClient Provider] Async error in handleUnauthorized: $e\n$st');
-        });
+              debugPrint(
+                '[ApiClient Provider] Async error in handleUnauthorized: $e\n$st',
+              );
+            });
       } catch (e, st) {
-        debugPrint('[ApiClient Provider] Error in onUnauthorizedWithToken: $e\n$st');
+        debugPrint(
+          '[ApiClient Provider] Error in onUnauthorizedWithToken: $e\n$st',
+        );
       }
     },
     onUnauthorized: () {
+      if (!ref.mounted) return;
       try {
-        ref
-            .read(authSessionProvider.notifier)
-            .handleUnauthorized()
-            .catchError((Object e, StackTrace st) {
-          debugPrint('[ApiClient Provider] Async error in handleUnauthorized: $e\n$st');
+        ref.read(authSessionProvider.notifier).handleUnauthorized().catchError((
+          Object e,
+          StackTrace st,
+        ) {
+          debugPrint(
+            '[ApiClient Provider] Async error in handleUnauthorized: $e\n$st',
+          );
         });
       } catch (e, st) {
         debugPrint('[ApiClient Provider] Error in onUnauthorized: $e\n$st');
       }
     },
     onAccountBanned: (customerData, reason) {
+      if (!ref.mounted) return;
       CustomerModel? customer;
       if (customerData != null) {
         try {
           customer = CustomerModel.fromJson(customerData);
         } catch (e) {
-          debugPrint('[ApiClient Provider] Could not parse banned customer data: $e');
+          debugPrint(
+            '[ApiClient Provider] Could not parse banned customer data: $e',
+          );
         }
       }
       try {
         unawaited(
-          ref.read(authSessionProvider.notifier).markAsBanned(
-                customerPayload: customer,
-                reason: reason,
-              ),
+          ref
+              .read(authSessionProvider.notifier)
+              .markAsBanned(customerPayload: customer, reason: reason),
         );
       } catch (e, st) {
         debugPrint('[ApiClient Provider] Error in onAccountBanned: $e\n$st');
       }
     },
     onAppCheckFailed: (reason) {
+      if (!ref.mounted) return;
       try {
-        ref.read(authSessionProvider.notifier).markAsAppCheckFailed(
-              reason: reason,
-            );
+        ref
+            .read(authSessionProvider.notifier)
+            .markAsAppCheckFailed(reason: reason);
       } catch (e, st) {
         debugPrint('[ApiClient Provider] Error in onAppCheckFailed: $e\n$st');
       }
@@ -201,8 +201,7 @@ final apiClientProvider = Provider<ApiClient>((ref) {
 /// مزود مستودع المصادقة النقي [IAuthRepository].
 final authRepositoryProvider = Provider<IAuthRepository>((ref) {
   final client = ref.watch(apiClientProvider);
-  final storage = ref.watch(authTokenStorageProvider);
-  return AuthRepositoryImpl(apiClient: client, tokenStorage: storage);
+  return AuthRepositoryImpl(apiClient: client);
 });
 
 /// مزود مستودع منتجات وكتالوج المتجر [IProductsRepository].

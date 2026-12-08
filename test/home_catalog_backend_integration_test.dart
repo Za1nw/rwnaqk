@@ -325,6 +325,7 @@ void main() {
           'http://example.com/chino2.jpg',
         ],
         variations: variations,
+        hasVariation: true,
       );
 
       // Initial state without specific variation selected
@@ -365,6 +366,7 @@ void main() {
         shortDescription: 'وصف ملخص',
         description: '<p>وصف طويل من الباك اند</p>',
         price: 12000,
+        hasVariation: true,
         images: ['http://example.com/1.jpg', 'http://example.com/2.jpg'],
         variations: [
           ProductVariationItem(

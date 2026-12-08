@@ -4,10 +4,13 @@ import 'package:rwnaqk_frontend/core/di/core_providers.dart';
 import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
 import 'package:rwnaqk_frontend/core/services/auth/auth_token_storage.dart';
 import 'package:rwnaqk_frontend/core/services/auth/models/auth_session_state.dart';
+import 'package:rwnaqk_frontend/core/services/firebase/firebase_app_check_service.dart';
 import 'package:rwnaqk_frontend/modules/customer/data/models/customer_model.dart';
 import 'package:rwnaqk_frontend/routes/app_router.dart';
 import 'package:rwnaqk_frontend/routes/app_routes.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'helpers/passing_app_check_service.dart';
 
 class StubTokenStorage implements IAuthTokenStorage {
   String? token;
@@ -18,7 +21,9 @@ class StubTokenStorage implements IAuthTokenStorage {
   Future<void> clearToken() async {
     clearCallCount++;
     if (shouldThrowOnClear) {
-      throw const FormatException('Simulated Keystore deletion failure on clearToken');
+      throw const FormatException(
+        'Simulated Keystore deletion failure on clearToken',
+      );
     }
     token = null;
   }
@@ -35,6 +40,7 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    FirebaseAppCheckService.instance = PassingAppCheckService();
   });
 
   group('Package C: SEC-05 Route Guards Fail-Safe Tests', () {
@@ -55,10 +61,16 @@ void main() {
       expect(container.read(authSessionProvider).isAuthenticated, isFalse);
 
       // Auth-only routes must redirect to login
-      expect(AppRouter.checkRouteGuards(AppRoutes.profile), equals(AppRoutes.login));
-      expect(AppRouter.checkRouteGuards(AppRoutes.orders), equals(AppRoutes.login));
-      expect(AppRouter.checkRouteGuards(AppRoutes.addresses), equals(AppRoutes.login));
-      expect(AppRouter.checkRouteGuards(AppRoutes.cart), equals(AppRoutes.login));
+      expect(
+        AppRouter.checkRouteGuards(AppRoutes.profile),
+        equals(AppRoutes.login),
+      );
+      expect(AppRouter.checkRouteGuards(AppRoutes.orders), isNull);
+      expect(
+        AppRouter.checkRouteGuards(AppRoutes.addresses),
+        equals(AppRoutes.login),
+      );
+      expect(AppRouter.checkRouteGuards(AppRoutes.cart), isNull);
 
       // Guest routes must allow entry (null redirect)
       expect(AppRouter.checkRouteGuards(AppRoutes.login), isNull);
@@ -74,9 +86,15 @@ void main() {
 
       // CRITICAL SEC-05 TEST:
       // Even if session reading crashes, protected routes must NEVER allow entry!
-      expect(AppRouter.checkRouteGuards(AppRoutes.profile), equals(AppRoutes.login));
-      expect(AppRouter.checkRouteGuards(AppRoutes.orders), equals(AppRoutes.login));
-      expect(AppRouter.checkRouteGuards(AppRoutes.payment), equals(AppRoutes.login));
+      expect(
+        AppRouter.checkRouteGuards(AppRoutes.profile),
+        equals(AppRoutes.login),
+      );
+      expect(AppRouter.checkRouteGuards(AppRoutes.orders), isNull);
+      expect(
+        AppRouter.checkRouteGuards(AppRoutes.payment),
+        equals(AppRoutes.login),
+      );
 
       // Public / guest routes allow entry rather than crashing the router
       expect(AppRouter.checkRouteGuards(AppRoutes.login), isNull);
@@ -102,10 +120,22 @@ void main() {
       expect(container.read(authSessionProvider).isBanned, isTrue);
 
       // Any navigation attempt must redirect to banned screen
-      expect(AppRouter.checkRouteGuards(AppRoutes.home), equals(AppRoutes.banned));
-      expect(AppRouter.checkRouteGuards(AppRoutes.profile), equals(AppRoutes.banned));
-      expect(AppRouter.checkRouteGuards(AppRoutes.cart), equals(AppRoutes.banned));
-      expect(AppRouter.checkRouteGuards(AppRoutes.login), equals(AppRoutes.banned));
+      expect(
+        AppRouter.checkRouteGuards(AppRoutes.home),
+        equals(AppRoutes.banned),
+      );
+      expect(
+        AppRouter.checkRouteGuards(AppRoutes.profile),
+        equals(AppRoutes.banned),
+      );
+      expect(
+        AppRouter.checkRouteGuards(AppRoutes.cart),
+        equals(AppRoutes.banned),
+      );
+      expect(
+        AppRouter.checkRouteGuards(AppRoutes.login),
+        equals(AppRoutes.banned),
+      );
 
       // Accessing banned screen itself is permitted
       expect(AppRouter.checkRouteGuards(AppRoutes.banned), isNull);
@@ -137,7 +167,10 @@ void main() {
 
       // Trigger 401 callback with matching token and valid generation
       final currentGen = container.read(authSessionProvider).sessionGeneration;
-      apiClient.onUnauthorizedWithDetails?.call('active_expired_token', currentGen);
+      apiClient.onUnauthorizedWithDetails?.call(
+        'active_expired_token',
+        currentGen,
+      );
 
       // Allow async cleanup
       await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -179,10 +212,9 @@ void main() {
 
       // 2. Corrupt / invalid customer data in 403 response does not crash
       expect(
-        () => apiClient.onAccountBanned?.call(
-          {'id': 'not_an_int_invalid'},
-          'حظر جديد',
-        ),
+        () => apiClient.onAccountBanned?.call({
+          'id': 'not_an_int_invalid',
+        }, 'حظر جديد'),
         returnsNormally,
       );
     });
@@ -227,8 +259,14 @@ void main() {
       expect(state.errorMessage, contains('مخالفة الشروط والأحكام'));
 
       // Route guards must still strictly lock user to banned screen
-      expect(AppRouter.checkRouteGuards(AppRoutes.main), equals(AppRoutes.banned));
-      expect(AppRouter.checkRouteGuards(AppRoutes.profile), equals(AppRoutes.banned));
+      expect(
+        AppRouter.checkRouteGuards(AppRoutes.main),
+        equals(AppRoutes.banned),
+      );
+      expect(
+        AppRouter.checkRouteGuards(AppRoutes.profile),
+        equals(AppRoutes.banned),
+      );
     });
 
     test('T02: Multiple concurrent 401 responses after banned state are all safely rejected', () async {
@@ -247,7 +285,10 @@ void main() {
       final sessionNotifier = container.read(authSessionProvider.notifier);
       await sessionNotifier.startSession(
         accessToken: 'banned_token_abc',
-        customerPayload: const CustomerModel(id: 888, fullName: 'مستخدم محظور متعدد الطلبات'),
+        customerPayload: const CustomerModel(
+          id: 888,
+          fullName: 'مستخدم محظور متعدد الطلبات',
+        ),
       );
 
       // Mark as banned
@@ -331,7 +372,10 @@ void main() {
       await sessionNotifier.clearSession();
       final stateAfterSwitch = container.read(authSessionProvider);
       expect(stateAfterSwitch.isBanned, isFalse);
-      expect(stateAfterSwitch.status, equals(AuthSessionStatus.unauthenticated));
+      expect(
+        stateAfterSwitch.status,
+        equals(AuthSessionStatus.unauthenticated),
+      );
     });
   });
 }

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rwnaqk_frontend/core/di/core_providers.dart';
 import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
 import 'package:rwnaqk_frontend/core/services/auth/auth_token_storage.dart';
+import 'package:rwnaqk_frontend/core/services/firebase/firebase_providers.dart';
 import 'package:rwnaqk_frontend/modules/auth/controllers/login_service.dart';
 import 'package:rwnaqk_frontend/modules/auth/data/auth_endpoints.dart';
 import 'package:rwnaqk_frontend/modules/auth/data/repositories/auth_repository.dart';
@@ -53,25 +54,25 @@ class StubAuthRepo implements IAuthRepository {
 
   @override
   Future<LoginResult> login({
-    required String email,
+    required String phone,
     required String password,
     String? code,
     String? recoveryCode,
     String? deviceName,
   }) async {
     loginCalled = true;
-    if (email == '2fa@rwnaqk.com' && (code == null || code.isEmpty)) {
+    if (phone == '+967777000222' && (code == null || code.isEmpty)) {
       return const LoginResult(
         isSuccess: false,
         requiresTwoFactor: true,
-        requiresEmailVerification: false,
+        requiresPhoneVerification: false,
         message: '2FA required',
       );
     }
     return const LoginResult(
       isSuccess: true,
       requiresTwoFactor: false,
-      requiresEmailVerification: false,
+      requiresPhoneVerification: false,
       token: 'valid_token_xyz',
       customer: CustomerModel(id: 1, email: 'customer@rwnaqk.com'),
     );
@@ -95,7 +96,7 @@ class StubAuthRepo implements IAuthRepository {
     return const LoginResult(
       isSuccess: true,
       requiresTwoFactor: false,
-      requiresEmailVerification: false,
+      requiresPhoneVerification: false,
       token: 'reg_token_123',
       customer: CustomerModel(id: 2, email: 'new@rwnaqk.com'),
     );
@@ -132,26 +133,12 @@ class StubAuthRepo implements IAuthRepository {
   }) async {}
 
   @override
-  Future<void> forgotPassword({required String email}) async {}
-
-  @override
-  Future<void> verifyPasswordResetCode({
-    required String email,
-    required String code,
-  }) async {}
-
-  @override
   Future<void> resetPassword({
-    required String token,
-    required String email,
+    required String phone,
+    required String challengeId,
+    required String code,
     required String password,
   }) async {}
-
-  @override
-  Future<void> sendEmailVerificationCode() async {}
-
-  @override
-  Future<void> verifyEmailCode({required String code}) async {}
 
   @override
   Future<CustomerModel> updateProfile({
@@ -181,9 +168,18 @@ class StubAuthRepo implements IAuthRepository {
 
   Future<String> getTwoFactorSecretKey() async => 'JBSWY3DPEHPK3PXP';
 
-  Future<List<String>> getTwoFactorRecoveryCodes() async => ['code-1', 'code-2'];
+  Future<List<String>> getTwoFactorRecoveryCodes() async => [
+    'code-1',
+    'code-2',
+  ];
 
-  Future<List<String>> regenerateTwoFactorRecoveryCodes() async => ['new-1', 'new-2'];
+  Future<List<String>> regenerateTwoFactorRecoveryCodes() async => [
+    'new-1',
+    'new-2',
+  ];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class MemoryTokenStorage implements IAuthTokenStorage {
@@ -222,6 +218,10 @@ void main() {
 
     container = ProviderContainer(
       overrides: [
+        accountViewAccessProvider.overrideWithValue(
+          AccountViewAccessState.guestOrUnauthenticated,
+        ),
+        notificationPermissionProvider.overrideWith((ref) async => false),
         sharedPreferencesInstanceProvider.overrideWithValue(prefs),
         authTokenStorageProvider.overrideWithValue(tokenStorage),
         authRepositoryProvider.overrideWithValue(stubRepo),
@@ -243,13 +243,13 @@ void main() {
       expect(AuthEndpoints.revokeOtherSessions, isNotEmpty);
     });
 
-    testWidgets('2. Absence of Passkey UI in TwoFactorAndPasskeysScreen', (tester) async {
+    testWidgets('2. Absence of Passkey UI in TwoFactorAndPasskeysScreen', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
-          child: const MaterialApp(
-            home: TwoFactorAndPasskeysScreen(),
-          ),
+          child: const MaterialApp(home: TwoFactorAndPasskeysScreen()),
         ),
       );
       await tester.pumpAndSettle();
@@ -265,54 +265,63 @@ void main() {
       expect(find.textContaining('Passkey'), findsNothing);
     });
 
-    testWidgets('3. Absence of Passkeys label in SettingsScreen', (tester) async {
+    testWidgets('3. Absence of Passkeys label in SettingsScreen', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
-          child: const MaterialApp(
-            home: SettingsScreen(),
-          ),
+          child: const MaterialApp(home: SettingsScreen()),
         ),
       );
       await tester.pumpAndSettle();
 
-      // Displays Two-Factor tile without passkeys
-      expect(find.text('المصادقة الثنائية'), findsOneWidget);
+      // Security options stay hidden until a Customer session exists.
+      expect(find.text('المصادقة الثنائية'), findsNothing);
       expect(find.textContaining('مفاتيح المرور'), findsNothing);
     });
 
-    test('4. Conventional Login with email and password remains fully functional', () async {
-      final loginService = LoginService(
-        stubRepo,
-        container.read(authSessionProvider.notifier),
-      );
-      final result = await loginService.login(
-        email: 'customer@rwnaqk.com',
-        password: 'Password123!',
-      );
+    test(
+      '4. Conventional Login with email and password remains fully functional',
+      () async {
+        final loginService = LoginService(
+          stubRepo,
+          container.read(authSessionProvider.notifier),
+        );
+        final result = await loginService.login(
+          phone: '+967777000111',
+          password: 'Password123!',
+        );
 
-      expect(stubRepo.loginCalled, isTrue);
-      expect(result.isSuccess, isTrue);
-      expect(tokenStorage.token, 'valid_token_xyz');
-      expect(container.read(authSessionProvider).isAuthenticated, isTrue);
-      expect(container.read(authSessionProvider).customer?.email, 'customer@rwnaqk.com');
-    });
+        expect(stubRepo.loginCalled, isTrue);
+        expect(result.isSuccess, isTrue);
+        expect(tokenStorage.token, 'valid_token_xyz');
+        expect(container.read(authSessionProvider).isAuthenticated, isTrue);
+        expect(
+          container.read(authSessionProvider).customer?.email,
+          'customer@rwnaqk.com',
+        );
+      },
+    );
 
-    test('5. Two-Factor Authentication (2FA) Challenge Flow is preserved', () async {
-      final loginService = LoginService(
-        stubRepo,
-        container.read(authSessionProvider.notifier),
-      );
-      final result = await loginService.login(
-        email: '2fa@rwnaqk.com',
-        password: 'Password123!',
-      );
+    test(
+      '5. Two-Factor Authentication (2FA) Challenge Flow is preserved',
+      () async {
+        final loginService = LoginService(
+          stubRepo,
+          container.read(authSessionProvider.notifier),
+        );
+        final result = await loginService.login(
+          phone: '+967777000222',
+          password: 'Password123!',
+        );
 
-      // Two-factor required
-      expect(result.requiresTwoFactor, isTrue);
-      expect(result.isSuccess, isFalse);
-      expect(container.read(authSessionProvider).isAuthenticated, isFalse);
-    });
+        // Two-factor required
+        expect(result.requiresTwoFactor, isTrue);
+        expect(result.isSuccess, isFalse);
+        expect(container.read(authSessionProvider).isAuthenticated, isFalse);
+      },
+    );
 
     test('6. Session and Active Devices Management is preserved via activeSessionsProvider', () async {
       final sessions = await container.read(activeSessionsProvider.future);
@@ -322,7 +331,9 @@ void main() {
       expect(sessions.first.deviceName, contains('Galaxy S24'));
 
       // Revoke other sessions
-      await container.read(activeSessionsProvider.notifier).revokeOtherSessions();
+      await container
+          .read(activeSessionsProvider.notifier)
+          .revokeOtherSessions();
       expect(stubRepo.revokeOtherSessionsCalled, isTrue);
     });
 
@@ -334,13 +345,21 @@ void main() {
 
       expect(stubRepo.meCalled, isTrue);
       expect(container.read(authSessionProvider).isAuthenticated, isTrue);
-      expect(container.read(authSessionProvider).customer?.email, 'customer@rwnaqk.com');
+      expect(
+        container.read(authSessionProvider).customer?.email,
+        'customer@rwnaqk.com',
+      );
     });
 
     test('8. Logout and Session Clearance is preserved', () async {
-      await container.read(authSessionProvider.notifier).startSession(
+      await container
+          .read(authSessionProvider.notifier)
+          .startSession(
             accessToken: 'token_to_clear',
-            customerPayload: const CustomerModel(id: 1, email: 'customer@rwnaqk.com'),
+            customerPayload: const CustomerModel(
+              id: 1,
+              email: 'customer@rwnaqk.com',
+            ),
           );
 
       expect(container.read(authSessionProvider).isAuthenticated, isTrue);
@@ -352,18 +371,21 @@ void main() {
       expect(container.read(authSessionProvider).isAuthenticated, isFalse);
     });
 
-    test('9. Route Guards (Guest, Authenticated, Banned) remain unaffected', () {
-      // 1. Guest
-      final guestHome = AppRouter.checkRouteGuards(AppRoutes.home);
-      expect(guestHome, isNull);
+    test(
+      '9. Route Guards (Guest, Authenticated, Banned) remain unaffected',
+      () {
+        // 1. Guest
+        final guestHome = AppRouter.checkRouteGuards(AppRoutes.home);
+        expect(guestHome, isNull);
 
-      final guestPayment = AppRouter.checkRouteGuards(AppRoutes.payment);
-      expect(guestPayment, AppRoutes.login);
+        final guestPayment = AppRouter.checkRouteGuards(AppRoutes.payment);
+        expect(guestPayment, AppRoutes.login);
 
-      // 2. Banned
-      container.read(authSessionProvider.notifier).markAsBanned();
-      final bannedCheck = AppRouter.checkRouteGuards(AppRoutes.home);
-      expect(bannedCheck, AppRoutes.banned);
-    });
+        // 2. Banned
+        container.read(authSessionProvider.notifier).markAsBanned();
+        final bannedCheck = AppRouter.checkRouteGuards(AppRoutes.home);
+        expect(bannedCheck, AppRoutes.banned);
+      },
+    );
   });
 }

@@ -8,9 +8,7 @@ import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
 import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/core/theme/app_text_theme.dart';
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
-import 'package:rwnaqk_frontend/core/utils/app_notifier.dart';
 import 'package:rwnaqk_frontend/core/widgets/app_button.dart';
-import 'package:rwnaqk_frontend/modules/auth/controllers/forgot_password_service.dart';
 import 'package:rwnaqk_frontend/modules/auth/providers/auth_flow_providers.dart';
 import 'package:rwnaqk_frontend/modules/auth/widgets/auth_blob_background.dart';
 import 'package:rwnaqk_frontend/modules/auth/widgets/auth_centered_container.dart';
@@ -34,6 +32,7 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen>
 
   Timer? _countdownTimer;
   Timer? _autoSubmitTimer;
+  bool _routeArgumentsScheduled = false;
   int _secondsRemaining = 60;
   bool get _canResend => _secondsRemaining <= 0;
 
@@ -48,13 +47,10 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen>
       parent: _animController,
       curve: Curves.easeOutCubic,
     );
-    _slideAnim = Tween<Offset>(
-      begin: const Offset(0, 0.05),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(
-      parent: _animController,
-      curve: Curves.easeOutCubic,
-    ));
+    _slideAnim = Tween<Offset>(begin: const Offset(0, 0.05), end: Offset.zero)
+        .animate(
+          CurvedAnimation(parent: _animController, curve: Curves.easeOutCubic),
+        );
 
     _animController.forward();
     _startCountdown();
@@ -63,22 +59,48 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (_routeArgumentsScheduled) return;
+
     final args = ModalRoute.of(context)?.settings.arguments;
-    if (args is Map) {
-      final target = (args[AppRouteArgs.target] ?? args['target'] ?? '')
-          .toString()
-          .trim();
-      if (target.isNotEmpty) {
-        final currentTarget = ref.read(forgotPasswordFlowProvider).target;
-        if (currentTarget.isEmpty) {
-          Future.microtask(() {
-            if (mounted) {
-              ref.read(forgotPasswordFlowProvider.notifier).setTarget(target);
-            }
-          });
-        }
+    _routeArgumentsScheduled = true;
+    if (args is! Map) return;
+
+    final flowName = (args[AppRouteArgs.otpFlow] ?? '').toString();
+    OtpFlow? flow;
+    for (final value in OtpFlow.values) {
+      if (value.name == flowName) {
+        flow = value;
+        break;
       }
     }
+    final target = (args[AppRouteArgs.target] ?? args['target'] ?? '')
+        .toString()
+        .trim();
+    final challengeId = args[AppRouteArgs.challengeId]?.toString();
+    final customerIdValue = args[AppRouteArgs.customerId];
+    final customerId = customerIdValue is int
+        ? customerIdValue
+        : int.tryParse(customerIdValue?.toString() ?? '');
+    final selectedFlow = flow;
+
+    // didChangeDependencies runs while Flutter is building the route subtree.
+    // Defer provider writes until the frame has finished to avoid Riverpod's
+    // "modify a provider while the widget tree was building" exception.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+
+      final notifier = ref.read(forgotPasswordFlowProvider.notifier);
+      if (selectedFlow != null) notifier.setFlow(selectedFlow);
+
+      if (target.isNotEmpty &&
+          ref.read(forgotPasswordFlowProvider).target.isEmpty) {
+        notifier.setTarget(target);
+      }
+
+      if (challengeId != null && challengeId.isNotEmpty) {
+        notifier.setChallenge(challengeId: challengeId, customerId: customerId);
+      }
+    });
   }
 
   @override
@@ -115,15 +137,16 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen>
   Future<void> _handleResend() async {
     if (!_canResend || ref.read(forgotPasswordFlowProvider).isLoading) return;
     HapticFeedback.lightImpact();
-    _startCountdown(60);
+    final sent = await ref.read(forgotPasswordFlowProvider.notifier).resendCode();
+    if (!mounted || !sent) return;
+
     _otpGridKey.currentState?.clear();
-    await ref.read(forgotPasswordFlowProvider.notifier).sendCode();
-    AppNotifier.success(Tk.fpVerifySent);
+    _startCountdown(60);
   }
 
   void _handleAutoSubmit(String code) {
     final state = ref.read(forgotPasswordFlowProvider);
-    if (!state.isLoading && code.length >= 4) {
+    if (!state.isLoading && code.length == 6) {
       _autoSubmitTimer?.cancel();
       _autoSubmitTimer = Timer(const Duration(milliseconds: 250), () {
         if (mounted) {
@@ -137,12 +160,12 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen>
   Widget build(BuildContext context) {
     final state = ref.watch(forgotPasswordFlowProvider);
     final notifier = ref.read(forgotPasswordFlowProvider.notifier);
-    final isEmail = state.method == RecoveryMethod.email;
+    final isPhoneVerification = state.flow == OtpFlow.phoneVerification;
     final isDark = context.isDark;
 
     final targetDisplay = state.target.isNotEmpty
         ? state.target
-        : (isEmail ? 'name@example.com' : '+967 77X XXX XXX');
+        : '+967 77X XXX XXX';
 
     return Scaffold(
       backgroundColor: context.background,
@@ -163,7 +186,9 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen>
 
                     // 2. العنوان الرئيسي والوصف الإرشادي
                     Text(
-                      Tk.fpVerifyTitle.tr,
+                      isPhoneVerification
+                          ? 'تأكيد رقم الهاتف'
+                          : Tk.fpVerifyTitle.tr,
                       textAlign: TextAlign.center,
                       style: AppTextTheme.cairo(
                         color: context.foreground,
@@ -174,7 +199,9 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen>
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'أدخل رمز التأكيد المرسل لإثبات ملكية الحساب',
+                      isPhoneVerification
+                          ? 'أدخل الرمز المكوّن من 6 أرقام الذي أرسلناه إلى هاتفك.'
+                          : 'أدخل رمز التأكيد المرسل لإعادة تعيين كلمة المرور.',
                       textAlign: TextAlign.center,
                       style: AppTextTheme.cairo(
                         color: context.mutedForeground,
@@ -185,12 +212,7 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen>
                     const SizedBox(height: 14),
 
                     // 3. كبسولة الوجهة المدمجة مع زر التعديل (بدون بطاقات ثقيلة)
-                    _buildRecipientCapsule(
-                      context,
-                      targetDisplay,
-                      isEmail,
-                      isDark,
-                    ),
+                    _buildRecipientCapsule(context, targetDisplay, isDark),
                     const SizedBox(height: 34),
 
                     // 4. خانات الإدخال العصرية بتقسيم 3+3 وانسيابية تامة
@@ -216,7 +238,7 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen>
                       isLoading: state.isLoading,
                       height: 52,
                       borderRadius: 16,
-                      onPressed: state.isLoading || state.otp.length < 4
+                      onPressed: state.isLoading || state.otp.length != 6
                           ? null
                           : () => notifier.verifyOtp(state.otp),
                     ),
@@ -261,18 +283,13 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen>
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: isDark
-              ? [
-                  const Color(0xFF380C23),
-                  const Color(0xFF1B0713),
-                ]
-              : [
-                  Colors.white,
-                  AppColors.burgundy50,
-                ],
+              ? [const Color(0xFF380C23), const Color(0xFF1B0713)]
+              : [Colors.white, AppColors.burgundy50],
         ),
         border: Border.all(
-          color: (isDark ? BrandColors.gold : BrandColors.burgundy)
-              .withValues(alpha: 0.28),
+          color: (isDark ? BrandColors.gold : BrandColors.burgundy).withValues(
+            alpha: 0.28,
+          ),
           width: 1.4,
         ),
         boxShadow: [
@@ -299,7 +316,6 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen>
   Widget _buildRecipientCapsule(
     BuildContext context,
     String target,
-    bool isEmail,
     bool isDark,
   ) {
     return Container(
@@ -317,11 +333,7 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen>
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            isEmail ? Icons.alternate_email_rounded : Icons.phone_android_rounded,
-            size: 14,
-            color: context.primary,
-          ),
+          Icon(Icons.phone_android_rounded, size: 14, color: context.primary),
           const SizedBox(width: 8),
           Directionality(
             textDirection: TextDirection.ltr,
@@ -383,7 +395,16 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen>
             color: context.mutedForeground,
           ),
         ),
-        if (_secondsRemaining > 0)
+        if (isLoading)
+          Text(
+            'جارٍ طلب إعادة الإرسال…',
+            style: AppTextTheme.cairo(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w800,
+              color: context.primary.withValues(alpha: 0.85),
+            ),
+          )
+        else if (_secondsRemaining > 0)
           Text(
             'إعادة الإرسال بعد ${_secondsRemaining.toString().padLeft(2, '0')} ثانية',
             style: AppTextTheme.cairo(
@@ -400,14 +421,15 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen>
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
               child: Text(
                 'إعادة الإرسال الآن',
-                style: AppTextTheme.cairo(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w900,
-                  color: context.primary,
-                ).copyWith(
-                  decoration: TextDecoration.underline,
-                  decorationColor: context.primary,
-                ),
+                style:
+                    AppTextTheme.cairo(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w900,
+                      color: context.primary,
+                    ).copyWith(
+                      decoration: TextDecoration.underline,
+                      decorationColor: context.primary,
+                    ),
               ),
             ),
           ),
@@ -439,8 +461,10 @@ class _LuxurySplitOtpGridState extends State<_LuxurySplitOtpGrid>
   static const String _arabicIndicDigits = '٠١٢٣٤٥٦٧٨٩';
   static const String _easternArabicDigits = '۰۱۲۳۴۵۶۷۸۹';
 
-  final List<TextEditingController> _controllers =
-      List.generate(_cellCount, (_) => TextEditingController());
+  final List<TextEditingController> _controllers = List.generate(
+    _cellCount,
+    (_) => TextEditingController(),
+  );
   final List<FocusNode> _focusNodes = [];
   final List<int> _pulseTicks = List.filled(_cellCount, 0);
 
@@ -635,20 +659,14 @@ class _LuxurySplitOtpGridState extends State<_LuxurySplitOtpGrid>
     final Color borderColor = isFocused
         ? context.primary
         : (hasValue
-            ? context.primary.withValues(alpha: 0.6)
-            : (isDark
-                ? const Color(0xFF3B1E32)
-                : const Color(0xFFE5D5DE)));
+              ? context.primary.withValues(alpha: 0.6)
+              : (isDark ? const Color(0xFF3B1E32) : const Color(0xFFE5D5DE)));
 
     final Color bgColor = isFocused
-        ? (isDark
-            ? const Color(0xFF2E1225)
-            : const Color(0xFFFFF7FB))
+        ? (isDark ? const Color(0xFF2E1225) : const Color(0xFFFFF7FB))
         : (hasValue
-            ? (isDark ? AppColors.surfaceDark : Colors.white)
-            : (isDark
-                ? const Color(0xFF1B0B18)
-                : const Color(0xFFFCF8FA)));
+              ? (isDark ? AppColors.surfaceDark : Colors.white)
+              : (isDark ? const Color(0xFF1B0B18) : const Color(0xFFFCF8FA)));
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 180),
@@ -658,10 +676,7 @@ class _LuxurySplitOtpGridState extends State<_LuxurySplitOtpGrid>
       decoration: BoxDecoration(
         color: bgColor,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: borderColor,
-          width: isFocused ? 2.0 : 1.2,
-        ),
+        border: Border.all(color: borderColor, width: isFocused ? 2.0 : 1.2),
         boxShadow: isFocused
             ? [
                 BoxShadow(
@@ -671,16 +686,16 @@ class _LuxurySplitOtpGridState extends State<_LuxurySplitOtpGrid>
                 ),
               ]
             : (hasValue
-                ? [
-                    BoxShadow(
-                      color: Colors.black.withValues(
-                        alpha: isDark ? 0.28 : 0.05,
+                  ? [
+                      BoxShadow(
+                        color: Colors.black.withValues(
+                          alpha: isDark ? 0.28 : 0.05,
+                        ),
+                        blurRadius: 10,
+                        offset: const Offset(0, 3),
                       ),
-                      blurRadius: 10,
-                      offset: const Offset(0, 3),
-                    ),
-                  ]
-                : null),
+                    ]
+                  : null),
       ),
       child: Stack(
         alignment: Alignment.center,
@@ -780,8 +795,10 @@ class _LuxurySplitOtpGridState extends State<_LuxurySplitOtpGrid>
         final gap = availableWidth < 350 ? 5.0 : 7.0;
         const middleExtra = 10.0;
         final totalGaps = (4 * gap) + middleExtra;
-        final boxWidth =
-            ((availableWidth - totalGaps) / _cellCount).clamp(38.0, 48.0);
+        final boxWidth = ((availableWidth - totalGaps) / _cellCount).clamp(
+          38.0,
+          48.0,
+        );
         final boxHeight = (boxWidth * 1.25).clamp(48.0, 60.0);
 
         return Row(

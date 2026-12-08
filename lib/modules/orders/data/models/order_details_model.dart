@@ -3,12 +3,14 @@ class OrderDetailsItem {
   final String subtitle;
   final int quantity;
   final double unitPrice;
+  final double? totalPrice;
 
   const OrderDetailsItem({
     required this.title,
     required this.subtitle,
     required this.quantity,
     required this.unitPrice,
+    this.totalPrice,
   });
 
   factory OrderDetailsItem.fromJson(Map<String, dynamic> json) {
@@ -20,16 +22,21 @@ class OrderDetailsItem {
     final price = rawPrice is num
         ? rawPrice.toDouble()
         : double.tryParse(rawPrice.toString()) ?? 0.0;
+    final rawTotal = json['total_price'] ?? json['totalPrice'];
+    final totalPrice = rawTotal is num
+        ? rawTotal.toDouble()
+        : double.tryParse(rawTotal?.toString() ?? '');
 
     return OrderDetailsItem(
       title: (json['title'] ?? json['product_name'] ?? '').toString(),
       subtitle: (json['subtitle'] ?? json['sku'] ?? '').toString(),
       quantity: qty,
       unitPrice: price,
+      totalPrice: totalPrice,
     );
   }
 
-  double get lineTotal => quantity * unitPrice;
+  double get lineTotal => totalPrice ?? quantity * unitPrice;
 }
 
 class OrderTimelineEntry {
@@ -63,6 +70,7 @@ class OrderDetailsModel {
   final double subtotal;
   final double shippingFee;
   final double discountAmount;
+  final double productDiscountAmount;
   final double? totalAmount;
   final String shippingMethodKey;
   final String paymentMethodKey;
@@ -94,6 +102,7 @@ class OrderDetailsModel {
     required this.subtotal,
     required this.shippingFee,
     this.discountAmount = 0.0,
+    this.productDiscountAmount = 0.0,
     this.totalAmount,
     required this.shippingMethodKey,
     required this.paymentMethodKey,
@@ -121,7 +130,10 @@ class OrderDetailsModel {
 
   double get effectiveTotal =>
       totalAmount ??
-      (subtotal - discountAmount + shippingFee).clamp(0.0, double.infinity);
+      (subtotal - discountAmount - productDiscountAmount + shippingFee).clamp(
+        0.0,
+        double.infinity,
+      );
 
   bool get isFeeProposed =>
       deliveryCoordinationStatus == 'fee_proposed' &&
@@ -184,62 +196,76 @@ class OrderDetailsModel {
           detailsMap['discount_amount'] ??
           json['discount_amount'],
     );
-    final totalAmount = parseNullableDouble(json['total'] ?? json['total_amount']);
+    final productDiscountAmount = parseDouble(
+      detailsMap['productDiscountAmount'] ?? json['product_discount_amount'],
+    );
+    final totalAmount = parseNullableDouble(
+      json['total'] ?? json['total_amount'],
+    );
 
     return OrderDetailsModel(
       items: itemsList,
       subtotal: subtotal,
       shippingFee: shippingFee,
       discountAmount: discountAmount,
+      productDiscountAmount: productDiscountAmount,
       totalAmount: totalAmount,
-      shippingMethodKey: (detailsMap['shippingMethodKey'] ??
-              detailsMap['shipping_method'] ??
-              json['logistic_name'] ??
-              '')
-          .toString(),
-      paymentMethodKey: (detailsMap['paymentMethodKey'] ??
-              detailsMap['payment_method'] ??
-              json['payment_method'] ??
-              '')
-          .toString(),
-      deliveryName: (detailsMap['deliveryName'] ??
-              detailsMap['delivery_name'] ??
-              json['delivery_name'] ??
-              '')
-          .toString(),
-      deliveryPhone: (detailsMap['deliveryPhone'] ??
-              detailsMap['delivery_phone'] ??
-              json['delivery_phone'] ??
-              '')
-          .toString(),
-      addressLine: (detailsMap['addressLine'] ??
-              detailsMap['address_line'] ??
-              json['address_line'] ??
-              '')
-          .toString(),
+      shippingMethodKey:
+          (detailsMap['shippingMethodKey'] ??
+                  detailsMap['shipping_method'] ??
+                  json['logistic_name'] ??
+                  '')
+              .toString(),
+      paymentMethodKey:
+          (detailsMap['paymentMethodKey'] ??
+                  detailsMap['payment_method'] ??
+                  json['payment_method'] ??
+                  '')
+              .toString(),
+      deliveryName:
+          (detailsMap['deliveryName'] ??
+                  detailsMap['delivery_name'] ??
+                  json['delivery_name'] ??
+                  '')
+              .toString(),
+      deliveryPhone:
+          (detailsMap['deliveryPhone'] ??
+                  detailsMap['delivery_phone'] ??
+                  json['delivery_phone'] ??
+                  '')
+              .toString(),
+      addressLine:
+          (detailsMap['addressLine'] ??
+                  detailsMap['address_line'] ??
+                  json['address_line'] ??
+                  '')
+              .toString(),
       orderId: int.tryParse(json['order_id']?.toString() ?? ''),
       orderGroupId: int.tryParse(json['order_group_id']?.toString() ?? ''),
       orderCode: json['order_code']?.toString(),
-      deliveryStatus:
-          (json['delivery_status'] ?? json['status'])?.toString(),
+      deliveryStatus: (json['delivery_status'] ?? json['status'])?.toString(),
       paymentStatus: json['payment_status']?.toString(),
       logisticName: json['logistic_name']?.toString(),
       timeline: timelineList,
-      deliveryCoordinationStatus:
-          json['delivery_coordination_status']?.toString(),
-      proposedCustomShippingFee:
-          parseNullableDouble(json['proposed_custom_shipping_fee']),
-      agreedCustomShippingFee:
-          parseNullableDouble(json['agreed_custom_shipping_fee']),
+      deliveryCoordinationStatus: json['delivery_coordination_status']
+          ?.toString(),
+      proposedCustomShippingFee: parseNullableDouble(
+        json['proposed_custom_shipping_fee'],
+      ),
+      agreedCustomShippingFee: parseNullableDouble(
+        json['agreed_custom_shipping_fee'],
+      ),
       priceAcceptanceExpiresAt: parseDate(json['price_acceptance_expires_at']),
       coordinationExpiresAt: parseDate(json['coordination_expires_at']),
       receiptStatus: json['receipt_status']?.toString(),
       receiptRejectionReason: json['receipt_rejection_reason']?.toString(),
-      receiptSubmissionAttempts: int.tryParse(
+      receiptSubmissionAttempts:
+          int.tryParse(
             json['receipt_submission_attempts']?.toString() ?? '0',
           ) ??
           0,
-      maxReceiptUploadAttempts: int.tryParse(
+      maxReceiptUploadAttempts:
+          int.tryParse(
             json['max_receipt_upload_attempts']?.toString() ?? '3',
           ) ??
           3,

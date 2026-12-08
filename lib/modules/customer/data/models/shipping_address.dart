@@ -158,7 +158,7 @@ class ShippingAddress {
       if (phone != null && phone!.isNotEmpty) 'contact_phone': phone,
       if (contactName != null && contactName!.isNotEmpty) 'contact_name': contactName,
       if (governorateId != null) 'governorate_id': governorateId,
-      if (districtId != null) 'district_id': districtId,
+      'district_id': districtId,
       if (latitude != null) 'latitude': latitude,
       if (longitude != null) 'longitude': longitude,
       'is_primary': isDefault,

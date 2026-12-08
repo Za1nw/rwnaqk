@@ -37,7 +37,9 @@ class TrackingTokenStorage implements IAuthTokenStorage {
   Future<void> writeToken(String newToken) async {
     writeCount++;
     if (shouldThrowOnWrite) {
-      throw const CacheException(message: 'Storage write failed: KeyStore locked');
+      throw const CacheException(
+        message: 'Storage write failed: KeyStore locked',
+      );
     }
     token = newToken.trim();
   }
@@ -57,7 +59,7 @@ class FakeAuthRepository implements IAuthRepository {
   bool shouldFail = false;
   bool shouldMeFail = false;
   bool isBannedResponse = false;
-  bool requiresEmailVerification = false;
+  bool requiresPhoneVerification = false;
   bool requires2FA = false;
   String returnedToken = 'jwt_valid_sample_token';
   CustomerModel? returnedCustomer = const CustomerModel(
@@ -70,7 +72,7 @@ class FakeAuthRepository implements IAuthRepository {
 
   @override
   Future<LoginResult> login({
-    required String email,
+    required String phone,
     required String password,
     String? code,
     String? recoveryCode,
@@ -83,7 +85,7 @@ class FakeAuthRepository implements IAuthRepository {
       return LoginResult(
         isSuccess: false,
         requiresTwoFactor: false,
-        requiresEmailVerification: false,
+        requiresPhoneVerification: false,
         isBanned: true,
         message: 'تم حظر حسابك.',
         customer: returnedCustomer?.copyWith(isBanned: true),
@@ -92,7 +94,7 @@ class FakeAuthRepository implements IAuthRepository {
     return LoginResult(
       isSuccess: true,
       requiresTwoFactor: requires2FA,
-      requiresEmailVerification: requiresEmailVerification,
+      requiresPhoneVerification: requiresPhoneVerification,
       token: returnedToken,
       customer: returnedCustomer,
     );
@@ -120,20 +122,34 @@ class FakeAuthRepository implements IAuthRepository {
       return LoginResult(
         isSuccess: false,
         requiresTwoFactor: false,
-        requiresEmailVerification: false,
+        requiresPhoneVerification: false,
         isBanned: true,
         message: 'تم حظر حسابك.',
         customer: returnedCustomer?.copyWith(isBanned: true),
       );
     }
     return LoginResult(
-      isSuccess: true,
+      isSuccess: false,
       requiresTwoFactor: false,
-      requiresEmailVerification: requiresEmailVerification,
-      token: returnedToken,
-      customer: returnedCustomer,
+      requiresPhoneVerification: requiresPhoneVerification,
+      message: 'أرسلنا رمز التحقق إلى الهاتف.',
+      challengeId: requiresPhoneVerification ? 'registration-challenge' : null,
+      customerId: requiresPhoneVerification ? returnedCustomer?.id : null,
     );
   }
+
+  @override
+  Future<LoginResult> verifyRegistrationPhone({
+    required String phone,
+    required int customerId,
+    required String challengeId,
+    required String code,
+  }) async => LoginResult(
+    isSuccess: true,
+    requiresTwoFactor: false,
+    token: returnedToken,
+    customer: returnedCustomer,
+  );
 
   @override
   Future<CustomerModel> me() async {
@@ -147,19 +163,17 @@ class FakeAuthRepository implements IAuthRepository {
   }
 
   @override
-  Future<void> forgotPassword({required String email}) async {}
+  Future<PhoneOtpChallenge> requestPasswordReset({
+    required String phone,
+  }) async => const PhoneOtpChallenge(challengeId: 'challenge-1');
 
   @override
-  Future<void> verifyPasswordResetCode({required String email, required String code}) async {}
-
-  @override
-  Future<void> resetPassword({required String token, required String email, required String password}) async {}
-
-  @override
-  Future<void> sendEmailVerificationCode() async {}
-
-  @override
-  Future<void> verifyEmailCode({required String code}) async {}
+  Future<void> resetPassword({
+    required String phone,
+    required String challengeId,
+    required String code,
+    required String password,
+  }) async {}
 
   @override
   Future<CustomerModel> updateProfile({
@@ -189,6 +203,9 @@ class FakeAuthRepository implements IAuthRepository {
 
   @override
   Future<void> revokeOtherSessions() async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {
@@ -248,7 +265,7 @@ void main() {
       final repo = AuthRepositoryImpl(apiClient: apiClient);
 
       final result = await repo.login(
-        email: 'salem@example.com',
+        phone: 'salem@example.com',
         password: 'Password123!',
       );
 
@@ -259,54 +276,55 @@ void main() {
       expect(trackingStorage.token, isNull);
     });
 
-    test('2. AuthRepositoryImpl.register يعيد التوكن دون استدعاء writeToken', () async {
-      final dio = Dio();
-      dio.interceptors.add(
-        InterceptorsWrapper(
-          onRequest: (options, handler) {
-            return handler.resolve(
-              Response(
-                requestOptions: options,
-                statusCode: 201,
-                data: {
-                  'token': 'repo_register_token_456',
-                  'requires_email_verification': true,
-                  'customer': {
-                    'id': 2,
-                    'first_name': 'فاطمة',
-                    'last_name': 'علي',
-                    'email': 'fatima@example.com',
+    test(
+      '2. AuthRepositoryImpl.register يعيد التوكن دون استدعاء writeToken',
+      () async {
+        final dio = Dio();
+        dio.interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              return handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 201,
+                  data: {
+                    'challenge_id': 'register-challenge-456',
+                    'customer_id': 2,
+                    'requires_phone_verification': true,
+                    'message': 'أرسلنا رمز التحقق إلى الهاتف.',
                   },
-                },
-              ),
-            );
-          },
-        ),
-      );
+                ),
+              );
+            },
+          ),
+        );
 
-      final apiClient = ApiClient(dio: dio, tokenStorage: trackingStorage);
-      final repo = AuthRepositoryImpl(apiClient: apiClient);
+        final apiClient = ApiClient(dio: dio, tokenStorage: trackingStorage);
+        final repo = AuthRepositoryImpl(apiClient: apiClient);
 
-      final result = await repo.register(
-        firstName: 'فاطمة',
-        lastName: 'علي',
-        phone: '777123456',
-        email: 'fatima@example.com',
-        country: 'اليمن',
-        governorate: 'صنعاء',
-        password: 'Password123!',
-        passwordConfirmation: 'Password123!',
-        termsAccepted: true,
-        privacyPolicyAccepted: true,
-      );
+        final result = await repo.register(
+          firstName: 'فاطمة',
+          lastName: 'علي',
+          phone: '777123456',
+          email: 'fatima@example.com',
+          country: 'اليمن',
+          governorate: 'صنعاء',
+          password: 'Password123!',
+          passwordConfirmation: 'Password123!',
+          termsAccepted: true,
+          privacyPolicyAccepted: true,
+        );
 
-      expect(result.isSuccess, isTrue);
-      expect(result.token, equals('repo_register_token_456'));
-      expect(result.requiresEmailVerification, isTrue);
-      // لم يتم استدعاء writeToken من المستودع
-      expect(trackingStorage.writeCount, equals(0));
-      expect(trackingStorage.token, isNull);
-    });
+        expect(result.isSuccess, isFalse);
+        expect(result.token, isNull);
+        expect(result.requiresPhoneVerification, isTrue);
+        expect(result.challengeId, 'register-challenge-456');
+        expect(result.customerId, 2);
+        // لم يتم استدعاء writeToken من المستودع
+        expect(trackingStorage.writeCount, equals(0));
+        expect(trackingStorage.token, isNull);
+      },
+    );
 
     test('3. فشل طلب API في AuthRepositoryImpl لا يستدعي writeToken', () async {
       final dio = Dio();
@@ -331,7 +349,7 @@ void main() {
       final repo = AuthRepositoryImpl(apiClient: apiClient);
 
       expect(
-        () => repo.login(email: 'fail@example.com', password: 'wrong'),
+        () => repo.login(phone: 'fail@example.com', password: 'wrong'),
         throwsA(isA<Exception>()),
       );
       expect(trackingStorage.writeCount, equals(0));
@@ -339,41 +357,50 @@ void main() {
   });
 
   group('Group B — Single Writer (AuthSessionNotifier)', () {
-    test('1. AuthSessionNotifier.startSession يكتب التوكن مرة واحدة فقط', () async {
-      final notifier = container.read(authSessionProvider.notifier);
+    test(
+      '1. AuthSessionNotifier.startSession يكتب التوكن مرة واحدة فقط',
+      () async {
+        final notifier = container.read(authSessionProvider.notifier);
 
-      await notifier.startSession(accessToken: 'auth_session_token_1');
+        await notifier.startSession(accessToken: 'auth_session_token_1');
 
-      expect(trackingStorage.writeCount, equals(1));
-      expect(trackingStorage.token, equals('auth_session_token_1'));
-      expect(container.read(authSessionProvider).isAuthenticated, isTrue);
-      expect(container.read(authSessionProvider).sessionGeneration, equals(1));
-    });
+        expect(trackingStorage.writeCount, equals(1));
+        expect(trackingStorage.token, equals('auth_session_token_1'));
+        expect(container.read(authSessionProvider).isAuthenticated, isTrue);
+        expect(
+          container.read(authSessionProvider).sessionGeneration,
+          equals(1),
+        );
+      },
+    );
 
-    test('2. تسجيل الدخول الناجح عبر LoginService ينتج عنه كتابة واحدة فقط', () async {
-      final notifier = container.read(authSessionProvider.notifier);
-      final loginService = LoginService(fakeRepo, notifier);
+    test(
+      '2. تسجيل الدخول الناجح عبر LoginService ينتج عنه كتابة واحدة فقط',
+      () async {
+        final notifier = container.read(authSessionProvider.notifier);
+        final loginService = LoginService(fakeRepo, notifier);
 
-      fakeRepo.returnedToken = 'login_single_write_token';
+        fakeRepo.returnedToken = 'login_single_write_token';
 
-      final result = await loginService.login(
-        email: 'ahmed@example.com',
-        password: 'secretPassword',
-      );
+        final result = await loginService.login(
+          phone: 'ahmed@example.com',
+          password: 'secretPassword',
+        );
 
-      expect(result.isSuccess, isTrue);
-      expect(trackingStorage.writeCount, equals(1));
-      expect(trackingStorage.token, equals('login_single_write_token'));
-      expect(container.read(authSessionProvider).isAuthenticated, isTrue);
-    });
+        expect(result.isSuccess, isTrue);
+        expect(trackingStorage.writeCount, equals(1));
+        expect(trackingStorage.token, equals('login_single_write_token'));
+        expect(container.read(authSessionProvider).isAuthenticated, isTrue);
+      },
+    );
 
-    test('3. التسجيل الذي يسمح بجلسة نشطة ينتج عنه كتابة واحدة فقط', () async {
+    test('3. التسجيل الجديد ينتظر تحقق الهاتف ولا ينشئ جلسة قبل OTP', () async {
       final notifier = container.read(authSessionProvider.notifier);
       final geoService = GeoLookupApiService(dio: Dio());
       final registerService = RegisterService(fakeRepo, notifier, geoService);
 
       fakeRepo.returnedToken = 'register_single_write_token';
-      fakeRepo.requiresEmailVerification = false;
+      fakeRepo.requiresPhoneVerification = true;
 
       final result = await registerService.register(
         firstName: 'أحمد',
@@ -388,22 +415,26 @@ void main() {
         privacyPolicyAccepted: true,
       );
 
-      expect(result.requiresEmailVerification, isFalse);
-      expect(trackingStorage.writeCount, equals(1));
-      expect(trackingStorage.token, equals('register_single_write_token'));
-      expect(container.read(authSessionProvider).isAuthenticated, isTrue);
+      expect(result.requiresPhoneVerification, isTrue);
+      expect(result.challengeId, 'registration-challenge');
+      expect(trackingStorage.writeCount, equals(0));
+      expect(trackingStorage.token, isNull);
+      expect(container.read(authSessionProvider).isAuthenticated, isFalse);
     });
 
-    test('4. لا تحدث كتابة مكررة إذا كان التوكن مطابقاً للمخزن مسبقاً', () async {
-      final notifier = container.read(authSessionProvider.notifier);
+    test(
+      '4. لا تحدث كتابة مكررة إذا كان التوكن مطابقاً للمخزن مسبقاً',
+      () async {
+        final notifier = container.read(authSessionProvider.notifier);
 
-      await notifier.startSession(accessToken: 'idempotent_token');
-      expect(trackingStorage.writeCount, equals(1));
+        await notifier.startSession(accessToken: 'idempotent_token');
+        expect(trackingStorage.writeCount, equals(1));
 
-      // إعادة استدعاء startSession بنفس التوكن
-      await notifier.startSession(accessToken: 'idempotent_token');
-      expect(trackingStorage.writeCount, equals(1));
-    });
+        // إعادة استدعاء startSession بنفس التوكن
+        await notifier.startSession(accessToken: 'idempotent_token');
+        expect(trackingStorage.writeCount, equals(1));
+      },
+    );
 
     test('5. فشل التخزين الآمن في startSession لا ينتج عنه جلسة مصادق عليها ولا زيادة generation', () async {
       final notifier = container.read(authSessionProvider.notifier);
@@ -423,94 +454,112 @@ void main() {
       expect(state.sessionGeneration, equals(initialGen));
     });
 
-    test('6. التوكن الجديد لا يستبدل جلسة سابقة إذا فشلت كتابته في التخزين', () async {
-      final notifier = container.read(authSessionProvider.notifier);
+    test(
+      '6. التوكن الجديد لا يستبدل جلسة سابقة إذا فشلت كتابته في التخزين',
+      () async {
+        final notifier = container.read(authSessionProvider.notifier);
 
-      // جلسة صالحة أولية
-      await notifier.startSession(
-        accessToken: 'initial_valid_token',
-        customerPayload: const CustomerModel(id: 1, email: 'initial@test.com'),
-      );
-      expect(container.read(authSessionProvider).isAuthenticated, isTrue);
-      expect(container.read(authSessionProvider).sessionGeneration, equals(1));
+        // جلسة صالحة أولية
+        await notifier.startSession(
+          accessToken: 'initial_valid_token',
+          customerPayload: const CustomerModel(
+            id: 1,
+            email: 'initial@test.com',
+          ),
+        );
+        expect(container.read(authSessionProvider).isAuthenticated, isTrue);
+        expect(
+          container.read(authSessionProvider).sessionGeneration,
+          equals(1),
+        );
 
-      // محاولة تسجيل دخول ثانٍ يفشل في التخزين
-      trackingStorage.shouldThrowOnWrite = true;
+        // محاولة تسجيل دخول ثانٍ يفشل في التخزين
+        trackingStorage.shouldThrowOnWrite = true;
 
-      expect(
-        () => notifier.startSession(
-          accessToken: 'second_failing_token',
-          customerPayload: const CustomerModel(id: 2, email: 'second@test.com'),
-        ),
-        throwsA(isA<CacheException>()),
-      );
+        expect(
+          () => notifier.startSession(
+            accessToken: 'second_failing_token',
+            customerPayload: const CustomerModel(
+              id: 2,
+              email: 'second@test.com',
+            ),
+          ),
+          throwsA(isA<CacheException>()),
+        );
 
-      // الجلسة الحالية لا تزال تحتفظ بالتوكن القديم في التخزين ولم تُستبدل بالتوكن الفاشل
-      expect(trackingStorage.token, equals('initial_valid_token'));
-    });
+        // الجلسة الحالية لا تزال تحتفظ بالتوكن القديم في التخزين ولم تُستبدل بالتوكن الفاشل
+        expect(trackingStorage.token, equals('initial_valid_token'));
+      },
+    );
   });
 
   group('Group C — Authentication Flow Regression', () {
-    test('1. التسجيل الذي يتطلب تأكيد البريد لا يخزن التوكن في Secure Storage', () async {
-      final notifier = container.read(authSessionProvider.notifier);
-      final geoService = GeoLookupApiService(dio: Dio());
-      final registerService = RegisterService(fakeRepo, notifier, geoService);
+    test(
+      '1. التسجيل الذي ينتظر تحقق الهاتف لا يخزن التوكن في Secure Storage',
+      () async {
+        final notifier = container.read(authSessionProvider.notifier);
+        final geoService = GeoLookupApiService(dio: Dio());
+        final registerService = RegisterService(fakeRepo, notifier, geoService);
 
-      fakeRepo.returnedToken = 'unverified_token_abc';
-      fakeRepo.requiresEmailVerification = true;
+        fakeRepo.returnedToken = 'unverified_token_abc';
+        fakeRepo.requiresPhoneVerification = true;
 
-      final result = await registerService.register(
-        firstName: 'محمد',
-        lastName: 'صالح',
-        phone: '777111222',
-        email: 'mohamed@example.com',
-        country: 'اليمن',
-        governorate: 'عدن',
-        password: 'Pass1234!',
-        passwordConfirmation: 'Pass1234!',
-        termsAccepted: true,
-        privacyPolicyAccepted: true,
+        final result = await registerService.register(
+          firstName: 'محمد',
+          lastName: 'صالح',
+          phone: '777111222',
+          email: 'mohamed@example.com',
+          country: 'اليمن',
+          governorate: 'عدن',
+          password: 'Pass1234!',
+          passwordConfirmation: 'Pass1234!',
+          termsAccepted: true,
+          privacyPolicyAccepted: true,
+        );
+
+        expect(result.requiresPhoneVerification, isTrue);
+        // التوكن غير المفعل لا يُحفظ في التخزين الآمن
+        expect(trackingStorage.writeCount, equals(0));
+        expect(trackingStorage.token, isNull);
+
+        final state = container.read(authSessionProvider);
+        expect(state.status, equals(AuthSessionStatus.unauthenticated));
+        expect(state.isAuthenticated, isFalse);
+      },
+    );
+
+    test('2. تأكيد OTP للهاتف ينشئ الجلسة بعد التحقق فقط', () async {
+      final loginService = LoginService(
+        fakeRepo,
+        container.read(authSessionProvider.notifier),
+      );
+      final verified = await loginService.verifyRegistrationPhone(
+        phone: '+967777111222',
+        customerId: 101,
+        challengeId: 'registration-challenge',
+        code: '123456',
       );
 
-      expect(result.requiresEmailVerification, isTrue);
-      // التوكن غير المفعل لا يُحفظ في التخزين الآمن
-      expect(trackingStorage.writeCount, equals(0));
-      expect(trackingStorage.token, isNull);
-
-      final state = container.read(authSessionProvider);
-      expect(state.status, equals(AuthSessionStatus.emailVerificationRequired));
-      expect(state.isAuthenticated, isFalse);
-    });
-
-    test('2. تأكيد البريد الإلكتروني completeEmailVerification يكتب التوكن لأول مرة ويصل للجلسة النشطة', () async {
-      final notifier = container.read(authSessionProvider.notifier);
-
-      // بدء جلسة بانتظار تأكيد البريد
-      await notifier.startSession(
-        accessToken: 'verified_after_otp_token',
-        emailVerificationRequired: true,
-      );
-      expect(trackingStorage.writeCount, equals(0));
-      expect(container.read(authSessionProvider).isAuthenticated, isFalse);
-
-      // إكمال تأكيد البريد
-      await notifier.completeEmailVerification();
-
+      expect(verified.isSuccess, isTrue);
       expect(trackingStorage.writeCount, equals(1));
-      expect(trackingStorage.token, equals('verified_after_otp_token'));
+      expect(trackingStorage.token, equals(fakeRepo.returnedToken));
       expect(container.read(authSessionProvider).isAuthenticated, isTrue);
     });
 
-    test('3. استعادة كلمة المرور sendPasswordResetLink لا تنشئ جلسة أو تكتب توكن', () async {
-      final notifier = container.read(authSessionProvider.notifier);
-      final forgotService = ForgotPasswordService(fakeRepo, notifier);
+    test(
+      '3. طلب OTP لاستعادة كلمة المرور لا ينشئ جلسة أو يكتب توكن',
+      () async {
+        final forgotService = ForgotPasswordService(fakeRepo);
 
-      final message = await forgotService.sendPasswordResetLink(email: 'user@example.com');
+        final challenge = await forgotService.requestPasswordReset(
+          phone: '+967777000111',
+        );
 
-      expect(message, contains('Password reset link sent'));
-      expect(trackingStorage.writeCount, equals(0));
-      expect(container.read(authSessionProvider).isAuthenticated, isFalse);
-    });
+        expect(challenge.challengeId, 'challenge-1');
+        expect(trackingStorage.writeCount, equals(0));
+        expect(container.read(authSessionProvider).isAuthenticated, isFalse);
+      },
+    );
 
     test('4. تسجيل الخروج logout يستدعي clearToken ويصفي الجلسة', () async {
       final notifier = container.read(authSessionProvider.notifier);
@@ -542,26 +591,32 @@ void main() {
       expect(state.token, isNull);
     });
 
-    test('2. handleUnauthorized يتجاهل الاستجابات ذات الـ Generation القديم', () async {
-      final notifier = container.read(authSessionProvider.notifier);
+    test(
+      '2. handleUnauthorized يتجاهل الاستجابات ذات الـ Generation القديم',
+      () async {
+        final notifier = container.read(authSessionProvider.notifier);
 
-      await notifier.startSession(accessToken: 'account_1_token');
-      final gen1 = container.read(authSessionProvider).sessionGeneration;
+        await notifier.startSession(accessToken: 'account_1_token');
+        final gen1 = container.read(authSessionProvider).sessionGeneration;
 
-      await notifier.startSession(accessToken: 'account_2_token');
-      final gen2 = container.read(authSessionProvider).sessionGeneration;
-      expect(gen2, greaterThan(gen1));
+        await notifier.startSession(accessToken: 'account_2_token');
+        final gen2 = container.read(authSessionProvider).sessionGeneration;
+        expect(gen2, greaterThan(gen1));
 
-      // وصول استجابة 401 قديمة تحمل رقم الجيل القديم gen1
-      await notifier.handleUnauthorized(
-        failedToken: 'account_1_token',
-        staleGeneration: gen1,
-      );
+        // وصول استجابة 401 قديمة تحمل رقم الجيل القديم gen1
+        await notifier.handleUnauthorized(
+          failedToken: 'account_1_token',
+          staleGeneration: gen1,
+        );
 
-      // الجلسة الحالية gen2 تظل نشطة ومحمية
-      expect(container.read(authSessionProvider).isAuthenticated, isTrue);
-      expect(container.read(authSessionProvider).token, equals('account_2_token'));
-    });
+        // الجلسة الحالية gen2 تظل نشطة ومحمية
+        expect(container.read(authSessionProvider).isAuthenticated, isTrue);
+        expect(
+          container.read(authSessionProvider).token,
+          equals('account_2_token'),
+        );
+      },
+    );
   });
 
   group('Group E — Biometric & Two-Factor Flow Integration', () {
@@ -593,60 +648,70 @@ void main() {
       expect(container.read(authSessionProvider).isAuthenticated, isFalse);
     });
 
-    test('3. Biometric Fallback: التوكن البديل يبدأ الجلسة بكتابة واحدة فقط', () async {
+    test(
+      '3. Biometric Fallback: التوكن البديل يبدأ الجلسة بكتابة واحدة فقط',
+      () async {
+        final notifier = container.read(authSessionProvider.notifier);
+        const fallbackToken = 'biometric_fallback_token_999';
+
+        // المسار البديل يبدأ الجلسة عبر startSession مباشرة دون writeToken مسبق
+        await notifier.startSession(accessToken: fallbackToken);
+
+        expect(trackingStorage.writeCount, equals(1));
+        expect(trackingStorage.token, equals(fallbackToken));
+        expect(container.read(authSessionProvider).isAuthenticated, isTrue);
+      },
+    );
+
+    test('4. Two-Factor Login: LoginService يمرر التوكن إلى startSession بكتابة واحدة', () async {
       final notifier = container.read(authSessionProvider.notifier);
-      const fallbackToken = 'biometric_fallback_token_999';
-
-      // المسار البديل يبدأ الجلسة عبر startSession مباشرة دون writeToken مسبق
-      await notifier.startSession(accessToken: fallbackToken);
-
-      expect(trackingStorage.writeCount, equals(1));
-      expect(trackingStorage.token, equals(fallbackToken));
-      expect(container.read(authSessionProvider).isAuthenticated, isTrue);
-    });
-
-    test('4. Two-Factor Login: نجاح verifyTwoFactorLogin يمرر التوكن إلى startSession بكتابة واحدة', () async {
-      final notifier = container.read(authSessionProvider.notifier);
-      final forgotService = ForgotPasswordService(fakeRepo, notifier);
+      final loginService = LoginService(fakeRepo, notifier);
 
       fakeRepo.returnedToken = '2fa_verified_jwt';
-      final result = await forgotService.verifyTwoFactorLogin(
-        email: 'ahmed@example.com',
+      final result = await loginService.login(
+        phone: '+967777000111',
         password: 'Password123',
         code: '123456',
       );
 
-      expect(result.success, isTrue);
+      expect(result.isSuccess, isTrue);
       expect(trackingStorage.writeCount, equals(1));
       expect(trackingStorage.token, equals('2fa_verified_jwt'));
       expect(container.read(authSessionProvider).isAuthenticated, isTrue);
     });
 
-    test('5. Two-Factor Login: فشل التحقق لا ينشئ جلسة ولا يكتب توكناً', () async {
-      final notifier = container.read(authSessionProvider.notifier);
-      final forgotService = ForgotPasswordService(fakeRepo, notifier);
+    test(
+      '5. Two-Factor Login: فشل التحقق لا ينشئ جلسة ولا يكتب توكناً',
+      () async {
+        final notifier = container.read(authSessionProvider.notifier);
+        final loginService = LoginService(fakeRepo, notifier);
 
-      fakeRepo.shouldFail = true;
+        fakeRepo.shouldFail = true;
 
-      expect(
-        () => forgotService.verifyTwoFactorLogin(
-          email: 'ahmed@example.com',
-          password: 'Password123',
-          code: 'wrong_code',
-        ),
-        throwsA(isA<Exception>()),
-      );
+        expect(
+          () => loginService.login(
+            phone: '+967777000111',
+            password: 'Password123',
+            code: 'wrong_code',
+          ),
+          throwsA(isA<Exception>()),
+        );
 
-      expect(trackingStorage.writeCount, equals(0));
-      expect(container.read(authSessionProvider).isAuthenticated, isFalse);
-    });
+        expect(trackingStorage.writeCount, equals(0));
+        expect(container.read(authSessionProvider).isAuthenticated, isFalse);
+      },
+    );
   });
 
   group('Group F — Banned Account Protection & Pre-session Verification', () {
     test('1. استدعاء startSession مع customerPayload محظور يرفض الجلسة فوراً ولا يكتب التوكن', () async {
       final notifier = container.read(authSessionProvider.notifier);
 
-      const bannedCustomer = CustomerModel(id: 999, email: 'banned@test.com', isBanned: true);
+      const bannedCustomer = CustomerModel(
+        id: 999,
+        email: 'banned@test.com',
+        isBanned: true,
+      );
 
       await notifier.startSession(
         accessToken: 'banned_user_token',
@@ -657,27 +722,40 @@ void main() {
       expect(trackingStorage.token, isNull);
       expect(container.read(authSessionProvider).isAuthenticated, isFalse);
       expect(container.read(authSessionProvider).isBanned, isTrue);
-      expect(container.read(authSessionProvider).status, equals(AuthSessionStatus.banned));
-    });
-
-    test('2. recoverCustomerProfile مع حساب محظور يرفض الحساب ويحوله إلى banned', () async {
-      final notifier = container.read(authSessionProvider.notifier);
-
-      await notifier.startSession(
-        accessToken: 'token_to_recover_banned',
-        customerPayload: null,
+      expect(
+        container.read(authSessionProvider).status,
+        equals(AuthSessionStatus.banned),
       );
-
-      // المستودع سيعيد عميلاً محظوراً عند طلب me()
-      fakeRepo.returnedCustomer = const CustomerModel(id: 888, email: 'ghost_banned@test.com', isBanned: true);
-
-      final recovered = await notifier.recoverCustomerProfile();
-
-      expect(recovered, isNull);
-      expect(container.read(authSessionProvider).isAuthenticated, isFalse);
-      expect(container.read(authSessionProvider).isBanned, isTrue);
-      expect(container.read(authSessionProvider).status, equals(AuthSessionStatus.banned));
     });
+
+    test(
+      '2. recoverCustomerProfile مع حساب محظور يرفض الحساب ويحوله إلى banned',
+      () async {
+        final notifier = container.read(authSessionProvider.notifier);
+
+        await notifier.startSession(
+          accessToken: 'token_to_recover_banned',
+          customerPayload: null,
+        );
+
+        // المستودع سيعيد عميلاً محظوراً عند طلب me()
+        fakeRepo.returnedCustomer = const CustomerModel(
+          id: 888,
+          email: 'ghost_banned@test.com',
+          isBanned: true,
+        );
+
+        final recovered = await notifier.recoverCustomerProfile();
+
+        expect(recovered, isNull);
+        expect(container.read(authSessionProvider).isAuthenticated, isFalse);
+        expect(container.read(authSessionProvider).isBanned, isTrue);
+        expect(
+          container.read(authSessionProvider).status,
+          equals(AuthSessionStatus.banned),
+        );
+      },
+    );
 
     test('3. LoginService مع حساب محظور يرفض إنشاء الجلسة فوراً ولا يستدعي writeToken', () async {
       final notifier = container.read(authSessionProvider.notifier);
@@ -686,7 +764,7 @@ void main() {
       fakeRepo.isBannedResponse = true;
 
       final result = await loginService.login(
-        email: 'banned@example.com',
+        phone: 'banned@example.com',
         password: 'anyPassword',
       );
 
@@ -707,7 +785,9 @@ void main() {
       expect(trackingStorage.token, isNotNull);
 
       // تنفيذ تسجيل الخروج عبر شاشة الإعدادات
-      final settingsNotifier = container.read(customerSettingsProvider.notifier);
+      final settingsNotifier = container.read(
+        customerSettingsProvider.notifier,
+      );
       await settingsNotifier.logout();
 
       // تأكيد تنظيف التخزين الآمن والجلسة بالكامل
@@ -717,171 +797,192 @@ void main() {
     });
   });
 
-  group('Group H — FIX-03 Final Hardening: Banned Cleanup & Login Bootstrap Safety', () {
-    test('1. markAsBanned مع وجود توكن مخزن ينتظر تفريغ التخزين الآمن وينظف الذاكرة', () async {
-      final notifier = container.read(authSessionProvider.notifier);
+  group(
+    'Group H — FIX-03 Final Hardening: Banned Cleanup & Login Bootstrap Safety',
+    () {
+      test('1. markAsBanned مع وجود توكن مخزن ينتظر تفريغ التخزين الآمن وينظف الذاكرة', () async {
+        final notifier = container.read(authSessionProvider.notifier);
 
-      await notifier.startSession(
-        accessToken: 'banned_cleanup_token',
-        customerPayload: const CustomerModel(id: 42, email: 'user@test.com'),
-      );
-      expect(container.read(authSessionProvider).isAuthenticated, isTrue);
-      expect(trackingStorage.token, equals('banned_cleanup_token'));
+        await notifier.startSession(
+          accessToken: 'banned_cleanup_token',
+          customerPayload: const CustomerModel(id: 42, email: 'user@test.com'),
+        );
+        expect(container.read(authSessionProvider).isAuthenticated, isTrue);
+        expect(trackingStorage.token, equals('banned_cleanup_token'));
 
-      await notifier.markAsBanned(
-        customerPayload: const CustomerModel(id: 42, email: 'user@test.com', isBanned: true),
-        reason: 'حظر أمني',
-      );
+        await notifier.markAsBanned(
+          customerPayload: const CustomerModel(
+            id: 42,
+            email: 'user@test.com',
+            isBanned: true,
+          ),
+          reason: 'حظر أمني',
+        );
 
-      expect(trackingStorage.clearCount, greaterThanOrEqualTo(1));
-      expect(trackingStorage.token, isNull);
-      final state = container.read(authSessionProvider);
-      expect(state.isBanned, isTrue);
-      expect(state.isAuthenticated, isFalse);
-      expect(state.token, isNull);
-      expect(state.status, equals(AuthSessionStatus.banned));
-    });
+        expect(trackingStorage.clearCount, greaterThanOrEqualTo(1));
+        expect(trackingStorage.token, isNull);
+        final state = container.read(authSessionProvider);
+        expect(state.isBanned, isTrue);
+        expect(state.isAuthenticated, isFalse);
+        expect(state.token, isNull);
+        expect(state.status, equals(AuthSessionStatus.banned));
+      });
 
-    test('2. markAsBanned يتعامل مع فشل التخزين الآمن بأمان دون تسريب ودون كسر حالة الحظر', () async {
-      final notifier = container.read(authSessionProvider.notifier);
+      test('2. markAsBanned يتعامل مع فشل التخزين الآمن بأمان دون تسريب ودون كسر حالة الحظر', () async {
+        final notifier = container.read(authSessionProvider.notifier);
 
-      await notifier.startSession(
-        accessToken: 'cache_exception_token',
-        customerPayload: const CustomerModel(id: 43, email: 'user2@test.com'),
-      );
-      expect(container.read(authSessionProvider).isAuthenticated, isTrue);
+        await notifier.startSession(
+          accessToken: 'cache_exception_token',
+          customerPayload: const CustomerModel(id: 43, email: 'user2@test.com'),
+        );
+        expect(container.read(authSessionProvider).isAuthenticated, isTrue);
 
-      trackingStorage.shouldThrowOnClear = true;
+        trackingStorage.shouldThrowOnClear = true;
 
-      await notifier.markAsBanned(
-        customerPayload: const CustomerModel(id: 43, email: 'user2@test.com', isBanned: true),
-        reason: 'حظر فوري',
-      );
+        await notifier.markAsBanned(
+          customerPayload: const CustomerModel(
+            id: 43,
+            email: 'user2@test.com',
+            isBanned: true,
+          ),
+          reason: 'حظر فوري',
+        );
 
-      final state = container.read(authSessionProvider);
-      expect(state.isBanned, isTrue);
-      expect(state.isAuthenticated, isFalse);
-      expect(state.token, isNull);
-      expect(state.status, equals(AuthSessionStatus.banned));
-    });
+        final state = container.read(authSessionProvider);
+        expect(state.isBanned, isTrue);
+        expect(state.isAuthenticated, isFalse);
+        expect(state.token, isNull);
+        expect(state.status, equals(AuthSessionStatus.banned));
+      });
 
-    test('3. LoginService مع بيانات العميل (Path A): نجاح فوري، كتابة واحدة، جلسة موثقة', () async {
-      final notifier = container.read(authSessionProvider.notifier);
-      final loginService = LoginService(fakeRepo, notifier);
+      test('3. LoginService مع بيانات العميل (Path A): نجاح فوري، كتابة واحدة، جلسة موثقة', () async {
+        final notifier = container.read(authSessionProvider.notifier);
+        final loginService = LoginService(fakeRepo, notifier);
 
-      fakeRepo.returnedCustomer = const CustomerModel(id: 201, email: 'pathA@test.com');
-      fakeRepo.returnedToken = 'path_a_jwt_token';
+        fakeRepo.returnedCustomer = const CustomerModel(
+          id: 201,
+          email: 'pathA@test.com',
+        );
+        fakeRepo.returnedToken = 'path_a_jwt_token';
 
-      final result = await loginService.login(
-        email: 'pathA@test.com',
-        password: 'password123',
-      );
+        final result = await loginService.login(
+          phone: 'pathA@test.com',
+          password: 'password123',
+        );
 
-      expect(result.isSuccess, isTrue);
-      expect(result.customer?.id, equals(201));
-      expect(trackingStorage.writeCount, equals(1));
-      expect(trackingStorage.token, equals('path_a_jwt_token'));
+        expect(result.isSuccess, isTrue);
+        expect(result.customer?.id, equals(201));
+        expect(trackingStorage.writeCount, equals(1));
+        expect(trackingStorage.token, equals('path_a_jwt_token'));
 
-      final state = container.read(authSessionProvider);
-      expect(state.isAuthenticated, isTrue);
-      expect(state.customer?.id, equals(201));
-    });
+        final state = container.read(authSessionProvider);
+        expect(state.isAuthenticated, isTrue);
+        expect(state.customer?.id, equals(201));
+      });
 
-    test('4. LoginService بدون بيانات العميل (Path B): نجاح me() يؤدي إلى جلسة موثقة وكتابة واحدة للتوكن', () async {
-      final notifier = container.read(authSessionProvider.notifier);
-      final loginService = LoginService(fakeRepo, notifier);
+      test('4. LoginService بدون بيانات العميل (Path B): نجاح me() يؤدي إلى جلسة موثقة وكتابة واحدة للتوكن', () async {
+        final notifier = container.read(authSessionProvider.notifier);
+        final loginService = LoginService(fakeRepo, notifier);
 
-      fakeRepo.returnedCustomer = null;
-      fakeRepo.meCustomer = CustomerModel(
-        id: 301,
-        email: 'verified@test.com',
-        emailVerifiedAt: DateTime.now(),
-      );
-      fakeRepo.returnedToken = 'path_b_jwt_token';
+        fakeRepo.returnedCustomer = null;
+        fakeRepo.meCustomer = CustomerModel(
+          id: 301,
+          email: 'verified@test.com',
+          emailVerifiedAt: DateTime.now(),
+        );
+        fakeRepo.returnedToken = 'path_b_jwt_token';
 
-      final result = await loginService.login(
-        email: 'pathB@test.com',
-        password: 'password123',
-      );
+        final result = await loginService.login(
+          phone: 'pathB@test.com',
+          password: 'password123',
+        );
 
-      expect(result.isSuccess, isTrue);
-      expect(result.customer?.id, equals(301));
-      expect(trackingStorage.writeCount, equals(1));
-      expect(trackingStorage.token, equals('path_b_jwt_token'));
+        expect(result.isSuccess, isTrue);
+        expect(result.customer?.id, equals(301));
+        expect(trackingStorage.writeCount, equals(1));
+        expect(trackingStorage.token, equals('path_b_jwt_token'));
 
-      final state = container.read(authSessionProvider);
-      expect(state.isAuthenticated, isTrue);
-      expect(state.customer?.id, equals(301));
-      expect(state.isBootstrapping, isFalse);
-    });
+        final state = container.read(authSessionProvider);
+        expect(state.isAuthenticated, isTrue);
+        expect(state.customer?.id, equals(301));
+        expect(state.isBootstrapping, isFalse);
+      });
 
-    test('5. LoginService بدون بيانات العميل (Path B): فشل me() يفشل بشكل آمن وينظف التخزين والجلسة', () async {
-      final notifier = container.read(authSessionProvider.notifier);
-      final loginService = LoginService(fakeRepo, notifier);
+      test('5. LoginService بدون بيانات العميل (Path B): فشل me() يفشل بشكل آمن وينظف التخزين والجلسة', () async {
+        final notifier = container.read(authSessionProvider.notifier);
+        final loginService = LoginService(fakeRepo, notifier);
 
-      fakeRepo.returnedCustomer = null;
-      fakeRepo.shouldMeFail = true;
-      fakeRepo.returnedToken = 'path_b_failed_token';
+        fakeRepo.returnedCustomer = null;
+        fakeRepo.shouldMeFail = true;
+        fakeRepo.returnedToken = 'path_b_failed_token';
 
-      final result = await loginService.login(
-        email: 'pathB_fail@test.com',
-        password: 'password123',
-      );
+        final result = await loginService.login(
+          phone: 'pathB_fail@test.com',
+          password: 'password123',
+        );
 
-      expect(result.isSuccess, isFalse);
-      expect(result.customer, isNull);
+        expect(result.isSuccess, isFalse);
+        expect(result.customer, isNull);
 
-      final state = container.read(authSessionProvider);
-      expect(state.isAuthenticated, isFalse);
-      expect(state.token, isNull);
-      expect(trackingStorage.token, isNull);
-      expect(trackingStorage.clearCount, greaterThanOrEqualTo(1));
-    });
+        final state = container.read(authSessionProvider);
+        expect(state.isAuthenticated, isFalse);
+        expect(state.token, isNull);
+        expect(trackingStorage.token, isNull);
+        expect(trackingStorage.clearCount, greaterThanOrEqualTo(1));
+      });
 
-    test('6. LoginService بدون بيانات العميل (Path B): اكتشاف الحظر عبر me() يوسم الحساب كمحظور وينظف التخزين', () async {
-      final notifier = container.read(authSessionProvider.notifier);
-      final loginService = LoginService(fakeRepo, notifier);
+      test('6. LoginService بدون بيانات العميل (Path B): اكتشاف الحظر عبر me() يوسم الحساب كمحظور وينظف التخزين', () async {
+        final notifier = container.read(authSessionProvider.notifier);
+        final loginService = LoginService(fakeRepo, notifier);
 
-      fakeRepo.returnedCustomer = null;
-      fakeRepo.meCustomer = const CustomerModel(id: 401, email: 'banned_me@test.com', isBanned: true);
-      fakeRepo.returnedToken = 'path_b_banned_token';
+        fakeRepo.returnedCustomer = null;
+        fakeRepo.meCustomer = const CustomerModel(
+          id: 401,
+          email: 'banned_me@test.com',
+          isBanned: true,
+        );
+        fakeRepo.returnedToken = 'path_b_banned_token';
 
-      final result = await loginService.login(
-        email: 'pathB_banned@test.com',
-        password: 'password123',
-      );
+        final result = await loginService.login(
+          phone: 'pathB_banned@test.com',
+          password: 'password123',
+        );
 
-      expect(result.isSuccess, isFalse);
-      expect(result.isBanned, isTrue);
+        expect(result.isSuccess, isFalse);
+        expect(result.isBanned, isTrue);
 
-      final state = container.read(authSessionProvider);
-      expect(state.isAuthenticated, isFalse);
-      expect(state.isBanned, isTrue);
-      expect(state.token, isNull);
-      expect(trackingStorage.token, isNull);
-    });
+        final state = container.read(authSessionProvider);
+        expect(state.isAuthenticated, isFalse);
+        expect(state.isBanned, isTrue);
+        expect(state.token, isNull);
+        expect(trackingStorage.token, isNull);
+      });
 
-    test('7. LoginService بدون بيانات العميل (Path B): فشل التخزين يمنع الجلسة الوهمية تماماً', () async {
-      final notifier = container.read(authSessionProvider.notifier);
-      final loginService = LoginService(fakeRepo, notifier);
+      test('7. LoginService بدون بيانات العميل (Path B): فشل التخزين يمنع الجلسة الوهمية تماماً', () async {
+        final notifier = container.read(authSessionProvider.notifier);
+        final loginService = LoginService(fakeRepo, notifier);
 
-      fakeRepo.returnedCustomer = null;
-      fakeRepo.meCustomer = const CustomerModel(id: 501, email: 'store_fail@test.com');
-      fakeRepo.returnedToken = 'path_b_fail_store_token';
-      trackingStorage.shouldThrowOnWrite = true;
+        fakeRepo.returnedCustomer = null;
+        fakeRepo.meCustomer = const CustomerModel(
+          id: 501,
+          email: 'store_fail@test.com',
+        );
+        fakeRepo.returnedToken = 'path_b_fail_store_token';
+        trackingStorage.shouldThrowOnWrite = true;
 
-      final result = await loginService.login(
-        email: 'store_fail@test.com',
-        password: 'password123',
-      );
+        final result = await loginService.login(
+          phone: 'store_fail@test.com',
+          password: 'password123',
+        );
 
-      expect(result.isSuccess, isFalse);
-      expect(result.customer, isNull);
+        expect(result.isSuccess, isFalse);
+        expect(result.customer, isNull);
 
-      final state = container.read(authSessionProvider);
-      expect(state.isAuthenticated, isFalse);
-      expect(state.token, isNull);
-      expect(trackingStorage.token, isNull);
-    });
-  });
+        final state = container.read(authSessionProvider);
+        expect(state.isAuthenticated, isFalse);
+        expect(state.token, isNull);
+        expect(trackingStorage.token, isNull);
+      });
+    },
+  );
 }

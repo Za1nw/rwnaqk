@@ -7,6 +7,7 @@ class AppInputField extends StatelessWidget {
   final String label;
   final String? hint;
   final IconData? prefixIcon;
+  final String? prefixText;
   final Widget? suffixIcon;
   final TextInputType keyboardType;
   final TextInputAction textInputAction;
@@ -21,6 +22,7 @@ class AppInputField extends StatelessWidget {
     required this.label,
     this.hint,
     this.prefixIcon,
+    this.prefixText,
     this.suffixIcon,
     this.keyboardType = TextInputType.text,
     this.textInputAction = TextInputAction.next,
@@ -91,7 +93,42 @@ class AppInputField extends StatelessWidget {
                   color: context.mutedForeground.withValues(alpha: 0.85),
                   size: 20,
                 ),
-          suffixIcon: suffixIcon,
+          suffixIcon: prefixText != null
+              ? Container(
+                  margin: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 6,
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.08)
+                        : const Color(0xFFF3EDF0),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.12)
+                          : const Color(0xFFE2D6DB),
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        prefixText!.trim(),
+                        textDirection: TextDirection.ltr,
+                        style: AppTextTheme.cairo(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          color: isDark
+                              ? Colors.white
+                              : const Color(0xFF1E0A17),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              : suffixIcon,
 
           labelStyle: TextStyle(
             fontFamily: AppTextTheme.fontFamily,

@@ -34,6 +34,7 @@ import 'package:rwnaqk_frontend/modules/search/views/search_results_view.dart';
 import 'package:rwnaqk_frontend/modules/search/views/search_view.dart';
 
 // Customer Views
+import 'package:rwnaqk_frontend/modules/customer/views/account_deletion_view.dart';
 import 'package:rwnaqk_frontend/modules/customer/views/addresses_view.dart';
 import 'package:rwnaqk_frontend/modules/customer/views/edit_profile_view.dart';
 import 'package:rwnaqk_frontend/modules/customer/views/password_and_security_view.dart';
@@ -109,6 +110,7 @@ abstract final class AppRouter {
     AppRoutes.editProfile,
     AppRoutes.passwordAndSecurity,
     AppRoutes.twoFactorAndPasskeys,
+    AppRoutes.accountDeletion,
   };
 
   /// Route generator with security guards and seamless transitions.
@@ -299,6 +301,8 @@ abstract final class AppRouter {
         return (_) => const PasswordAndSecurityScreen();
       case AppRoutes.twoFactorAndPasskeys:
         return (_) => const TwoFactorAndPasskeysScreen();
+      case AppRoutes.accountDeletion:
+        return (_) => const AccountDeletionScreen();
       case AppRoutes.helpCenter:
         return (_) => const HelpCenterScreen();
       case AppRoutes.socialMedia:

@@ -56,8 +56,8 @@ class AppToggles extends ConsumerWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            /// زر اللغة
-            if (showLanguage)
+            /// زر اللغة (مخفي مؤقتاً حتى التحديث القادم)
+            if (false && showLanguage)
               _ToggleButton(
                 icon: Icons.language_rounded,
                 enableShadow: enableShadow,
@@ -70,7 +70,7 @@ class AppToggles extends ConsumerWidget {
               ),
 
             /// مسافة فقط إذا كان الإثنان ظاهرين
-            if (showLanguage && showTheme) const SizedBox(width: 6),
+            if (false && showLanguage && showTheme) const SizedBox(width: 6),
 
             /// زر الثيم
             if (showTheme)

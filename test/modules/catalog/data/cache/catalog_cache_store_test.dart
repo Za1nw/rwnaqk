@@ -12,6 +12,8 @@ import 'package:rwnaqk_frontend/modules/catalog/data/models/filter_facets_model.
 import 'package:rwnaqk_frontend/modules/catalog/data/repositories/products_repository_impl.dart';
 import 'package:rwnaqk_frontend/modules/home/data/models/home_category_item.dart';
 
+import '../../../../helpers/passing_app_check_service.dart';
+
 class _RecordingRequest {
   _RecordingRequest({
     required this.path,
@@ -65,46 +67,48 @@ void main() {
 
   setUpAll(() {
     dotenv.loadFromString(
-      envString:
-          'ENABLE_MOCK_DATA=false\nAPP_ENV=production\nAPI_BASE_URL=http://127.0.0.1:8000',
+      envString: 'ENABLE_MOCK_DATA=false\nAPP_ENV=production\nAPI_BASE_URL=http://127.0.0.1:8000',
     );
   });
 
   group('CatalogCacheStore Unit & Concurrency Tests', () {
-    test('In-flight request coalescing merges concurrent calls into 1 loader call', () async {
-      final cache = CatalogCacheStore();
-      final completer = Completer<List<HomeCategoryItem>>();
-      var loaderCalls = 0;
+    test(
+      'In-flight request coalescing merges concurrent calls into 1 loader call',
+      () async {
+        final cache = CatalogCacheStore();
+        final completer = Completer<List<HomeCategoryItem>>();
+        var loaderCalls = 0;
 
-      Future<List<HomeCategoryItem>> load() => cache.getOrLoadCategories(
-            key: CatalogCacheStore.categoryKey(parentId: 'null'),
-            loader: () {
-              loaderCalls++;
-              return completer.future;
-            },
-          );
+        Future<List<HomeCategoryItem>> load() => cache.getOrLoadCategories(
+          key: CatalogCacheStore.categoryKey(parentId: 'null'),
+          loader: () {
+            loaderCalls++;
+            return completer.future;
+          },
+        );
 
-      final f1 = load();
-      final f2 = load();
-      final f3 = load();
-      expect(loaderCalls, 1);
+        final f1 = load();
+        final f2 = load();
+        final f3 = load();
+        expect(loaderCalls, 1);
 
-      completer.complete(const [
-        HomeCategoryItem(
-          id: '1',
-          name: 'الرجال',
-          count: 10,
-          imageUrls: [],
-          hasChildren: true,
-        ),
-      ]);
+        completer.complete(const [
+          HomeCategoryItem(
+            id: '1',
+            name: 'الرجال',
+            count: 10,
+            imageUrls: [],
+            hasChildren: true,
+          ),
+        ]);
 
-      final results = await Future.wait([f1, f2, f3]);
-      expect(results[0].length, 1);
-      expect(results[1].first.name, 'الرجال');
-      expect(results[2].first.id, '1');
-      expect(loaderCalls, 1);
-    });
+        final results = await Future.wait([f1, f2, f3]);
+        expect(results[0].length, 1);
+        expect(results[1].first.name, 'الرجال');
+        expect(results[2].first.id, '1');
+        expect(loaderCalls, 1);
+      },
+    );
 
     test('TTL expiry triggers refresh and failed forceRefresh preserves valid cache entry', () async {
       var now = DateTime(2026, 1, 1, 12, 0, 0);
@@ -320,7 +324,12 @@ void main() {
           return _jsonResponse({
             'status': 'success',
             'data': [
-              {'id': 1, 'name': 'Adidas', 'slug': 'adidas', 'products_count': 5},
+              {
+                'id': 1,
+                'name': 'Adidas',
+                'slug': 'adidas',
+                'products_count': 5,
+              },
               {'id': 2, 'name': 'Zara', 'slug': 'zara', 'products_count': 8},
             ],
           });
@@ -364,7 +373,10 @@ void main() {
 
       final dio = Dio(BaseOptions(baseUrl: 'http://127.0.0.1:8000'));
       dio.httpClientAdapter = adapter;
-      final apiClient = ApiClient(dio: dio);
+      final apiClient = ApiClient(
+        dio: dio,
+        appCheckService: PassingAppCheckService(),
+      );
       final cache = CatalogCacheStore();
       final repo = ProductsRepositoryImpl(
         apiClient: apiClient,

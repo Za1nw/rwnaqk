@@ -2,7 +2,6 @@ import 'package:dio/dio.dart';
 import 'package:rwnaqk_frontend/core/network/api_client.dart';
 import 'package:rwnaqk_frontend/modules/auth/data/auth_endpoints.dart';
 import 'package:rwnaqk_frontend/core/network/api_exceptions.dart';
-import 'package:rwnaqk_frontend/core/services/auth/auth_token_storage.dart';
 import 'package:rwnaqk_frontend/modules/auth/controllers/login_service.dart';
 import 'package:rwnaqk_frontend/modules/auth/data/repositories/auth_repository.dart';
 import 'package:rwnaqk_frontend/modules/customer/data/models/customer_model.dart';
@@ -10,23 +9,36 @@ import 'package:rwnaqk_frontend/modules/customer/data/models/user_session_model.
 
 /// تطبيق مستودع المصادقة النقي بالاعتماد على Dio و [ApiClient]
 class AuthRepositoryImpl implements IAuthRepository {
-  AuthRepositoryImpl({
-    required ApiClient apiClient,
-    IAuthTokenStorage? tokenStorage,
-  })  : _api = apiClient;
+  AuthRepositoryImpl({required ApiClient apiClient}) : _api = apiClient;
 
   final ApiClient _api;
 
+  CustomerModel? _customerFrom(dynamic value) {
+    if (value is Map<String, dynamic>) {
+      return CustomerModel.fromJson(value);
+    }
+    if (value is Map) {
+      return CustomerModel.fromJson(Map<String, dynamic>.from(value));
+    }
+    return null;
+  }
+
+  int? _toInt(dynamic value) {
+    if (value is int) return value;
+    if (value is String) return int.tryParse(value.trim());
+    return null;
+  }
+
   @override
   Future<LoginResult> login({
-    required String email,
+    required String phone,
     required String password,
     String? code,
     String? recoveryCode,
     String? deviceName,
   }) async {
     final payload = <String, dynamic>{
-      'email': email.trim().toLowerCase(),
+      'phone': phone.trim(),
       'password': password,
       if (code != null && code.isNotEmpty) 'code': code,
       if (recoveryCode != null && recoveryCode.isNotEmpty)
@@ -45,24 +57,29 @@ class AuthRepositoryImpl implements IAuthRepository {
         throw const FormatException('استجابة تسجيل الدخول غير صالحة من الخادم');
       }
 
-      if (response.statusCode == 202 || data['two_factor_required'] == true) {
+      if (data['requires_phone_verification'] == true) {
+        return LoginResult(
+          isSuccess: false,
+          requiresTwoFactor: false,
+          requiresPhoneVerification: true,
+          message: data['message'] as String?,
+          challengeId: data['challenge_id']?.toString(),
+          customerId: _toInt(data['customer_id']),
+        );
+      }
+
+      if (data['two_factor'] == true || data['two_factor_required'] == true) {
         return LoginResult(
           isSuccess: false,
           requiresTwoFactor: true,
-          requiresEmailVerification: false,
           message: data['message'] as String?,
         );
       }
 
-      CustomerModel? customer;
-      if (data['customer'] is Map<String, dynamic>) {
-        try {
-          customer =
-              CustomerModel.fromJson(data['customer'] as Map<String, dynamic>);
-        } catch (_) {}
-      }
+      final customer = _customerFrom(data['customer']);
 
-      final isBanned = data['error_code'] == 'ACCOUNT_BANNED' ||
+      final isBanned =
+          data['error_code'] == 'ACCOUNT_BANNED' ||
           data['is_banned'] == true ||
           customer?.isBanned == true;
 
@@ -70,9 +87,9 @@ class AuthRepositoryImpl implements IAuthRepository {
         return LoginResult(
           isSuccess: false,
           requiresTwoFactor: false,
-          requiresEmailVerification: false,
           isBanned: true,
-          message: data['message'] as String? ??
+          message:
+              data['message'] as String? ??
               'تم حظر حسابك. يرجى التواصل مع إدارة المتجر لمزيد من التفاصيل.',
           customer: customer,
         );
@@ -81,47 +98,20 @@ class AuthRepositoryImpl implements IAuthRepository {
       final token = data['token'] as String?;
 
       return LoginResult(
-        isSuccess: true,
+        isSuccess: token != null && token.isNotEmpty,
         requiresTwoFactor: false,
-        requiresEmailVerification: data['requires_email_verification'] == true,
         message: data['message'] as String?,
         token: token,
         customer: customer,
       );
     } on AccountBannedException catch (bannedEx) {
-      CustomerModel? customer;
-      if (bannedEx.customerData != null) {
-        try {
-          customer = CustomerModel.fromJson(bannedEx.customerData!);
-        } catch (_) {}
-      }
       return LoginResult(
         isSuccess: false,
         requiresTwoFactor: false,
-        requiresEmailVerification: false,
         isBanned: true,
         message: bannedEx.message,
-        customer: customer,
+        customer: _customerFrom(bannedEx.customerData),
       );
-    } on DioException catch (dioErr) {
-      if (dioErr.error is AccountBannedException) {
-        final bannedEx = dioErr.error as AccountBannedException;
-        CustomerModel? customer;
-        if (bannedEx.customerData != null) {
-          try {
-            customer = CustomerModel.fromJson(bannedEx.customerData!);
-          } catch (_) {}
-        }
-        return LoginResult(
-          isSuccess: false,
-          requiresTwoFactor: false,
-          requiresEmailVerification: false,
-          isBanned: true,
-          message: bannedEx.message,
-          customer: customer,
-        );
-      }
-      rethrow;
     }
   }
 
@@ -143,10 +133,9 @@ class AuthRepositoryImpl implements IAuthRepository {
     final payload = <String, dynamic>{
       'first_name': firstName.trim(),
       'last_name': lastName.trim(),
-      if (gender != null && gender.trim().isNotEmpty)
-        'gender': gender.trim(),
-      'mobile': phone.trim(),
-      'email': email.trim().toLowerCase(),
+      if (gender != null && gender.trim().isNotEmpty) 'gender': gender.trim(),
+      'phone': phone.trim(),
+      if (email.trim().isNotEmpty) 'email': email.trim().toLowerCase(),
       'country': country.trim(),
       'governorate': governorate.trim(),
       'password': password,
@@ -167,15 +156,10 @@ class AuthRepositoryImpl implements IAuthRepository {
         throw const FormatException('استجابة التسجيل غير صالحة من الخادم');
       }
 
-      CustomerModel? customer;
-      if (data['customer'] is Map<String, dynamic>) {
-        try {
-          customer =
-              CustomerModel.fromJson(data['customer'] as Map<String, dynamic>);
-        } catch (_) {}
-      }
+      final customer = _customerFrom(data['customer']);
 
-      final isBanned = data['error_code'] == 'ACCOUNT_BANNED' ||
+      final isBanned =
+          data['error_code'] == 'ACCOUNT_BANNED' ||
           data['is_banned'] == true ||
           customer?.isBanned == true;
 
@@ -183,66 +167,131 @@ class AuthRepositoryImpl implements IAuthRepository {
         return LoginResult(
           isSuccess: false,
           requiresTwoFactor: false,
-          requiresEmailVerification: false,
           isBanned: true,
-          message: data['message'] as String? ??
+          message:
+              data['message'] as String? ??
               'تم حظر حسابك. يرجى التواصل مع إدارة المتجر لمزيد من التفاصيل.',
           customer: customer,
         );
       }
 
-      final token = data['token'] as String?;
-
-      return LoginResult(
-        isSuccess: true,
-        requiresTwoFactor: false,
-        requiresEmailVerification: data['requires_email_verification'] == true,
-        message: data['message'] as String?,
-        token: token,
-        customer: customer,
-      );
-    } on AccountBannedException catch (bannedEx) {
-      CustomerModel? customer;
-      if (bannedEx.customerData != null) {
-        try {
-          customer = CustomerModel.fromJson(bannedEx.customerData!);
-        } catch (_) {}
-      }
       return LoginResult(
         isSuccess: false,
         requiresTwoFactor: false,
-        requiresEmailVerification: false,
+        requiresPhoneVerification: data['requires_phone_verification'] == true,
+        message: data['message'] as String?,
+        customer: customer,
+        challengeId: data['challenge_id']?.toString(),
+        customerId: _toInt(data['customer_id']),
+      );
+    } on AccountBannedException catch (bannedEx) {
+      return LoginResult(
+        isSuccess: false,
+        requiresTwoFactor: false,
         isBanned: true,
         message: bannedEx.message,
-        customer: customer,
+        customer: _customerFrom(bannedEx.customerData),
       );
-    } on DioException catch (dioErr) {
-      if (dioErr.error is AccountBannedException) {
-        final bannedEx = dioErr.error as AccountBannedException;
-        CustomerModel? customer;
-        if (bannedEx.customerData != null) {
-          try {
-            customer = CustomerModel.fromJson(bannedEx.customerData!);
-          } catch (_) {}
-        }
-        return LoginResult(
-          isSuccess: false,
-          requiresTwoFactor: false,
-          requiresEmailVerification: false,
-          isBanned: true,
-          message: bannedEx.message,
-          customer: customer,
-        );
-      }
-      rethrow;
     }
+  }
+
+  @override
+  Future<LoginResult> verifyRegistrationPhone({
+    required String phone,
+    required int customerId,
+    required String challengeId,
+    required String code,
+  }) async {
+    final response = await _api.post<dynamic>(
+      AuthEndpoints.verifyRegistrationPhone,
+      data: <String, dynamic>{
+        'phone': phone.trim(),
+        'customer_id': customerId,
+        'challenge_id': challengeId,
+        'code': code.trim(),
+        'device_name': 'rwnaqk-mobile',
+      },
+    );
+
+    final data = response.data;
+    if (data is! Map<String, dynamic>) {
+      throw const FormatException('استجابة تأكيد الهاتف غير صالحة من الخادم');
+    }
+
+    final customer = _customerFrom(data['customer']);
+    final token = data['token']?.toString();
+    return LoginResult(
+      isSuccess: token != null && token.isNotEmpty && customer != null,
+      requiresTwoFactor: false,
+      message: data['message']?.toString(),
+      token: token,
+      customer: customer,
+    );
+  }
+
+  @override
+  Future<PhoneOtpChallenge> resendRegistrationOtp({
+    required String phone,
+    required int customerId,
+  }) async {
+    final response = await _api.post<dynamic>(
+      AuthEndpoints.resendRegistrationOtp,
+      data: <String, dynamic>{
+        'phone': phone.trim(),
+        'customer_id': customerId,
+      },
+    );
+    final data = response.data;
+    if (data is! Map<String, dynamic> || data['challenge_id'] == null) {
+      throw const FormatException('استجابة إعادة إرسال الرمز غير صالحة');
+    }
+    return PhoneOtpChallenge(
+      challengeId: data['challenge_id'].toString(),
+      message: data['message']?.toString(),
+    );
+  }
+
+  @override
+  Future<PhoneOtpChallenge> requestPhoneChange({
+    required String phone,
+    required String currentPassword,
+  }) async {
+    final response = await _api.post<dynamic>(
+      AuthEndpoints.requestPhoneChange,
+      data: <String, dynamic>{
+        'phone': phone.trim(),
+        'current_password': currentPassword,
+      },
+    );
+    final data = response.data;
+    if (data is! Map<String, dynamic> || data['challenge_id'] == null) {
+      throw const FormatException('استجابة طلب تغيير الهاتف غير صالحة');
+    }
+    return PhoneOtpChallenge(challengeId: data['challenge_id'].toString());
+  }
+
+  @override
+  Future<void> verifyPhoneChange({
+    required String phone,
+    required String challengeId,
+    required String code,
+  }) async {
+    await _api.post<dynamic>(
+      AuthEndpoints.verifyPhoneChange,
+      data: <String, dynamic>{
+        'phone': phone.trim(),
+        'challenge_id': challengeId,
+        'code': code.trim(),
+      },
+    );
   }
 
   @override
   Future<CustomerModel> me() async {
     final response = await _api.get<dynamic>(AuthEndpoints.me);
     final data = response.data;
-    if (data is Map<String, dynamic> && data['customer'] is Map<String, dynamic>) {
+    if (data is Map<String, dynamic> &&
+        data['customer'] is Map<String, dynamic>) {
       return CustomerModel.fromJson(data['customer'] as Map<String, dynamic>);
     }
     throw const FormatException('تعذر قراءة بيانات المستخدم من الخادم');
@@ -254,54 +303,39 @@ class AuthRepositoryImpl implements IAuthRepository {
   }
 
   @override
-  Future<void> forgotPassword({required String email}) async {
-    await _api.post<dynamic>(
-      AuthEndpoints.forgotPassword,
-      data: <String, dynamic>{'email': email.trim().toLowerCase()},
-    );
-  }
-
-  @override
-  Future<void> verifyPasswordResetCode({
-    required String email,
-    required String code,
+  Future<PhoneOtpChallenge> requestPasswordReset({
+    required String phone,
   }) async {
-    await _api.post<dynamic>(
-      AuthEndpoints.verifyPasswordResetCode,
-      data: <String, dynamic>{
-        'email': email.trim().toLowerCase(),
-        'code': code.trim(),
-      },
+    final response = await _api.post<dynamic>(
+      AuthEndpoints.requestPasswordReset,
+      data: <String, dynamic>{'phone': phone.trim()},
+    );
+    final data = response.data;
+    if (data is! Map<String, dynamic> || data['challenge_id'] == null) {
+      throw const FormatException('استجابة طلب رمز الاستعادة غير صالحة');
+    }
+    return PhoneOtpChallenge(
+      challengeId: data['challenge_id'].toString(),
+      message: data['message']?.toString(),
     );
   }
 
   @override
   Future<void> resetPassword({
-    required String token,
-    required String email,
+    required String phone,
+    required String challengeId,
+    required String code,
     required String password,
   }) async {
     await _api.post<dynamic>(
       AuthEndpoints.resetPassword,
       data: <String, dynamic>{
-        'token': token,
-        'email': email.trim().toLowerCase(),
+        'phone': phone.trim(),
+        'challenge_id': challengeId,
+        'code': code.trim(),
         'password': password,
         'password_confirmation': password,
       },
-    );
-  }
-
-  @override
-  Future<void> sendEmailVerificationCode() async {
-    await _api.post<dynamic>(AuthEndpoints.sendVerificationCode);
-  }
-
-  @override
-  Future<void> verifyEmailCode({required String code}) async {
-    await _api.post<dynamic>(
-      AuthEndpoints.verifyEmailCode,
-      data: <String, dynamic>{'code': code.trim()},
     );
   }
 
@@ -323,7 +357,6 @@ class AuthRepositoryImpl implements IAuthRepository {
       if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
       if (email != null && email.trim().isNotEmpty)
         'email': email.trim().toLowerCase(),
-      if (mobile != null && mobile.trim().isNotEmpty) 'mobile': mobile.trim(),
       if (gender != null && gender.trim().isNotEmpty) 'gender': gender.trim(),
     };
 

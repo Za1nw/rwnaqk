@@ -7,6 +7,7 @@ import 'package:rwnaqk_frontend/core/services/auth/providers/auth_session_provid
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:rwnaqk_frontend/core/utils/app_money_utils.dart';
 import 'package:rwnaqk_frontend/core/widgets/feedback/app_toast.dart';
+import 'package:rwnaqk_frontend/modules/home/providers/home_providers.dart';
 import 'package:rwnaqk_frontend/modules/cart/providers/cart_providers.dart';
 import 'package:rwnaqk_frontend/modules/cart/widgets/address_section.dart';
 import 'package:rwnaqk_frontend/modules/cart/widgets/cart_checkout_stepper.dart';
@@ -284,7 +285,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                       ),
                       child: Column(
                         children: [
-                          _buildEmptyState(context),
+                          _buildEmptyState(context, ref),
                           if (hasWishlist) ...[
                             const SizedBox(height: 24),
                             CartWishlistSection(onAdd: cartNotifier.addToCart),
@@ -1401,7 +1402,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
   }
 
   /// Luxury Empty State
-  Widget _buildEmptyState(BuildContext context) {
+  Widget _buildEmptyState(BuildContext context, WidgetRef ref) {
     final isDark = context.isDark;
 
     return Center(
@@ -1486,7 +1487,12 @@ class _CartScreenState extends ConsumerState<CartScreen> {
 
             // Start Shopping CTA
             InkWell(
-              onTap: () => AppNav.toNamed(AppRoutes.main),
+              onTap: () {
+                ref.read(mainNavigationProvider.notifier).changeTab(0);
+                if (Navigator.of(context).canPop()) {
+                  AppNav.offAllNamed(AppRoutes.main);
+                }
+              },
               borderRadius: BorderRadius.circular(14),
               child: Container(
                 padding: const EdgeInsets.symmetric(

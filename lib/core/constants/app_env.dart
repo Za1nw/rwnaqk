@@ -23,9 +23,10 @@ class AppEnv {
 
   // API & Networking
   static String get apiBaseUrl {
-    final url = _safeGet('API_BASE_URL', 'http://192.168.8.124:8000');
+    final url = _safeGet('API_BASE_URL', 'http://192.168.8.138:8080');
     final uri = Uri.tryParse(url);
-    final usesHttps = uri != null &&
+    final usesHttps =
+        uri != null &&
         uri.scheme.toLowerCase() == 'https' &&
         uri.host.isNotEmpty;
     if ((kReleaseMode || isProduction) && !usesHttps) {
@@ -35,6 +36,7 @@ class AppEnv {
     }
     return url;
   }
+
   static int get apiTimeoutSeconds =>
       int.tryParse(_safeGet('API_TIMEOUT_SECONDS', '30')) ?? 30;
   static String get apiVersionPrefix =>
@@ -43,8 +45,7 @@ class AppEnv {
       _safeGet('CUSTOMER_AUTH_PREFIX', '/api/v1/customer/auth');
   static String get geoLookupPrefix =>
       _safeGet('GEO_LOOKUP_PREFIX', '/api/v1/geo');
-  static String get googleMapsApiKey =>
-      _safeGet('GOOGLE_MAPS_API_KEY', '');
+  static String get googleMapsApiKey => _safeGet('GOOGLE_MAPS_API_KEY', '');
 
   // Features & Mock Data
   static bool get enableMockData {
@@ -53,10 +54,11 @@ class AppEnv {
 
     final configured = _safeGet('ENABLE_MOCK_DATA', '').toLowerCase();
     if (configured == 'true') return true;
-    
+
     // تعطيل الموك والبيانات الوهمية افتراضياً للاعتماد الكامل على بيانات السيرفر الحقيقية
     return false;
   }
+
   static int get defaultPageSize =>
       int.tryParse(_safeGet('DEFAULT_PAGE_SIZE', '15')) ?? 15;
 
@@ -65,22 +67,26 @@ class AppEnv {
       _safeGet('SUPPORT_WHATSAPP', '+967771508902');
   static String get supportEmail =>
       _safeGet('SUPPORT_EMAIL', 'support@rwnaqk.com');
-  static String get supportPhone =>
-      _safeGet('SUPPORT_PHONE', '+967771508902');
-  static String get socialInstagramUrl => _safeGet(
-      'SOCIAL_INSTAGRAM_URL', 'https://www.instagram.com/rwnqk.stor/');
-  static String get socialFacebookUrl =>
-      _safeGet('SOCIAL_FACEBOOK_URL', '');
-  static String get socialTikTokUrl => _safeGet('SOCIAL_TIKTOK_URL',
-      'https://www.tiktok.com/@.rwnqk?_r=1&_t=ZS-9BxW3y7N8an');
-  static String get socialYouTubeUrl => _safeGet('SOCIAL_YOUTUBE_URL',
-      'https://www.tiktok.com/@.rwnqk?_r=1&_t=ZS-9BxW3y7N8an');
+  static String get supportPhone => _safeGet('SUPPORT_PHONE', '+967771508902');
+  static String get socialInstagramUrl =>
+      _safeGet('SOCIAL_INSTAGRAM_URL', 'https://www.instagram.com/rwnqk.stor/');
+  static String get socialFacebookUrl => _safeGet('SOCIAL_FACEBOOK_URL', '');
+  static String get socialTikTokUrl => _safeGet(
+    'SOCIAL_TIKTOK_URL',
+    'https://www.tiktok.com/@.rwnqk?_r=1&_t=ZS-9BxW3y7N8an',
+  );
+  static String get socialYouTubeUrl => _safeGet(
+    'SOCIAL_YOUTUBE_URL',
+    'https://www.tiktok.com/@.rwnqk?_r=1&_t=ZS-9BxW3y7N8an',
+  );
   static String get socialThreadsUrl =>
       _safeGet('SOCIAL_THREADS_URL', 'https://www.threads.com/@rwnqk.stor');
   static String get socialXUrl =>
       _safeGet('SOCIAL_X_URL', 'https://x.com/rwnqkstor');
-  static String get socialSnapchatUrl => _safeGet('SOCIAL_SNAPCHAT_URL',
-      'https://www.snapchat.com/add/rwnqk.stor?share_id=foX3NBYZJgA&locale=ar-OM');
+  static String get socialSnapchatUrl => _safeGet(
+    'SOCIAL_SNAPCHAT_URL',
+    'https://www.snapchat.com/add/rwnqk.stor?share_id=foX3NBYZJgA&locale=ar-OM',
+  );
 
   // Legal URLs
   static String get termsUrl =>

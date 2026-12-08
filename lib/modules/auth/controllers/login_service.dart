@@ -6,20 +6,24 @@ class LoginResult {
   const LoginResult({
     required this.isSuccess,
     required this.requiresTwoFactor,
-    required this.requiresEmailVerification,
+    this.requiresPhoneVerification = false,
     this.isBanned = false,
     this.message,
     this.token,
     this.customer,
+    this.challengeId,
+    this.customerId,
   });
 
   final bool isSuccess;
   final bool requiresTwoFactor;
-  final bool requiresEmailVerification;
+  final bool requiresPhoneVerification;
   final bool isBanned;
   final String? message;
   final String? token;
   final CustomerModel? customer;
+  final String? challengeId;
+  final int? customerId;
 }
 
 class LoginService {
@@ -29,13 +33,13 @@ class LoginService {
   final AuthSessionNotifier _session;
 
   Future<LoginResult> login({
-    required String email,
+    required String phone,
     required String password,
     String? code,
     String? recoveryCode,
   }) async {
     final result = await _authRepository.login(
-      email: email,
+      phone: phone,
       password: password,
       code: code,
       recoveryCode: recoveryCode,
@@ -49,6 +53,10 @@ class LoginService {
       return result;
     }
 
+    if (result.requiresPhoneVerification || !result.isSuccess) {
+      return result;
+    }
+
     if (result.isSuccess) {
       final token = result.token ?? '';
       CustomerModel? customer = result.customer;
@@ -58,14 +66,15 @@ class LoginService {
         if (customer.isBanned == true) {
           await _session.markAsBanned(
             customerPayload: customer,
-            reason: 'تم حظر حسابك. يرجى التواصل مع إدارة المتجر لمزيد من التفاصيل.',
+            reason:
+                'تم حظر حسابك. يرجى التواصل مع إدارة المتجر لمزيد من التفاصيل.',
           );
           return LoginResult(
             isSuccess: false,
             requiresTwoFactor: false,
-            requiresEmailVerification: false,
             isBanned: true,
-            message: 'تم حظر حسابك. يرجى التواصل مع إدارة المتجر لمزيد من التفاصيل.',
+            message:
+                'تم حظر حسابك. يرجى التواصل مع إدارة المتجر لمزيد من التفاصيل.',
             customer: customer,
           );
         }
@@ -73,20 +82,9 @@ class LoginService {
         await _session.startSession(
           accessToken: token,
           customerPayload: customer,
-          emailVerificationRequired: result.requiresEmailVerification,
         );
         return result;
       } else {
-        // Path B: بيانات العميل غير متوفرة في استجابة تسجيل الدخول
-        if (result.requiresEmailVerification) {
-          await _session.startSession(
-            accessToken: token,
-            customerPayload: null,
-            emailVerificationRequired: true,
-          );
-          return result;
-        }
-
         // التحقق الاستباقي قبل الانتقال إلى authenticated
         final verifiedCustomer = await _session.bootstrapLoginVerification(
           token: token,
@@ -97,11 +95,10 @@ class LoginService {
           return LoginResult(
             isSuccess: false,
             requiresTwoFactor: false,
-            requiresEmailVerification: false,
             isBanned: isBannedNow,
             message: isBannedNow
                 ? (_session.currentErrorMessage ??
-                    'تم حظر حسابك. يرجى التواصل مع إدارة المتجر لمزيد من التفاصيل.')
+                      'تم حظر حسابك. يرجى التواصل مع إدارة المتجر لمزيد من التفاصيل.')
                 : 'فشل التحقق من هوية الحساب، يرجى المحاولة مرة أخرى.',
             customer: null,
           );
@@ -110,7 +107,6 @@ class LoginService {
         return LoginResult(
           isSuccess: true,
           requiresTwoFactor: false,
-          requiresEmailVerification: false,
           isBanned: false,
           message: result.message,
           token: token,
@@ -122,19 +118,32 @@ class LoginService {
     return result;
   }
 
-  Future<String> sendEmailVerificationNotification() async {
-    await _authRepository.sendEmailVerificationCode();
-    return 'Verification email sent.';
-  }
+  Future<LoginResult> verifyRegistrationPhone({
+    required String phone,
+    required int customerId,
+    required String challengeId,
+    required String code,
+  }) async {
+    final result = await _authRepository.verifyRegistrationPhone(
+      phone: phone,
+      customerId: customerId,
+      challengeId: challengeId,
+      code: code,
+    );
 
-  Future<String> sendEmailVerificationCode() async {
-    await _authRepository.sendEmailVerificationCode();
-    return 'Verification code sent.';
-  }
+    if (!result.isSuccess || result.token == null || result.customer == null) {
+      return result;
+    }
 
-  Future<String> verifyEmailVerificationCode({required String code}) async {
-    await _authRepository.verifyEmailCode(code: code);
-    await _session.completeEmailVerification();
-    return 'Email verified successfully.';
+    if (result.customer!.isBanned == true) {
+      await _session.markAsBanned(customerPayload: result.customer);
+      return result;
+    }
+
+    await _session.startSession(
+      accessToken: result.token!,
+      customerPayload: result.customer,
+    );
+    return result;
   }
 }

@@ -54,7 +54,7 @@ class SettingsGroupCard extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             color: isDark ? const Color(0xFF1E0D1B) : Colors.white,
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(10),
             border: Border.all(
               color: isDark
                   ? BrandColors.gold.withValues(alpha: 0.16)
@@ -82,6 +82,7 @@ class SettingsGroupCard extends StatelessWidget {
                   ? Colors.white.withValues(alpha: 0.07)
                   : Colors.black.withValues(alpha: 0.05),
             ),
+            padding: EdgeInsets.only(bottom: 0),
             itemBuilder: (context, index) => children[index],
           ),
         ),

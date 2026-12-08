@@ -2,12 +2,24 @@ import 'package:rwnaqk_frontend/modules/auth/controllers/login_service.dart';
 import 'package:rwnaqk_frontend/modules/customer/data/models/customer_model.dart';
 import 'package:rwnaqk_frontend/modules/customer/data/models/user_session_model.dart';
 
+class PhoneOtpChallenge {
+  const PhoneOtpChallenge({
+    required this.challengeId,
+    this.customerId,
+    this.message,
+  });
+
+  final String challengeId;
+  final int? customerId;
+  final String? message;
+}
+
 /// عقد مستودع المصادقة النقي
 ///
 /// مستقل تماماً عن أي حزمة إدارة حالة، ويعمل كجسر موحد لعمليات الحسابات.
 abstract class IAuthRepository {
   Future<LoginResult> login({
-    required String email,
+    required String phone,
     required String password,
     String? code,
     String? recoveryCode,
@@ -29,26 +41,41 @@ abstract class IAuthRepository {
     String? deviceName,
   });
 
+  Future<LoginResult> verifyRegistrationPhone({
+    required String phone,
+    required int customerId,
+    required String challengeId,
+    required String code,
+  });
+
+  Future<PhoneOtpChallenge> resendRegistrationOtp({
+    required String phone,
+    required int customerId,
+  });
+
+  Future<PhoneOtpChallenge> requestPhoneChange({
+    required String phone,
+    required String currentPassword,
+  });
+
+  Future<void> verifyPhoneChange({
+    required String phone,
+    required String challengeId,
+    required String code,
+  });
+
   Future<CustomerModel> me();
 
   Future<void> logout();
 
-  Future<void> forgotPassword({required String email});
-
-  Future<void> verifyPasswordResetCode({
-    required String email,
-    required String code,
-  });
+  Future<PhoneOtpChallenge> requestPasswordReset({required String phone});
 
   Future<void> resetPassword({
-    required String token,
-    required String email,
+    required String phone,
+    required String challengeId,
+    required String code,
     required String password,
   });
-
-  Future<void> sendEmailVerificationCode();
-
-  Future<void> verifyEmailCode({required String code});
 
   Future<CustomerModel> updateProfile({
     String? firstName,
@@ -72,4 +99,3 @@ abstract class IAuthRepository {
 
   Future<void> revokeOtherSessions();
 }
-

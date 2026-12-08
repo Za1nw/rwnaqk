@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rwnaqk_frontend/core/widgets/common/app_action_icon_button.dart';
+import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
+import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:rwnaqk_frontend/modules/catalog/controllers/flash_sale_service.dart';
 import 'package:rwnaqk_frontend/modules/catalog/providers/catalog_providers.dart';
 import 'package:rwnaqk_frontend/modules/catalog/views/flash_sale_view.dart';
@@ -35,7 +37,11 @@ void main() {
               ),
             ),
           ],
-          child: const MaterialApp(home: FlashSaleScreen()),
+          child: MaterialApp(
+            localizationsDelegates: const [AppLocalizations.delegate],
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const FlashSaleScreen(),
+          ),
         ),
       );
 
@@ -57,8 +63,8 @@ void main() {
       );
 
       // 3. التحقق من ظهور البانر الترويجي الفاخر
-      expect(find.text('أقوى العروض بأسعار مخفضة'), findsOneWidget);
-      expect(find.text('تخفيضات كبرى وحصرية'), findsOneWidget);
+      expect(find.text(Tk.flashSaleTitle.tr), findsOneWidget);
+      expect(find.text(Tk.flashSaleSubtitle.tr), findsOneWidget);
 
       // 4. التحقق من ظهور شريط نسب الخصم
       expect(find.text('خصم 30%+'), findsOneWidget);

@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -104,7 +105,7 @@ class FakeLoginService implements LoginService {
   LoginResult nextLoginResult = const LoginResult(
     isSuccess: true,
     requiresTwoFactor: false,
-    requiresEmailVerification: false,
+    requiresPhoneVerification: false,
     token: 'test_token',
   );
 
@@ -112,7 +113,7 @@ class FakeLoginService implements LoginService {
 
   @override
   Future<LoginResult> login({
-    required String email,
+    required String phone,
     required String password,
     String? code,
     String? recoveryCode,
@@ -156,165 +157,180 @@ void main() {
     container.dispose();
   });
 
-  group('FIX-GUEST-02-HARDENING: Fix 1 — Two-Factor Return Route Preservation', () {
-    testWidgets('Login passes returnRoute and returnArgs to TwoFactorChallenge when 2FA is required',
+  group(
+    'FIX-GUEST-02-HARDENING: Fix 1 — Two-Factor Return Route Preservation',
+    () {
+      testWidgets(
+        'Login passes returnRoute and returnArgs to TwoFactorChallenge when 2FA is required',
         (tester) async {
-      fakeLoginService.nextLoginResult = const LoginResult(
-        isSuccess: false,
-        requiresTwoFactor: true,
-        requiresEmailVerification: false,
-      );
+          fakeLoginService.nextLoginResult = const LoginResult(
+            isSuccess: false,
+            requiresTwoFactor: true,
+            requiresPhoneVerification: false,
+          );
 
-      // Simulate being redirected to Login from Cart with returnRoute
-      AppNav.currentArguments = <String, dynamic>{
-        AppRouteArgs.returnRoute: AppRoutes.cart,
-        AppRouteArgs.returnArgs: <String, dynamic>{'from': 'checkout_button'},
-      };
-
-      String? pushedRoute;
-      Object? pushedArgs;
-
-      final loginNotifier = container.read(loginFormProvider.notifier);
-      loginNotifier.emailController.text = 'user@rwnaqk.com';
-      loginNotifier.passwordController.text = 'Password123!';
-
-      // Mock form validation passing
-      final formKey = GlobalKey<FormState>();
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: MaterialApp(
-            navigatorKey: AppNav.navigatorKey,
-            onGenerateRoute: (settings) {
-              pushedRoute = settings.name;
-              pushedArgs = settings.arguments;
-              return MaterialPageRoute(
-                settings: settings,
-                builder: (_) => Scaffold(body: Text('Route: ${settings.name}')),
-              );
+          // Simulate being redirected to Login from Cart with returnRoute
+          AppNav.currentArguments = <String, dynamic>{
+            AppRouteArgs.returnRoute: AppRoutes.cart,
+            AppRouteArgs.returnArgs: <String, dynamic>{
+              'from': 'checkout_button',
             },
-            home: Scaffold(
-              body: Form(
-                key: formKey,
-                child: const SizedBox.shrink(),
+          };
+
+          String? pushedRoute;
+          Object? pushedArgs;
+
+          final loginNotifier = container.read(loginFormProvider.notifier);
+          loginNotifier.phoneController.text = 'user@rwnaqk.com';
+          loginNotifier.passwordController.text = 'Password123!';
+
+          // Mock form validation passing
+          final formKey = GlobalKey<FormState>();
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: container,
+              child: MaterialApp(
+                navigatorKey: AppNav.navigatorKey,
+                onGenerateRoute: (settings) {
+                  pushedRoute = settings.name;
+                  pushedArgs = settings.arguments;
+                  return MaterialPageRoute(
+                    settings: settings,
+                    builder: (_) =>
+                        Scaffold(body: Text('Route: ${settings.name}')),
+                  );
+                },
+                home: Scaffold(
+                  body: Form(key: formKey, child: const SizedBox.shrink()),
+                ),
               ),
             ),
-          ),
-        ),
+          );
+
+          await loginNotifier.login(key: formKey);
+          await tester.pumpAndSettle();
+
+          expect(pushedRoute, AppRoutes.twoFactorChallenge);
+          expect(pushedArgs, isA<Map<String, dynamic>>());
+          final map = pushedArgs as Map<String, dynamic>;
+          expect(map[AppRouteArgs.returnRoute], AppRoutes.cart);
+          expect(map[AppRouteArgs.returnArgs], {'from': 'checkout_button'});
+        },
       );
 
-      await loginNotifier.login(key: formKey);
-      await tester.pumpAndSettle();
-
-      expect(pushedRoute, AppRoutes.twoFactorChallenge);
-      expect(pushedArgs, isA<Map<String, dynamic>>());
-      final map = pushedArgs as Map<String, dynamic>;
-      expect(map[AppRouteArgs.returnRoute], AppRoutes.cart);
-      expect(map[AppRouteArgs.returnArgs], {'from': 'checkout_button'});
-    });
-
-    testWidgets('TwoFactorChallenge completion navigates back to returnRoute with returnArgs',
+      testWidgets(
+        'TwoFactorChallenge completion navigates back to returnRoute with returnArgs',
         (tester) async {
-      fakeLoginService.nextLoginResult = const LoginResult(
-        isSuccess: true,
-        token: 'valid_sanctum_token_after_2fa',
-        requiresTwoFactor: false,
-        requiresEmailVerification: false,
-        customer: CustomerModel(id: 1, email: '2fa@rwnaqk.com'),
+          fakeLoginService.nextLoginResult = const LoginResult(
+            isSuccess: true,
+            token: 'valid_sanctum_token_after_2fa',
+            requiresTwoFactor: false,
+            requiresPhoneVerification: false,
+            customer: CustomerModel(id: 1, email: '2fa@rwnaqk.com'),
+          );
+
+          // Current arguments on 2FA screen containing returnRoute
+          AppNav.currentArguments = <String, dynamic>{
+            AppRouteArgs.loginPhone: '2fa@rwnaqk.com',
+            AppRouteArgs.loginPassword: 'Password123!',
+            AppRouteArgs.returnRoute: AppRoutes.orders,
+            AppRouteArgs.returnArgs: <String, dynamic>{'filter': 'delivered'},
+          };
+
+          String? finalRoute;
+          Object? finalArgs;
+
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: container,
+              child: MaterialApp(
+                navigatorKey: AppNav.navigatorKey,
+                onGenerateRoute: (settings) {
+                  finalRoute = settings.name;
+                  finalArgs = settings.arguments;
+                  return MaterialPageRoute(
+                    settings: settings,
+                    builder: (_) =>
+                        Scaffold(body: Text('Route: ${settings.name}')),
+                  );
+                },
+                home: const Scaffold(body: Text('2FA Screen')),
+              ),
+            ),
+          );
+
+          final twoFactorNotifier = container.read(
+            twoFactorChallengeFlowProvider.notifier,
+          );
+          twoFactorNotifier.setCode('123456');
+
+          await twoFactorNotifier.submit(
+            loginPhone: '2fa@rwnaqk.com',
+            loginPassword: 'Password123!',
+          );
+          await tester.pumpAndSettle();
+
+          // Verified: Navigated to destination with arguments
+          expect(finalRoute, AppRoutes.orders);
+          expect(finalArgs, {'filter': 'delivered'});
+        },
       );
 
-      // Current arguments on 2FA screen containing returnRoute
-      AppNav.currentArguments = <String, dynamic>{
-        AppRouteArgs.loginEmail: '2fa@rwnaqk.com',
-        AppRouteArgs.loginPassword: 'Password123!',
-        AppRouteArgs.returnRoute: AppRoutes.orders,
-        AppRouteArgs.returnArgs: <String, dynamic>{'filter': 'delivered'},
-      };
-
-      String? finalRoute;
-      Object? finalArgs;
-
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: MaterialApp(
-            navigatorKey: AppNav.navigatorKey,
-            onGenerateRoute: (settings) {
-              finalRoute = settings.name;
-              finalArgs = settings.arguments;
-              return MaterialPageRoute(
-                settings: settings,
-                builder: (_) => Scaffold(body: Text('Route: ${settings.name}')),
-              );
-            },
-            home: const Scaffold(body: Text('2FA Screen')),
-          ),
-        ),
-      );
-
-      final twoFactorNotifier = container.read(twoFactorChallengeFlowProvider.notifier);
-      twoFactorNotifier.setCode('123456');
-
-      await twoFactorNotifier.submit(
-        loginEmail: '2fa@rwnaqk.com',
-        loginPassword: 'Password123!',
-      );
-      await tester.pumpAndSettle();
-
-      // Verified: Navigated to destination with arguments
-      expect(finalRoute, AppRoutes.orders);
-      expect(finalArgs, {'filter': 'delivered'});
-    });
-
-    testWidgets('TwoFactorChallenge falls back to AppRoutes.main if returnRoute is invalid/external',
+      testWidgets(
+        'TwoFactorChallenge falls back to AppRoutes.main if returnRoute is invalid/external',
         (tester) async {
-      fakeLoginService.nextLoginResult = const LoginResult(
-        isSuccess: true,
-        token: 'valid_sanctum_token_after_2fa',
-        requiresTwoFactor: false,
-        requiresEmailVerification: false,
-        customer: CustomerModel(id: 1, email: '2fa@rwnaqk.com'),
+          fakeLoginService.nextLoginResult = const LoginResult(
+            isSuccess: true,
+            token: 'valid_sanctum_token_after_2fa',
+            requiresTwoFactor: false,
+            requiresPhoneVerification: false,
+            customer: CustomerModel(id: 1, email: '2fa@rwnaqk.com'),
+          );
+
+          // Malicious or invalid external returnRoute
+          AppNav.currentArguments = <String, dynamic>{
+            AppRouteArgs.loginPhone: '2fa@rwnaqk.com',
+            AppRouteArgs.loginPassword: 'Password123!',
+            AppRouteArgs.returnRoute: 'https://evil-site.com/steal-token',
+          };
+
+          String? finalRoute;
+
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: container,
+              child: MaterialApp(
+                navigatorKey: AppNav.navigatorKey,
+                onGenerateRoute: (settings) {
+                  finalRoute = settings.name;
+                  return MaterialPageRoute(
+                    settings: settings,
+                    builder: (_) =>
+                        Scaffold(body: Text('Route: ${settings.name}')),
+                  );
+                },
+                home: const Scaffold(body: Text('2FA Screen')),
+              ),
+            ),
+          );
+
+          final twoFactorNotifier = container.read(
+            twoFactorChallengeFlowProvider.notifier,
+          );
+          twoFactorNotifier.setCode('123456');
+
+          await twoFactorNotifier.submit(
+            loginPhone: '2fa@rwnaqk.com',
+            loginPassword: 'Password123!',
+          );
+          await tester.pumpAndSettle();
+
+          // Sanitization blocked external URL and safely directed to main
+          expect(finalRoute, AppRoutes.main);
+        },
       );
-
-      // Malicious or invalid external returnRoute
-      AppNav.currentArguments = <String, dynamic>{
-        AppRouteArgs.loginEmail: '2fa@rwnaqk.com',
-        AppRouteArgs.loginPassword: 'Password123!',
-        AppRouteArgs.returnRoute: 'https://evil-site.com/steal-token',
-      };
-
-      String? finalRoute;
-
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: MaterialApp(
-            navigatorKey: AppNav.navigatorKey,
-            onGenerateRoute: (settings) {
-              finalRoute = settings.name;
-              return MaterialPageRoute(
-                settings: settings,
-                builder: (_) => Scaffold(body: Text('Route: ${settings.name}')),
-              );
-            },
-            home: const Scaffold(body: Text('2FA Screen')),
-          ),
-        ),
-      );
-
-      final twoFactorNotifier = container.read(twoFactorChallengeFlowProvider.notifier);
-      twoFactorNotifier.setCode('123456');
-
-      await twoFactorNotifier.submit(
-        loginEmail: '2fa@rwnaqk.com',
-        loginPassword: 'Password123!',
-      );
-      await tester.pumpAndSettle();
-
-      // Sanitization blocked external URL and safely directed to main
-      expect(finalRoute, AppRoutes.main);
-    });
-  });
+    },
+  );
 
   group('FIX-GUEST-02-HARDENING: Fix 2 — OrdersNotifier Defense-in-Depth', () {
     test('Guest calling loadOrders does NOT trigger repository API calls or load mock orders', () async {
@@ -338,34 +354,45 @@ void main() {
       expect(container.read(ordersProvider).orders, isEmpty);
     });
 
-    test('Refresh and Retry in Guest mode do NOT trigger repository API calls', () async {
-      await container.read(authSessionProvider.notifier).enterGuestMode();
+    test(
+      'Refresh and Retry in Guest mode do NOT trigger repository API calls',
+      () async {
+        await container.read(authSessionProvider.notifier).enterGuestMode();
 
-      // Refresh
-      await container.read(ordersProvider.notifier).loadOrders(refresh: true);
-      expect(countingOrdersRepo.getOrdersCallCount, 0);
-      expect(container.read(ordersProvider).orders, isEmpty);
+        // Refresh
+        await container.read(ordersProvider.notifier).loadOrders(refresh: true);
+        expect(countingOrdersRepo.getOrdersCallCount, 0);
+        expect(container.read(ordersProvider).orders, isEmpty);
 
-      // Repeated retry
-      await container.read(ordersProvider.notifier).loadOrders(refresh: true);
-      expect(countingOrdersRepo.getOrdersCallCount, 0);
-      expect(container.read(ordersProvider).orders, isEmpty);
-    });
+        // Repeated retry
+        await container.read(ordersProvider.notifier).loadOrders(refresh: true);
+        expect(countingOrdersRepo.getOrdersCallCount, 0);
+        expect(container.read(ordersProvider).orders, isEmpty);
+      },
+    );
 
-    test('Guest does NOT get Mock Orders even when enableMockData is true', () async {
-      await container.read(authSessionProvider.notifier).enterGuestMode();
+    test(
+      'Guest does NOT get Mock Orders even when enableMockData is true',
+      () async {
+        await container.read(authSessionProvider.notifier).enterGuestMode();
 
-      // Verify that even if AppEnv.enableMockData was active, defense-in-depth runs first
-      await container.read(ordersProvider.notifier).loadOrders();
+        // Verify that even if AppEnv.enableMockData was active, defense-in-depth runs first
+        await container.read(ordersProvider.notifier).loadOrders();
 
-      expect(container.read(ordersProvider).orders, isEmpty);
-      expect(countingOrdersRepo.getOrdersCallCount, 0);
-    });
+        expect(container.read(ordersProvider).orders, isEmpty);
+        expect(countingOrdersRepo.getOrdersCallCount, 0);
+      },
+    );
 
     test('Authenticated user loads orders normally', () async {
-      await container.read(authSessionProvider.notifier).startSession(
+      await container
+          .read(authSessionProvider.notifier)
+          .startSession(
             accessToken: 'valid_token',
-            customerPayload: const CustomerModel(id: 1, email: 'auth@rwnaqk.com'),
+            customerPayload: const CustomerModel(
+              id: 1,
+              email: 'auth@rwnaqk.com',
+            ),
           );
 
       expect(container.read(authSessionProvider).isAuthenticated, isTrue);
@@ -389,11 +416,18 @@ void main() {
 
     test('Session transition to Guest immediately clears leftover orders from previous account', () async {
       // 1. Authenticated session with an order
-      await container.read(authSessionProvider.notifier).startSession(
+      await container
+          .read(authSessionProvider.notifier)
+          .startSession(
             accessToken: 'valid_token',
-            customerPayload: const CustomerModel(id: 1, email: 'auth@rwnaqk.com'),
+            customerPayload: const CustomerModel(
+              id: 1,
+              email: 'auth@rwnaqk.com',
+            ),
           );
-      container.read(ordersProvider.notifier).addOrder(
+      container
+          .read(ordersProvider.notifier)
+          .addOrder(
             OrderModel(
               id: 'SECRET-ORDER-99',
               createdAt: DateTime.now(),
@@ -419,9 +453,14 @@ void main() {
 
   group('FIX-GUEST-02: In-Flight Orders Request Session Guard', () {
     test('Test A — Guest Transition During Request does not leak previous account data', () async {
-      await container.read(authSessionProvider.notifier).startSession(
+      await container
+          .read(authSessionProvider.notifier)
+          .startSession(
             accessToken: 'token_user_a',
-            customerPayload: const CustomerModel(id: 10, email: 'userA@rwnaqk.com'),
+            customerPayload: const CustomerModel(
+              id: 10,
+              email: 'userA@rwnaqk.com',
+            ),
           );
 
       final completer = Completer<List<OrderModel>>();
@@ -453,9 +492,14 @@ void main() {
     });
 
     test('Test B — Unauthenticated Transition During Request does not update state', () async {
-      await container.read(authSessionProvider.notifier).startSession(
+      await container
+          .read(authSessionProvider.notifier)
+          .startSession(
             accessToken: 'token_user_b',
-            customerPayload: const CustomerModel(id: 20, email: 'userB@rwnaqk.com'),
+            customerPayload: const CustomerModel(
+              id: 20,
+              email: 'userB@rwnaqk.com',
+            ),
           );
 
       final completer = Completer<List<OrderModel>>();
@@ -484,9 +528,14 @@ void main() {
 
     test('Test C — New Session Generation prevents old request from polluting new session', () async {
       // 1. User 1 starts session
-      await container.read(authSessionProvider.notifier).startSession(
+      await container
+          .read(authSessionProvider.notifier)
+          .startSession(
             accessToken: 'token_user_1',
-            customerPayload: const CustomerModel(id: 1, email: 'user1@rwnaqk.com'),
+            customerPayload: const CustomerModel(
+              id: 1,
+              email: 'user1@rwnaqk.com',
+            ),
           );
 
       final completer1 = Completer<List<OrderModel>>();
@@ -495,9 +544,14 @@ void main() {
       final loadFuture1 = container.read(ordersProvider.notifier).loadOrders();
 
       // 2. User 2 logs in (new session generation)
-      await container.read(authSessionProvider.notifier).startSession(
+      await container
+          .read(authSessionProvider.notifier)
+          .startSession(
             accessToken: 'token_user_2',
-            customerPayload: const CustomerModel(id: 2, email: 'user2@rwnaqk.com'),
+            customerPayload: const CustomerModel(
+              id: 2,
+              email: 'user2@rwnaqk.com',
+            ),
           );
 
       // User 2 has empty initial orders
@@ -520,56 +574,77 @@ void main() {
       expect(container.read(ordersProvider).activeUserId, '2');
     });
 
-    test('Test D — Authenticated Normal Behavior loads orders successfully', () async {
-      await container.read(authSessionProvider.notifier).startSession(
-            accessToken: 'valid_token_d',
-            customerPayload: const CustomerModel(id: 42, email: 'normal@rwnaqk.com'),
-          );
+    test(
+      'Test D — Authenticated Normal Behavior loads orders successfully',
+      () async {
+        await container
+            .read(authSessionProvider.notifier)
+            .startSession(
+              accessToken: 'valid_token_d',
+              customerPayload: const CustomerModel(
+                id: 42,
+                email: 'normal@rwnaqk.com',
+              ),
+            );
 
-      countingOrdersRepo.mockOrdersToReturn = [
-        OrderModel(
-          id: 'NORMAL-ORD-1',
-          createdAt: DateTime.now(),
-          total: 3500,
-          itemsCount: 2,
-          status: 'processing',
-        ),
-      ];
+        countingOrdersRepo.mockOrdersToReturn = [
+          OrderModel(
+            id: 'NORMAL-ORD-1',
+            createdAt: DateTime.now(),
+            total: 3500,
+            itemsCount: 2,
+            status: 'processing',
+          ),
+        ];
 
-      await container.read(ordersProvider.notifier).loadOrders();
+        await container.read(ordersProvider.notifier).loadOrders();
 
-      expect(container.read(ordersProvider).status, OrdersStatus.loaded);
-      expect(container.read(ordersProvider).orders.length, 1);
-      expect(container.read(ordersProvider).orders.first.id, 'NORMAL-ORD-1');
-    });
+        expect(container.read(ordersProvider).status, OrdersStatus.loaded);
+        expect(container.read(ordersProvider).orders.length, 1);
+        expect(container.read(ordersProvider).orders.first.id, 'NORMAL-ORD-1');
+      },
+    );
 
-    test('Test E — Stale Error Handling does not contaminate new session', () async {
-      await container.read(authSessionProvider.notifier).startSession(
-            accessToken: 'token_e',
-            customerPayload: const CustomerModel(id: 50, email: 'error@rwnaqk.com'),
-          );
+    test(
+      'Test E — Stale Error Handling does not contaminate new session',
+      () async {
+        await container
+            .read(authSessionProvider.notifier)
+            .startSession(
+              accessToken: 'token_e',
+              customerPayload: const CustomerModel(
+                id: 50,
+                email: 'error@rwnaqk.com',
+              ),
+            );
 
-      final completer = Completer<List<OrderModel>>();
-      countingOrdersRepo.customGetOrders = () => completer.future;
+        final completer = Completer<List<OrderModel>>();
+        countingOrdersRepo.customGetOrders = () => completer.future;
 
-      final loadFuture = container.read(ordersProvider.notifier).loadOrders();
+        final loadFuture = container.read(ordersProvider.notifier).loadOrders();
 
-      // Switch to Guest before error arrives
-      await container.read(authSessionProvider.notifier).enterGuestMode();
+        // Switch to Guest before error arrives
+        await container.read(authSessionProvider.notifier).enterGuestMode();
 
-      // Stale request fails with network error
-      completer.completeError(Exception('500 Internal Server Error'));
-      await loadFuture;
+        // Stale request fails with network error
+        completer.completeError(Exception('500 Internal Server Error'));
+        await loadFuture;
 
-      // Verify: Status is NOT OrdersStatus.error, errorMessage is null
-      expect(container.read(ordersProvider).status, OrdersStatus.initial);
-      expect(container.read(ordersProvider).errorMessage, isNull);
-    });
+        // Verify: Status is NOT OrdersStatus.error, errorMessage is null
+        expect(container.read(ordersProvider).status, OrdersStatus.initial);
+        expect(container.read(ordersProvider).errorMessage, isNull);
+      },
+    );
 
     test('Test F — Concurrent Requests: older response cannot overwrite newer response', () async {
-      await container.read(authSessionProvider.notifier).startSession(
+      await container
+          .read(authSessionProvider.notifier)
+          .startSession(
             accessToken: 'token_f',
-            customerPayload: const CustomerModel(id: 60, email: 'concurrent@rwnaqk.com'),
+            customerPayload: const CustomerModel(
+              id: 60,
+              email: 'concurrent@rwnaqk.com',
+            ),
           );
 
       final completer1 = Completer<List<OrderModel>>();
@@ -581,7 +656,9 @@ void main() {
 
       // Call 2 (e.g. user refreshed)
       countingOrdersRepo.customGetOrders = () => completer2.future;
-      final future2 = container.read(ordersProvider.notifier).loadOrders(refresh: true);
+      final future2 = container
+          .read(ordersProvider.notifier)
+          .loadOrders(refresh: true);
 
       // Call 2 completes FIRST with fresh data
       completer2.complete([
@@ -596,7 +673,10 @@ void main() {
       await future2;
 
       expect(container.read(ordersProvider).orders.length, 1);
-      expect(container.read(ordersProvider).orders.first.id, 'NEW-REFRESHED-ORDER');
+      expect(
+        container.read(ordersProvider).orders.first.id,
+        'NEW-REFRESHED-ORDER',
+      );
 
       // Call 1 completes SECOND with old data
       completer1.complete([
@@ -612,7 +692,10 @@ void main() {
 
       // Verify: NEW-REFRESHED-ORDER is retained; OLD-STALE-ORDER was discarded
       expect(container.read(ordersProvider).orders.length, 1);
-      expect(container.read(ordersProvider).orders.first.id, 'NEW-REFRESHED-ORDER');
+      expect(
+        container.read(ordersProvider).orders.first.id,
+        'NEW-REFRESHED-ORDER',
+      );
     });
 
     test('Test G — Notifier disposal during in-flight request does not throw unhandled exception or crash', () async {
@@ -628,16 +711,23 @@ void main() {
         ],
       );
 
-      await isolatedContainer.read(authSessionProvider.notifier).startSession(
+      await isolatedContainer
+          .read(authSessionProvider.notifier)
+          .startSession(
             accessToken: 'token_disposal',
-            customerPayload: const CustomerModel(id: 77, email: 'disposal@rwnaqk.com'),
+            customerPayload: const CustomerModel(
+              id: 77,
+              email: 'disposal@rwnaqk.com',
+            ),
           );
 
       final completer = Completer<List<OrderModel>>();
       isolatedRepo.customGetOrders = () => completer.future;
 
       // Start in-flight request
-      final loadFuture = isolatedContainer.read(ordersProvider.notifier).loadOrders();
+      final loadFuture = isolatedContainer
+          .read(ordersProvider.notifier)
+          .loadOrders();
 
       // Dispose container while request is still pending
       isolatedContainer.dispose();

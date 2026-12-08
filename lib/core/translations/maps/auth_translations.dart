@@ -98,7 +98,7 @@ const Map<String, String> enAuthTranslations = {
   'fp.verify.resend': 'Resend',
   'fp.verify.resend_in': 'Resend in @s s',
   'fp.verify.invalid': 'Invalid code',
-  'fp.verify.sent': 'Code sent',
+  'fp.verify.sent': 'Code sending requested. It may take a moment to arrive.',
   'fp.two_factor_title': 'Two-Factor Authentication',
   'fp.authenticator_code_hint': 'Enter the authenticator code for this account',
   'fp.sms_not_available':
@@ -152,7 +152,7 @@ const Map<String, String> arAuthTranslations = {
   'login.success': 'تم تسجيل الدخول بنجاح',
   'login.verify_email_hint':
       'تم تسجيل الدخول، يرجى إدخال رمز التحقق المرسل إلى بريدك الإلكتروني.',
-  'login.invalid_credentials': 'البريد الإلكتروني أو كلمة المرور غير صحيحة',
+  'login.invalid_credentials': 'رقم الهاتف أو كلمة المرور غير صحيحة',
   'login.two_factor_required': 'مطلوب رمز التحقق بخطوتين',
   'login.two_factor.title': 'رمز المصادقة',
   'login.two_factor.recovery_title': 'رمز الاسترداد',
@@ -213,7 +213,7 @@ const Map<String, String> arAuthTranslations = {
   'fp.verify.resend': 'إعادة الإرسال',
   'fp.verify.resend_in': 'إعادة الإرسال خلال @s ث',
   'fp.verify.invalid': 'رمز غير صحيح',
-  'fp.verify.sent': 'تم إرسال الرمز',
+  'fp.verify.sent': 'تم طلب إرسال الرمز، وقد يستغرق وصوله قليلًا.',
   'fp.two_factor_title': 'التحقق بخطوتين',
   'fp.authenticator_code_hint': 'أدخل رمز تطبيق المصادقة لهذا الحساب',
   'fp.sms_not_available':

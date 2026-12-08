@@ -8,6 +8,7 @@ class CustomerModel {
   final String? gender;
   final String? avatarUrl;
   final bool? isBanned;
+  final DateTime? phoneVerifiedAt;
   final DateTime? emailVerifiedAt;
   final double? walletBalance;
   final Map<String, dynamic> raw;
@@ -22,6 +23,7 @@ class CustomerModel {
     this.gender,
     this.avatarUrl,
     this.isBanned,
+    this.phoneVerifiedAt,
     this.emailVerifiedAt,
     this.walletBalance,
     this.raw = const <String, dynamic>{},
@@ -68,6 +70,7 @@ class CustomerModel {
     String? gender,
     String? avatarUrl,
     bool? isBanned,
+    DateTime? phoneVerifiedAt,
     DateTime? emailVerifiedAt,
     double? walletBalance,
     Map<String, dynamic>? raw,
@@ -82,6 +85,7 @@ class CustomerModel {
       gender: gender ?? this.gender,
       avatarUrl: avatarUrl ?? this.avatarUrl,
       isBanned: isBanned ?? this.isBanned,
+      phoneVerifiedAt: phoneVerifiedAt ?? this.phoneVerifiedAt,
       emailVerifiedAt: emailVerifiedAt ?? this.emailVerifiedAt,
       walletBalance: walletBalance ?? this.walletBalance,
       raw: raw ?? this.raw,
@@ -100,12 +104,14 @@ class CustomerModel {
       'gender': gender,
       'avatar_url': avatarUrl,
       'is_banned': isBanned,
+      'phone_verified_at': phoneVerifiedAt?.toIso8601String(),
       'email_verified_at': emailVerifiedAt?.toIso8601String(),
       'wallet_balance': walletBalance,
     }..removeWhere((key, value) => value == null);
   }
 
   factory CustomerModel.fromJson(Map<String, dynamic> json) {
+    final phoneVerifiedAt = _toDateTime(json['phone_verified_at']);
     final verifiedAt = _toDateTime(json['email_verified_at']);
 
     return CustomerModel(
@@ -119,6 +125,7 @@ class CustomerModel {
       avatarUrl:
           _toString(json['avatar_url']) ?? _toString(json['profile_image']),
       isBanned: _toBool(json['is_banned']),
+      phoneVerifiedAt: phoneVerifiedAt,
       emailVerifiedAt: verifiedAt,
       walletBalance:
           _toDouble(json['wallet_balance']) ??

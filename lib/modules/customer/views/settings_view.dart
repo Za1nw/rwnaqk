@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
 import 'package:rwnaqk_frontend/core/constants/app_env.dart';
 import 'package:rwnaqk_frontend/core/di/core_providers.dart';
@@ -8,6 +9,7 @@ import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/core/services/firebase/firebase_providers.dart';
 import 'package:rwnaqk_frontend/core/theme/app_text_theme.dart';
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
+import 'package:rwnaqk_frontend/core/utils/app_notifier.dart';
 import 'package:rwnaqk_frontend/core/widgets/dialogs/app_confirm_dialog.dart';
 import 'package:rwnaqk_frontend/modules/customer/providers/customer_profile_providers.dart';
 import 'package:rwnaqk_frontend/modules/customer/widgets/settings/ecommerce_orders_hub.dart';
@@ -19,6 +21,16 @@ import 'package:rwnaqk_frontend/modules/customer/widgets/settings/theme_mode_sel
 import 'package:rwnaqk_frontend/modules/orders/providers/orders_providers.dart';
 import 'package:rwnaqk_frontend/modules/support/controllers/support_contact_actions.dart';
 import 'package:rwnaqk_frontend/routes/app_routes.dart';
+
+Future<void> _openLegalUrl(String url) async {
+  final launched = await launchUrl(
+    Uri.parse(url),
+    mode: LaunchMode.externalApplication,
+  );
+  if (!launched) {
+    AppNotifier.error('تعذر فتح الرابط في المتصفح.');
+  }
+}
 
 /// الشاشة الرئيسية لـ "حسابي والإعدادات" وفق أفضل معايير تجربة المستخدم للمتاجر العالمية
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -179,7 +191,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                   phone: phone,
                   avatarPath: '',
                   avatarUrl: customer.avatarUrl ?? '',
-                  isVerified: customer.hasVerifiedEmail,
+                  isVerified: customer.phoneVerifiedAt != null,
                   onTap: () => AppNav.toNamed(AppRoutes.profile),
                   onEdit: () => AppNav.toNamed(AppRoutes.editProfile),
                 )
@@ -290,14 +302,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                     ),
                   ),
 
-                  // لغة التطبيق
-                  SettingsListTile(
-                    icon: Icons.language_rounded,
-                    title: Tk.settingsLanguage.tr,
-                    subtitle: isArabic
-                        ? 'العربية (اليمن)'
-                        : 'English (International)',
-                    onTap: () => LanguageSelectionSheet.show(context),
+                  // لغة التطبيق (مخفية مؤقتاً حتى التحديث القادم)
+                  if (false)
+                    SettingsListTile(
+                      icon: Icons.language_rounded,
+                      title: Tk.settingsLanguage.tr,
+                      subtitle: isArabic
+                          ? 'العربية (اليمن)'
+                          : 'English (International)',
+                      onTap: () => LanguageSelectionSheet.show(context),
                     trailing: Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
@@ -375,6 +388,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                   ),
                 ],
               ),
+              const SizedBox(height: 16),
+
+              // 8.5 السياسات والخصوصية (متاحة للجميع)
+              SettingsGroupCard(
+                title: 'السياسات والخصوصية',
+                icon: Icons.policy_outlined,
+                children: [
+                  SettingsListTile(
+                    icon: Icons.privacy_tip_outlined,
+                    title: 'سياسة الخصوصية',
+                    subtitle: 'اطلع على كيفية جمع وحماية بياناتك',
+                    onTap: () => _openLegalUrl('https://rwnqk.com/privacy-policy'),
+                  ),
+                  SettingsListTile(
+                    icon: Icons.description_outlined,
+                    title: 'الشروط والأحكام',
+                    subtitle: 'شروط استخدام تطبيق ومتجر رونقك',
+                    onTap: () => _openLegalUrl('https://rwnqk.com/terms'),
+                  ),
+                ],
+              ),
 
               // 9. منطقة تسجيل الخروج (للمستخدم المسجل فقط)
               if (isAuthenticated) ...[
@@ -437,9 +471,7 @@ class _BrandNotificationSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final inactiveTrack = isDark
-        ? AppColors.burgundy900
-        : AppColors.burgundy50;
+    final inactiveTrack = isDark ? AppColors.burgundy900 : AppColors.burgundy50;
     final inactiveThumb = isDark
         ? AppColors.burgundy300
         : AppColors.burgundy500;
@@ -945,31 +977,100 @@ class _AuthenticatedSecuritySection extends ConsumerWidget {
 }
 
 /// قسم إدارة الجلسة وتسجيل الخروج المخصص للمستخدم المسجل فقط
-class _AuthenticatedSessionSection extends StatelessWidget {
+class _AuthenticatedSessionSection extends StatefulWidget {
   final VoidCallback onLogout;
 
   const _AuthenticatedSessionSection({required this.onLogout});
 
   @override
+  State<_AuthenticatedSessionSection> createState() =>
+      _AuthenticatedSessionSectionState();
+}
+
+class _AuthenticatedSessionSectionState
+    extends State<_AuthenticatedSessionSection> {
+  bool _showAdvanced = false;
+
+  @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return SettingsGroupCard(
-      title: 'إدارة الجلسة',
-      icon: Icons.security_outlined,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SettingsListTile(
-          icon: Icons.logout_rounded,
-          title: Tk.settingsLogout.tr,
-          subtitle: Tk.settingsLogoutSubtitle.tr,
-          isDestructive: true,
-          showChevron: false,
-          trailing: Icon(
-            Icons.logout_rounded,
-            color: isDark ? const Color(0xFFFFB4AB) : const Color(0xFFB42318),
-            size: 20,
+        SettingsGroupCard(
+          title: 'إدارة الجلسة',
+          icon: Icons.security_outlined,
+          children: [
+            SettingsListTile(
+              icon: Icons.logout_rounded,
+              title: Tk.settingsLogout.tr,
+              subtitle: Tk.settingsLogoutSubtitle.tr,
+              isDestructive: true,
+              showChevron: false,
+              trailing: Icon(
+                Icons.logout_rounded,
+                color: isDark
+                    ? const Color(0xFFFFB4AB)
+                    : const Color(0xFFB42318),
+                size: 20,
+              ),
+              onTap: widget.onLogout,
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => setState(() => _showAdvanced = !_showAdvanced),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+            child: Row(
+              children: [
+                Text(
+                  'إعدادات متقدمة',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+                const Spacer(),
+                Icon(
+                  _showAdvanced
+                      ? Icons.keyboard_arrow_up_rounded
+                      : Icons.keyboard_arrow_down_rounded,
+                  color: Theme.of(context).colorScheme.primary,
+                  size: 24,
+                ),
+              ],
+            ),
           ),
-          onTap: onLogout,
+        ),
+        AnimatedCrossFade(
+          duration: const Duration(milliseconds: 200),
+          crossFadeState: _showAdvanced
+              ? CrossFadeState.showSecond
+              : CrossFadeState.showFirst,
+          firstChild: const SizedBox.shrink(),
+          secondChild: Container(
+            decoration: BoxDecoration(
+              color: isDark
+                  ? Theme.of(context).colorScheme.surfaceContainerHigh
+                  : Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: Theme.of(context).dividerColor.withValues(alpha: 0.14),
+              ),
+            ),
+            child: SettingsListTile(
+              icon: Icons.delete_forever_outlined,
+              title: 'حذف الحساب',
+              subtitle: 'طلب حذف الحساب والبيانات الشخصية نهائياً',
+              isDestructive: true,
+              onTap: () => AppNav.toNamed(AppRoutes.accountDeletion),
+            ),
+          ),
         ),
       ],
     );

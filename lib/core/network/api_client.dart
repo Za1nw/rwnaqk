@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:rwnaqk_frontend/core/constants/app_env.dart';
@@ -40,21 +41,21 @@ class SessionTokenContext {
   });
 
   const SessionTokenContext.unknown()
-      : policy = TokenInjectionPolicy.unknown,
-        currentSessionToken = null,
-        sessionGeneration = 0,
-        sessionStatus = null,
-        isBanned = false;
+    : policy = TokenInjectionPolicy.unknown,
+      currentSessionToken = null,
+      sessionGeneration = 0,
+      sessionStatus = null,
+      isBanned = false;
 
   const SessionTokenContext.denied({
     int generation = 0,
     AuthSessionStatus? status,
     bool banned = false,
-  })  : policy = TokenInjectionPolicy.denied,
-        currentSessionToken = null,
-        sessionGeneration = generation,
-        sessionStatus = status,
-        isBanned = banned;
+  }) : policy = TokenInjectionPolicy.denied,
+       currentSessionToken = null,
+       sessionGeneration = generation,
+       sessionStatus = status,
+       isBanned = banned;
 }
 
 /// عميل اتصال شبكي موحد ونقي مبني على Dio
@@ -77,8 +78,9 @@ class ApiClient {
     this.onAppCheckFailed,
     this.getSessionGeneration,
     this.getSessionTokenContext,
-  })  : _tokenStorage = tokenStorage ?? SecureAuthTokenStorage() {
-    _dio = dio ??
+  }) : _tokenStorage = tokenStorage ?? SecureAuthTokenStorage() {
+    _dio =
+        dio ??
         Dio(
           BaseOptions(
             baseUrl: baseUrl ?? AppEnv.apiBaseUrl,
@@ -101,13 +103,13 @@ class ApiClient {
   final void Function()? onUnauthorized;
   final void Function(String failedToken)? onUnauthorizedWithToken;
   final void Function(String? failedToken, int? sessionGeneration)?
-      onUnauthorizedWithDetails;
+  onUnauthorizedWithDetails;
   final void Function(Map<String, dynamic>? customerData, String? reason)?
-      onAccountBanned;
+  onAccountBanned;
   final void Function(String? reason)? onAppCheckFailed;
   final int? Function()? getSessionGeneration;
   final SessionTokenContext Function(RequestOptions options)?
-      getSessionTokenContext;
+  getSessionTokenContext;
 
   Dio get dio => _dio;
 
@@ -117,8 +119,9 @@ class ApiClient {
     final cleanPath = Uri.tryParse(rawPath)?.path ?? rawPath;
     return cleanPath == AuthEndpoints.login ||
         cleanPath == AuthEndpoints.register ||
-        cleanPath == AuthEndpoints.forgotPassword ||
-        cleanPath == AuthEndpoints.verifyPasswordResetCode ||
+        cleanPath == AuthEndpoints.verifyRegistrationPhone ||
+        cleanPath == AuthEndpoints.resendRegistrationOtp ||
+        cleanPath == AuthEndpoints.requestPasswordReset ||
         cleanPath == AuthEndpoints.resetPassword;
   }
 
@@ -127,14 +130,6 @@ class ApiClient {
     if (method.toUpperCase() != 'GET') return false;
     final cleanPath = Uri.tryParse(rawPath)?.path ?? rawPath;
     return cleanPath == AuthEndpoints.me;
-  }
-
-  /// التحقق من مسارات البريد الوحيدة المسموح بها قبل توثيق الحساب
-  static bool isEmailVerificationEndpoint(String method, String rawPath) {
-    if (method.toUpperCase() != 'POST') return false;
-    final cleanPath = Uri.tryParse(rawPath)?.path ?? rawPath;
-    return cleanPath == AuthEndpoints.sendVerificationCode ||
-        cleanPath == AuthEndpoints.verifyEmailCode;
   }
 
   /// تطهير شامل لترويسات Authorization بحيادية تامة لحالة الأحرف
@@ -160,7 +155,9 @@ class ApiClient {
           if (isPublicAuthEndpoint(options.method, options.path)) {
             _sanitizeAuthorizationHeaders(options);
             if (AppEnv.enableDebugLogs && kDebugMode) {
-              debugPrint('[HTTP Request (Public Auth)] ${options.method} ${options.uri.path}');
+              debugPrint(
+                '[HTTP Request (Public Auth)] ${options.method} ${options.uri.path}',
+              );
             }
             return handler.next(options);
           }
@@ -174,7 +171,9 @@ class ApiClient {
               context = const SessionTokenContext.unknown();
             }
           } catch (e, st) {
-            debugPrint('[ApiClient] Fail-closed: getSessionTokenContext threw exception: $e\n$st');
+            debugPrint(
+              '[ApiClient] Fail-closed: getSessionTokenContext threw exception: $e\n$st',
+            );
             context = const SessionTokenContext.unknown();
           }
 
@@ -182,7 +181,9 @@ class ApiClient {
           if (context.policy != TokenInjectionPolicy.allowed) {
             _sanitizeAuthorizationHeaders(options);
             if (AppEnv.enableDebugLogs && kDebugMode) {
-              debugPrint('[HTTP Request (${context.policy.name})] ${options.method} ${options.uri.path}');
+              debugPrint(
+                '[HTTP Request (${context.policy.name})] ${options.method} ${options.uri.path}',
+              );
             }
             return handler.next(options);
           }
@@ -197,7 +198,9 @@ class ApiClient {
               final diskToken = await _tokenStorage.readToken();
               tokenToInject = diskToken?.trim();
             } catch (e, st) {
-              debugPrint('[ApiClient] Error reading storage for allowed request: $e\n$st');
+              debugPrint(
+                '[ApiClient] Error reading storage for allowed request: $e\n$st',
+              );
               _sanitizeAuthorizationHeaders(options);
               return handler.next(options);
             }
@@ -212,19 +215,27 @@ class ApiClient {
               postContext = const SessionTokenContext.unknown();
             }
           } catch (e, st) {
-            debugPrint('[ApiClient] Fail-closed: post-verification check threw exception: $e\n$st');
+            debugPrint(
+              '[ApiClient] Fail-closed: post-verification check threw exception: $e\n$st',
+            );
             _sanitizeAuthorizationHeaders(options);
             return handler.next(options);
           }
 
           final isSameGen = postContext.sessionGeneration == initialGen;
-          final isStillAllowed = postContext.policy == TokenInjectionPolicy.allowed;
-          final isTokenValid = tokenToInject != null && tokenToInject.isNotEmpty;
-          final isMatchingToken = postContext.currentSessionToken == null ||
+          final isStillAllowed =
+              postContext.policy == TokenInjectionPolicy.allowed;
+          final isTokenValid =
+              tokenToInject != null && tokenToInject.isNotEmpty;
+          final isMatchingToken =
+              postContext.currentSessionToken == null ||
               postContext.currentSessionToken!.trim().isEmpty ||
               postContext.currentSessionToken!.trim() == tokenToInject;
 
-          if (!isSameGen || !isStillAllowed || !isTokenValid || !isMatchingToken) {
+          if (!isSameGen ||
+              !isStillAllowed ||
+              !isTokenValid ||
+              !isMatchingToken) {
             debugPrint(
               '[ApiClient] Generation/Session race prevented: initialGen=$initialGen, '
               'postGen=${postContext.sessionGeneration}, policy=${postContext.policy.name}. Token withheld.',
@@ -240,14 +251,18 @@ class ApiClient {
           options.extra['requestSessionGeneration'] = initialGen;
 
           if (AppEnv.enableDebugLogs && kDebugMode) {
-            debugPrint('[HTTP Request (Authenticated)] ${options.method} ${options.uri.path}');
+            debugPrint(
+              '[HTTP Request (Authenticated)] ${options.method} ${options.uri.path}',
+            );
           }
 
           return handler.next(options);
         },
         onResponse: (response, handler) {
           if (AppEnv.enableDebugLogs && kDebugMode) {
-            debugPrint('[HTTP Response] ${response.statusCode} ${response.requestOptions.uri}');
+            debugPrint(
+              '[HTTP Response] ${response.statusCode} ${response.requestOptions.uri}',
+            );
           }
           return handler.next(response);
         },
@@ -298,8 +313,8 @@ class ApiClient {
 
         final authHeader =
             error.requestOptions.headers['Authorization'] as String?;
-        final failedToken = (authHeader != null &&
-                authHeader.startsWith('Bearer '))
+        final failedToken =
+            (authHeader != null && authHeader.startsWith('Bearer '))
             ? authHeader.substring(7).trim()
             : error.requestOptions.extra['requestToken'] as String?;
         final requestGen =
@@ -369,8 +384,9 @@ class ApiClient {
           final rawErrors = data['errors'] as Map<dynamic, dynamic>;
           rawErrors.forEach((key, value) {
             if (value is List) {
-              parsedErrors[key.toString()] =
-                  value.map((e) => e.toString()).toList();
+              parsedErrors[key.toString()] = value
+                  .map((e) => e.toString())
+                  .toList();
             } else if (value != null) {
               parsedErrors[key.toString()] = [value.toString()];
             }
@@ -549,10 +565,7 @@ class ApiClient {
         filename: fileName,
       );
 
-      final map = <String, dynamic>{
-        fieldName: multipartFile,
-        ...?extraData,
-      };
+      final map = <String, dynamic>{fieldName: multipartFile, ...?extraData};
 
       final formData = FormData.fromMap(map);
 

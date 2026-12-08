@@ -19,31 +19,17 @@ class TestHomeContentNotifier extends HomeContentNotifier {
           subtitleKey: 'Sub',
           badgeKey: 'New',
           imageUrl: '',
+          placements: [BannerPlacements.homeTop],
         ),
       ],
       categories: [
-        HomeCategoryItem(
-          id: '1',
-          name: 'Cat 1',
-          count: 5,
-          imageUrls: [],
-        ),
+        HomeCategoryItem(id: '1', name: 'Cat 1', count: 5, imageUrls: []),
       ],
       flashSale: [
-        HomeProductItem(
-          id: '1',
-          title: 'Product 1',
-          imageUrl: '',
-          price: 100,
-        ),
+        HomeProductItem(id: '1', title: 'Product 1', imageUrl: '', price: 100),
       ],
       newItems: [
-        HomeProductItem(
-          id: '2',
-          title: 'Product 2',
-          imageUrl: '',
-          price: 200,
-        ),
+        HomeProductItem(id: '2', title: 'Product 2', imageUrl: '', price: 200),
       ],
       isLoading: false,
       hasLoaded: true,
@@ -70,10 +56,7 @@ void main() {
           child: MaterialApp(
             home: Scaffold(
               body: ListView(
-                children: const [
-                  HomeBannerSection(),
-                  HomeFlashSaleSection(),
-                ],
+                children: const [HomeBannerSection(), HomeFlashSaleSection()],
               ),
             ),
           ),
@@ -83,8 +66,12 @@ void main() {
       await tester.pumpAndSettle();
 
       // Trigger timer tick that only modifies (hh, mm, ss) in HomeContentState
-      final container = ProviderScope.containerOf(tester.element(find.byType(HomeBannerSection)));
-      final notifier = container.read(homeContentProvider.notifier) as TestHomeContentNotifier;
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(HomeBannerSection)),
+      );
+      final notifier = container.read(
+        homeContentProvider.notifier,
+      ) as TestHomeContentNotifier;
 
       notifier.tickTimer();
       await tester.pump();

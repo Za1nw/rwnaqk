@@ -15,6 +15,7 @@ import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/core/services/auth/auth_token_storage.dart';
 import 'package:rwnaqk_frontend/core/services/auth/models/auth_session_state.dart';
 import 'package:rwnaqk_frontend/core/services/firebase/firebase_app_check_service.dart';
+import 'package:rwnaqk_frontend/core/services/firebase/firebase_messaging_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rwnaqk_frontend/modules/cart/providers/cart_providers.dart';
 import 'package:rwnaqk_frontend/modules/checkout/providers/checkout_providers.dart';
@@ -396,7 +397,7 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
         fullName: 'مستخدم تجريبي',
         email: 'user@rawnaqk.com',
         mobile: '777000000',
-        emailVerifiedAt: DateTime.now(),
+        phoneVerifiedAt: DateTime.now(),
       );
       final nextGen = state.sessionGeneration + 1;
       state = state.copyWith(
@@ -421,22 +422,7 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
         return;
       }
 
-      final requiresVerification = customer.emailVerifiedAt == null;
       final nextGen = state.sessionGeneration + 1;
-
-      if (requiresVerification) {
-        state = state.copyWith(
-          status: AuthSessionStatus.emailVerificationRequired,
-          customer: customer,
-          sessionGeneration: nextGen,
-          isBootstrapping: false,
-        );
-        AppNav.offAllNamed(
-          AppRoutes.emailVerify,
-          arguments: <String, dynamic>{'email': customer.email},
-        );
-        return;
-      }
 
       state = state.copyWith(
         status: AuthSessionStatus.authenticated,
@@ -462,7 +448,9 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
     } on UnauthorizedException {
       await _clearSessionAndRedirectToLogin();
     } on AppCheckException catch (appCheckEx) {
-      debugPrint('[AuthSession] bootstrapSession App Check failure: $appCheckEx');
+      debugPrint(
+        '[AuthSession] bootstrapSession App Check failure: $appCheckEx',
+      );
       state = state.copyWith(
         status: AuthSessionStatus.appCheckFailed,
         errorMessage: appCheckEx.message,
@@ -486,7 +474,8 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
 
   /// إعادة محاولة الاتصال بالخادم والتحقق من الجلسة
   Future<bool> retryBootstrap() async {
-    final wasAppCheckFailed = state.isAppCheckFailed ||
+    final wasAppCheckFailed =
+        state.isAppCheckFailed ||
         (state.errorMessage?.contains('أمان التطبيق') ?? false);
     final wasGuest = _wasGuestBeforeAppCheckFailure;
 
@@ -568,22 +557,7 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
         return false;
       }
 
-      final requiresVerification = customer.emailVerifiedAt == null;
       final nextGen = state.sessionGeneration + 1;
-
-      if (requiresVerification) {
-        state = state.copyWith(
-          status: AuthSessionStatus.emailVerificationRequired,
-          customer: customer,
-          sessionGeneration: nextGen,
-          isBootstrapping: false,
-        );
-        AppNav.offAllNamed(
-          AppRoutes.emailVerify,
-          arguments: <String, dynamic>{'email': customer.email},
-        );
-        return false;
-      }
 
       state = state.copyWith(
         status: AuthSessionStatus.authenticated,
@@ -835,22 +809,7 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
         return null;
       }
 
-      final requiresVerification = customer.emailVerifiedAt == null;
       final nextGen = state.sessionGeneration + 1;
-
-      if (requiresVerification) {
-        state = state.copyWith(
-          status: AuthSessionStatus.emailVerificationRequired,
-          customer: customer,
-          sessionGeneration: nextGen,
-          isBootstrapping: false,
-        );
-        AppNav.offAllNamed(
-          AppRoutes.emailVerify,
-          arguments: <String, dynamic>{'email': customer.email},
-        );
-        return customer;
-      }
 
       // الانتقال إلى authenticated فقط بعد التحقق الناجح
       state = state.copyWith(
@@ -1208,6 +1167,28 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
 
     // 1. حذف التوكن من التخزين الآمن دون ابتلاع الخطأ (FIX-02-HOTFIX-02)
     // إذا فشل الحذف، نلقي CacheException فوراً ولا نعلن نجاح تسجيل الخروج أو إعادة التوجيه
+    await storage.clearToken();
+    await clearSession();
+
+    try {
+      onSessionTerminated?.call();
+    } catch (e) {
+      debugPrint('[AuthSession] Error in onSessionTerminated: $e');
+    }
+
+    _redirectOnLogout();
+  }
+
+  /// إنهاء وتنظيف الجلسة المحلية بالكامل بعد إتمام حذف الحساب
+  Future<void> terminateDeletedAccountSession() async {
+    final storage = ref.read(authTokenStorageProvider);
+
+    try {
+      await FirebaseMessagingService.instance.deleteToken();
+    } catch (e) {
+      debugPrint('[AuthSession] Error deleting FCM token on account deletion: $e');
+    }
+
     await storage.clearToken();
     await clearSession();
 

@@ -217,20 +217,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                               icon: Icons.fingerprint_rounded,
                               title: 'بيانات الحساب',
                               subtitle:
-                                  'أدخل بريدك الإلكتروني وكلمة المرور للمتابعة',
+                                  'أدخل رقم هاتفك اليمني وكلمة المرور للمتابعة',
                               isDark: isDark,
                             ),
                             const SizedBox(height: 18),
 
-                            // البريد الإلكتروني
+                            // رقم الهاتف اليمني
                             AppInputField(
-                              controller: notifier.emailController,
-                              label: Tk.loginEmailLabel.tr,
-                              hint: Tk.loginEmailHint.tr,
-                              prefixIcon: Icons.mail_outline_rounded,
-                              keyboardType: TextInputType.emailAddress,
+                              controller: notifier.phoneController,
+                              label: Tk.registerPhoneLabel.tr,
+                              hint: '77xxxxxxx',
+                              prefixIcon: Icons.phone_android_rounded,
+                              prefixText: '+967 ',
+                              keyboardType: TextInputType.phone,
                               textInputAction: TextInputAction.next,
-                              validator: AppValidators.email,
+                              validator: AppValidators.yemenPhone,
                             ),
                             const SizedBox(height: 14),
 

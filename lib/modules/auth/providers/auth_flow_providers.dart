@@ -21,7 +21,8 @@ import 'package:rwnaqk_frontend/routes/app_routes.dart';
 // ==========================================
 
 void _navigateAfterSuccessfulAuth({Map<String, dynamic>? initialArgs}) {
-  final currentArgs = initialArgs ??
+  final currentArgs =
+      initialArgs ??
       (AppNav.currentArguments is Map<String, dynamic>
           ? AppNav.currentArguments as Map<String, dynamic>
           : null);
@@ -41,7 +42,9 @@ void _navigateAfterSuccessfulAuth({Map<String, dynamic>? initialArgs}) {
 String? _sanitizeReturnRoute(String? route) {
   if (route == null || route.isEmpty) return null;
 
-  if (route.contains('://') || route.startsWith('//') || route.startsWith('javascript:')) {
+  if (route.contains('://') ||
+      route.startsWith('//') ||
+      route.startsWith('javascript:')) {
     return null;
   }
 
@@ -84,7 +87,7 @@ String? _sanitizeReturnRoute(String? route) {
 
 class LoginFormState {
   const LoginFormState({
-    this.email = '',
+    this.phone = '',
     this.password = '',
     this.isLoading = false,
     this.isBiometricLoading = false,
@@ -92,7 +95,7 @@ class LoginFormState {
     this.errorMessage,
   });
 
-  final String email;
+  final String phone;
   final String password;
   final bool isLoading;
   final bool isBiometricLoading;
@@ -100,7 +103,7 @@ class LoginFormState {
   final String? errorMessage;
 
   LoginFormState copyWith({
-    String? email,
+    String? phone,
     String? password,
     bool? isLoading,
     bool? isBiometricLoading,
@@ -108,7 +111,7 @@ class LoginFormState {
     String? errorMessage,
   }) {
     return LoginFormState(
-      email: email ?? this.email,
+      phone: phone ?? this.phone,
       password: password ?? this.password,
       isLoading: isLoading ?? this.isLoading,
       isBiometricLoading: isBiometricLoading ?? this.isBiometricLoading,
@@ -118,18 +121,19 @@ class LoginFormState {
   }
 }
 
-final loginFormProvider =
-    NotifierProvider<LoginFormNotifier, LoginFormState>(LoginFormNotifier.new);
+final loginFormProvider = NotifierProvider<LoginFormNotifier, LoginFormState>(
+  LoginFormNotifier.new,
+);
 
 class LoginFormNotifier extends Notifier<LoginFormState> {
-  final emailController = TextEditingController();
+  final phoneController = TextEditingController();
   final passwordController = TextEditingController();
   final formKey = GlobalKey<FormState>();
 
   @override
   LoginFormState build() {
     ref.onDispose(() {
-      emailController.dispose();
+      phoneController.dispose();
       passwordController.dispose();
     });
     return const LoginFormState();
@@ -143,7 +147,7 @@ class LoginFormNotifier extends Notifier<LoginFormState> {
     AppNav.toNamed(
       AppRoutes.forgot,
       arguments: <String, dynamic>{
-        AppRouteArgs.target: emailController.text.trim(),
+        AppRouteArgs.target: phoneController.text.trim(),
       },
     );
   }
@@ -158,11 +162,11 @@ class LoginFormNotifier extends Notifier<LoginFormState> {
     state = state.copyWith(isLoading: true, errorMessage: null);
 
     try {
-      final email = emailController.text.trim();
+      final phone = phoneController.text.trim();
       final password = passwordController.text;
 
       final loginService = ref.read(loginServiceProvider);
-      final result = await loginService.login(email: email, password: password);
+      final result = await loginService.login(phone: phone, password: password);
 
       if (result.isBanned || result.customer?.isBanned == true) {
         return;
@@ -172,39 +176,42 @@ class LoginFormNotifier extends Notifier<LoginFormState> {
         final currentArgs = (AppNav.currentArguments is Map<String, dynamic>)
             ? AppNav.currentArguments as Map<String, dynamic>
             : null;
-        final rawReturnRoute = currentArgs?[AppRouteArgs.returnRoute] as String?;
+        final rawReturnRoute =
+            currentArgs?[AppRouteArgs.returnRoute] as String?;
         final returnArgs = currentArgs?[AppRouteArgs.returnArgs];
         final safeReturnRoute = _sanitizeReturnRoute(rawReturnRoute);
 
         AppNav.toNamed(
           AppRoutes.twoFactorChallenge,
           arguments: <String, dynamic>{
-            AppRouteArgs.loginEmail: email,
+            AppRouteArgs.loginPhone: phone,
             AppRouteArgs.loginPassword: password,
-            AppRouteArgs.target: email,
+            AppRouteArgs.target: phone,
             if (safeReturnRoute != null) ...{
               AppRouteArgs.returnRoute: safeReturnRoute,
             },
-            if (returnArgs != null) ...{
-              AppRouteArgs.returnArgs: returnArgs,
-            },
+            if (returnArgs != null) ...{AppRouteArgs.returnArgs: returnArgs},
           },
         );
         return;
       }
 
-      if (result.requiresEmailVerification) {
-        if (result.token == null || result.token!.trim().isEmpty) {
-          throw StateError('لم يُرجع الخادم رمز جلسة لتأكيد البريد الإلكتروني');
+      if (result.requiresPhoneVerification) {
+        final challengeId = result.challengeId;
+        final customerId = result.customerId;
+        if (challengeId == null || customerId == null) {
+          throw const FormatException(
+            'بيانات التحقق من الهاتف ناقصة من الخادم',
+          );
         }
-        await ref.read(authSessionProvider.notifier).startSession(
-              accessToken: result.token!,
-              customerPayload: result.customer,
-              emailVerificationRequired: true,
-            );
         AppNav.offAllNamed(
-          AppRoutes.emailVerify,
-          arguments: <String, dynamic>{'email': email},
+          AppRoutes.otp,
+          arguments: <String, dynamic>{
+            AppRouteArgs.target: phone,
+            AppRouteArgs.otpFlow: OtpFlow.phoneVerification.name,
+            AppRouteArgs.challengeId: challengeId,
+            AppRouteArgs.customerId: customerId,
+          },
         );
         return;
       }
@@ -213,7 +220,7 @@ class LoginFormNotifier extends Notifier<LoginFormState> {
         final bioService = ref.read(biometricAuthServiceProvider);
         await bioService.saveBiometricSession(
           token: result.token!,
-          email: email,
+          email: phone,
         );
       }
 
@@ -255,8 +262,7 @@ class LoginFormNotifier extends Notifier<LoginFormState> {
       if (savedToken == null || savedToken.isEmpty) {
         if (AppEnv.enableMockData) {
           final authenticated = await bioService.authenticate(
-            reason:
-                'يرجى تأكيد بصمة الإصبع أو قفل الهاتف لتسجيل الدخول السريع إلى رَوْنَقُك',
+            reason: 'يرجى تأكيد بصمة الإصبع أو قفل الهاتف لتسجيل الدخول السريع إلى رَوْنَقُك',
           );
           if (!authenticated) return;
           ref.read(authSessionProvider.notifier).enterGuestMode();
@@ -272,8 +278,7 @@ class LoginFormNotifier extends Notifier<LoginFormState> {
 
       // 3. طلب تأكيد البصمة أو رمز قفل الهاتف من نظام التشغيل
       final authenticated = await bioService.authenticate(
-        reason:
-            'يرجى تأكيد بصمة الإصبع أو قفل الهاتف لتسجيل الدخول السريع إلى رَوْنَقُك',
+        reason: 'يرجى تأكيد بصمة الإصبع أو قفل الهاتف لتسجيل الدخول السريع إلى رَوْنَقُك',
       );
 
       if (!authenticated) {
@@ -294,20 +299,23 @@ class LoginFormNotifier extends Notifier<LoginFormState> {
           return;
         }
 
-        ref.read(authSessionProvider.notifier).startSession(
-              accessToken: savedToken,
-              customerPayload: customer,
-            );
+        ref
+            .read(authSessionProvider.notifier)
+            .startSession(accessToken: savedToken, customerPayload: customer);
         AppNav.offAllNamed(AppRoutes.main);
         return;
       } catch (e, st) {
-        debugPrint('[LoginFormNotifier] Error restoring biometric session token: $e\n$st');
+        debugPrint(
+          '[LoginFormNotifier] Error restoring biometric session token: $e\n$st',
+        );
         await storage.clearToken();
-        AppNotifier.error('انتهت صلاحية جلسة البصمة المحفوظة، يرجى تسجيل الدخول بكلمة المرور مجدداً.');
+        AppNotifier.error(
+          'انتهت صلاحية جلسة البصمة المحفوظة، يرجى تسجيل الدخول بكلمة المرور مجدداً.',
+        );
       }
 
       // 6. إذا قام المستخدم بكتابة بيانات الحساب
-      final inputEmail = emailController.text.trim();
+      final inputEmail = phoneController.text.trim();
       final inputPassword = passwordController.text;
       if (inputEmail.isNotEmpty && inputPassword.isNotEmpty) {
         await login();
@@ -335,15 +343,27 @@ class LoginFormNotifier extends Notifier<LoginFormState> {
   }
 
   void loginWithGoogle() {
-    AppNotifier.info(Tk.loginWithGoogle.tr, isKey: false, title: Tk.commonSocial.tr);
+    AppNotifier.info(
+      Tk.loginWithGoogle.tr,
+      isKey: false,
+      title: Tk.commonSocial.tr,
+    );
   }
 
   void loginWithApple() {
-    AppNotifier.info(Tk.loginWithApple.tr, isKey: false, title: Tk.commonSocial.tr);
+    AppNotifier.info(
+      Tk.loginWithApple.tr,
+      isKey: false,
+      title: Tk.commonSocial.tr,
+    );
   }
 
   void loginWithFacebook() {
-    AppNotifier.info(Tk.loginWithFacebook.tr, isKey: false, title: Tk.commonSocial.tr);
+    AppNotifier.info(
+      Tk.loginWithFacebook.tr,
+      isKey: false,
+      title: Tk.commonSocial.tr,
+    );
   }
 }
 
@@ -401,8 +421,8 @@ class RegisterFormState {
 
 final registerFormProvider =
     NotifierProvider<RegisterFormNotifier, RegisterFormState>(
-  RegisterFormNotifier.new,
-);
+      RegisterFormNotifier.new,
+    );
 
 class RegisterFormNotifier extends Notifier<RegisterFormState> {
   GlobalKey<FormState> formKey = GlobalKey<FormState>();
@@ -442,18 +462,17 @@ class RegisterFormNotifier extends Notifier<RegisterFormState> {
   }
 
   Future<void> _loadGovernorates() async {
-    try {
-      final registerService = ref.read(registerServiceProvider);
-      await registerService.loadGovernorates();
-      final list = List<String>.from(registerService.governorates);
-      if (list.isNotEmpty) {
-        state = state.copyWith(
-          governorates: list,
-          selectedGovernorate:
-              state.selectedGovernorate ?? registerService.defaultGovernorate(),
-        );
-      }
-    } catch (_) {}
+    final registerService = ref.read(registerServiceProvider);
+    await registerService.loadGovernorates();
+    if (!ref.mounted) return;
+    final list = List<String>.from(registerService.governorates);
+    if (list.isNotEmpty) {
+      state = state.copyWith(
+        governorates: list,
+        selectedGovernorate:
+            state.selectedGovernorate ?? registerService.defaultGovernorate(),
+      );
+    }
   }
 
   void selectGovernorate(String? val) {
@@ -489,7 +508,9 @@ class RegisterFormNotifier extends Notifier<RegisterFormState> {
     final activeKey = key ?? formKey;
     state = state.copyWith(fieldErrors: const {}, errorMessage: null);
     final isValid = activeKey.currentState?.validate() ?? false;
-    final canProceed = ref.read(registerServiceProvider).canRegister(
+    final canProceed = ref
+        .read(registerServiceProvider)
+        .canRegister(
           isFormValid: isValid,
           gender: state.selectedGender,
           governorate: state.selectedGovernorate,
@@ -529,10 +550,22 @@ class RegisterFormNotifier extends Notifier<RegisterFormState> {
         return;
       }
 
-      if (result.requiresEmailVerification) {
+      if (result.requiresPhoneVerification) {
+        final challengeId = result.challengeId;
+        final customerId = result.customerId;
+        if (challengeId == null || customerId == null) {
+          throw const FormatException(
+            'بيانات التحقق من الهاتف ناقصة من الخادم',
+          );
+        }
         AppNav.offAllNamed(
-          AppRoutes.emailVerify,
-          arguments: <String, dynamic>{'email': emailController.text.trim()},
+          AppRoutes.otp,
+          arguments: <String, dynamic>{
+            AppRouteArgs.target: phoneController.text.trim(),
+            AppRouteArgs.otpFlow: OtpFlow.phoneVerification.name,
+            AppRouteArgs.challengeId: challengeId,
+            AppRouteArgs.customerId: customerId,
+          },
         );
         return;
       }
@@ -540,7 +573,8 @@ class RegisterFormNotifier extends Notifier<RegisterFormState> {
       AppNav.offAllNamed(AppRoutes.main);
     } catch (error, stackTrace) {
       debugPrint(
-          '[RegisterFormNotifier] register error (${error.runtimeType}): $error\n$stackTrace');
+        '[RegisterFormNotifier] register error (${error.runtimeType}): $error\n$stackTrace',
+      );
       final parsedErrors = _extractFieldErrors(error);
       if (parsedErrors.isNotEmpty) {
         state = state.copyWith(fieldErrors: parsedErrors, errorMessage: null);
@@ -590,9 +624,12 @@ class RegisterFormNotifier extends Notifier<RegisterFormState> {
 
 class ForgotPasswordFlowState {
   const ForgotPasswordFlowState({
-    this.method = RecoveryMethod.email,
+    this.method = RecoveryMethod.sms,
+    this.flow = OtpFlow.forgotPassword,
     this.target = '',
     this.otp = '',
+    this.challengeId = '',
+    this.customerId,
     this.isLoading = false,
     this.obscurePassword = true,
     this.obscureConfirm = true,
@@ -600,8 +637,11 @@ class ForgotPasswordFlowState {
   });
 
   final RecoveryMethod method;
+  final OtpFlow flow;
   final String target;
   final String otp;
+  final String challengeId;
+  final int? customerId;
   final bool isLoading;
   final bool obscurePassword;
   final bool obscureConfirm;
@@ -609,8 +649,11 @@ class ForgotPasswordFlowState {
 
   ForgotPasswordFlowState copyWith({
     RecoveryMethod? method,
+    OtpFlow? flow,
     String? target,
     String? otp,
+    String? challengeId,
+    int? customerId,
     bool? isLoading,
     bool? obscurePassword,
     bool? obscureConfirm,
@@ -618,8 +661,11 @@ class ForgotPasswordFlowState {
   }) {
     return ForgotPasswordFlowState(
       method: method ?? this.method,
+      flow: flow ?? this.flow,
       target: target ?? this.target,
       otp: otp ?? this.otp,
+      challengeId: challengeId ?? this.challengeId,
+      customerId: customerId ?? this.customerId,
       isLoading: isLoading ?? this.isLoading,
       obscurePassword: obscurePassword ?? this.obscurePassword,
       obscureConfirm: obscureConfirm ?? this.obscureConfirm,
@@ -630,11 +676,11 @@ class ForgotPasswordFlowState {
 
 final forgotPasswordFlowProvider =
     NotifierProvider<ForgotPasswordFlowNotifier, ForgotPasswordFlowState>(
-  ForgotPasswordFlowNotifier.new,
-);
+      ForgotPasswordFlowNotifier.new,
+    );
 
 class ForgotPasswordFlowNotifier extends Notifier<ForgotPasswordFlowState> {
-  final emailController = TextEditingController();
+  final phoneController = TextEditingController();
   final passwordController = TextEditingController();
   final confirmPasswordController = TextEditingController();
   final resetFormKey = GlobalKey<FormState>();
@@ -642,7 +688,7 @@ class ForgotPasswordFlowNotifier extends Notifier<ForgotPasswordFlowState> {
   @override
   ForgotPasswordFlowState build() {
     ref.onDispose(() {
-      emailController.dispose();
+      phoneController.dispose();
       passwordController.dispose();
       confirmPasswordController.dispose();
     });
@@ -653,9 +699,17 @@ class ForgotPasswordFlowNotifier extends Notifier<ForgotPasswordFlowState> {
     state = state.copyWith(method: method);
   }
 
+  void setFlow(OtpFlow flow) {
+    state = state.copyWith(flow: flow);
+  }
+
+  void setChallenge({required String challengeId, int? customerId}) {
+    state = state.copyWith(challengeId: challengeId, customerId: customerId);
+  }
+
   void setTarget(String target) {
     state = state.copyWith(target: target);
-    emailController.text = target;
+    phoneController.text = target;
   }
 
   void setOtp(String code) {
@@ -671,22 +725,24 @@ class ForgotPasswordFlowNotifier extends Notifier<ForgotPasswordFlowState> {
   }
 
   Future<void> sendCode() async {
-    final target = emailController.text.trim();
+    final target = phoneController.text.trim();
     if (target.isEmpty) {
-      AppNotifier.warning(Tk.loginEmailRequired);
+      AppNotifier.warning(Tk.registerPhoneRequired);
       return;
     }
 
     state = state.copyWith(isLoading: true, target: target);
     try {
-      final service = ref.read(forgotPasswordServiceProvider);
-      await service.sendPasswordResetLink(email: target);
+      await _requestOtpForCurrentFlow(target);
       AppNotifier.success(Tk.fpVerifySent);
       AppNav.toNamed(
         AppRoutes.otp,
         arguments: <String, dynamic>{
           AppRouteArgs.target: target,
-          'method': state.method.name,
+          AppRouteArgs.otpFlow: state.flow.name,
+          AppRouteArgs.challengeId: state.challengeId,
+          if (state.customerId != null)
+            AppRouteArgs.customerId: state.customerId,
         },
       );
     } catch (error) {
@@ -694,6 +750,39 @@ class ForgotPasswordFlowNotifier extends Notifier<ForgotPasswordFlowState> {
     } finally {
       state = state.copyWith(isLoading: false);
     }
+  }
+
+  Future<bool> resendCode() async {
+    if (state.isLoading || state.target.trim().isEmpty) return false;
+    state = state.copyWith(isLoading: true);
+    try {
+      await _requestOtpForCurrentFlow(state.target.trim());
+      AppNotifier.success(Tk.fpVerifySent);
+      return true;
+    } catch (error) {
+      AppNotifier.errorFrom(error);
+      return false;
+    } finally {
+      state = state.copyWith(isLoading: false);
+    }
+  }
+
+  Future<void> _requestOtpForCurrentFlow(String phone) async {
+    if (state.flow == OtpFlow.phoneVerification) {
+      final customerId = state.customerId;
+      if (customerId == null) {
+        throw const FormatException('بيانات التسجيل غير مكتملة. ابدأ التسجيل من جديد.');
+      }
+      final challenge = await ref
+          .read(authRepositoryProvider)
+          .resendRegistrationOtp(phone: phone, customerId: customerId);
+      state = state.copyWith(challengeId: challenge.challengeId);
+      return;
+    }
+    final challenge = await ref
+        .read(forgotPasswordServiceProvider)
+        .requestPasswordReset(phone: phone);
+    state = state.copyWith(challengeId: challenge.challengeId);
   }
 
   Future<void> verifyOtp(String code) async {
@@ -706,17 +795,34 @@ class ForgotPasswordFlowNotifier extends Notifier<ForgotPasswordFlowState> {
 
     state = state.copyWith(isLoading: true, otp: code);
     try {
-      final service = ref.read(forgotPasswordServiceProvider);
-      await service.verifyPasswordResetCode(
-        email: state.target,
-        code: code,
-      );
+      if (state.flow == OtpFlow.phoneVerification) {
+        final customerId = state.customerId;
+        if (customerId == null || state.challengeId.isEmpty) {
+          throw const FormatException(
+            'بيانات تحدي التحقق ناقصة. اطلب رمزًا جديدًا.',
+          );
+        }
+        final result = await ref
+            .read(loginServiceProvider)
+            .verifyRegistrationPhone(
+              phone: state.target,
+              customerId: customerId,
+              challengeId: state.challengeId,
+              code: code,
+            );
+        if (!result.isSuccess) {
+          throw StateError(result.message ?? 'تعذر التحقق من رقم الهاتف.');
+        }
+        AppNav.offAllNamed(AppRoutes.main);
+        return;
+      }
 
       AppNav.toNamed(
         AppRoutes.reset,
         arguments: <String, dynamic>{
           AppRouteArgs.target: state.target,
           'code': code,
+          AppRouteArgs.challengeId: state.challengeId,
         },
       );
     } catch (error) {
@@ -726,13 +832,18 @@ class ForgotPasswordFlowNotifier extends Notifier<ForgotPasswordFlowState> {
     }
   }
 
-  Future<void> resetPassword({required String code, GlobalKey<FormState>? key}) async {
+  Future<void> resetPassword({
+    required String code,
+    GlobalKey<FormState>? key,
+  }) async {
     final activeKey = key ?? resetFormKey;
     final isValid = activeKey.currentState?.validate() ?? false;
     final pwd = passwordController.text;
     final confirm = confirmPasswordController.text;
 
-    final canProceed = ref.read(forgotPasswordServiceProvider).canSaveNewPassword(
+    final canProceed = ref
+        .read(forgotPasswordServiceProvider)
+        .canSaveNewPassword(
           isFormValid: isValid,
           password: pwd,
           confirmPassword: confirm,
@@ -742,12 +853,14 @@ class ForgotPasswordFlowNotifier extends Notifier<ForgotPasswordFlowState> {
 
     state = state.copyWith(isLoading: true);
     try {
-      final repo = ref.read(authRepositoryProvider);
-      await repo.resetPassword(
-        email: state.target,
-        token: code,
-        password: pwd,
-      );
+      await ref
+          .read(forgotPasswordServiceProvider)
+          .resetPassword(
+            phone: state.target,
+            challengeId: state.challengeId,
+            code: code,
+            password: pwd,
+          );
       AppNotifier.success(Tk.fpDone);
       AppNav.offAllNamed(AppRoutes.login);
     } catch (error) {
@@ -755,33 +868,6 @@ class ForgotPasswordFlowNotifier extends Notifier<ForgotPasswordFlowState> {
     } finally {
       state = state.copyWith(isLoading: false);
     }
-  }
-
-  Map<String, String> _extractFieldErrors(Object error) {
-    if (error is ValidationException) {
-      final result = <String, String>{};
-      for (final entry in error.errors.entries) {
-        if (entry.value.isNotEmpty) {
-          result[entry.key] = entry.value.first;
-        }
-      }
-      return result;
-    }
-    if (error is! DioException) return const {};
-    final data = error.response?.data;
-    if (data is! Map || data['errors'] is! Map) return const {};
-    final rawErrors = data['errors'] as Map;
-    final result = <String, String>{};
-    for (final entry in rawErrors.entries) {
-      final key = entry.key.toString();
-      final val = entry.value;
-      if (val is List && val.isNotEmpty) {
-        result[key] = val.first.toString();
-      } else if (val != null) {
-        result[key] = val.toString();
-      }
-    }
-    return result;
   }
 }
 
@@ -806,8 +892,9 @@ class TwoFactorChallengeState {
   final bool hasError;
   final int errorTicks;
 
-  bool get canSubmit =>
-      showRecoveryInput ? recoveryCode.trim().isNotEmpty : code.trim().length == 6;
+  bool get canSubmit => showRecoveryInput
+      ? recoveryCode.trim().isNotEmpty
+      : code.trim().length == 6;
 
   TwoFactorChallengeState copyWith({
     bool? isLoading,
@@ -830,11 +917,10 @@ class TwoFactorChallengeState {
 
 final twoFactorChallengeFlowProvider =
     NotifierProvider<TwoFactorChallengeFlowNotifier, TwoFactorChallengeState>(
-  TwoFactorChallengeFlowNotifier.new,
-);
+      TwoFactorChallengeFlowNotifier.new,
+    );
 
-class TwoFactorChallengeFlowNotifier
-    extends Notifier<TwoFactorChallengeState> {
+class TwoFactorChallengeFlowNotifier extends Notifier<TwoFactorChallengeState> {
   @override
   TwoFactorChallengeState build() => const TwoFactorChallengeState();
 
@@ -868,12 +954,12 @@ class TwoFactorChallengeFlowNotifier
   }
 
   Future<void> submit({
-    required String loginEmail,
+    required String loginPhone,
     required String loginPassword,
   }) async {
     if (state.isLoading || !state.canSubmit) return;
 
-    if (loginEmail.isEmpty || loginPassword.isEmpty) {
+    if (loginPhone.isEmpty || loginPassword.isEmpty) {
       AppNotifier.error(Tk.loginInvalidCredentials);
       AppNav.offAllNamed(AppRoutes.login);
       return;
@@ -883,7 +969,7 @@ class TwoFactorChallengeFlowNotifier
     try {
       final loginService = ref.read(loginServiceProvider);
       final result = await loginService.login(
-        email: loginEmail,
+        phone: loginPhone,
         password: loginPassword,
         code: state.showRecoveryInput ? null : state.code,
         recoveryCode: state.showRecoveryInput ? state.recoveryCode : null,
@@ -898,10 +984,20 @@ class TwoFactorChallengeFlowNotifier
         return;
       }
 
-      if (result.requiresEmailVerification) {
+      if (result.requiresPhoneVerification) {
+        if (result.challengeId == null || result.customerId == null) {
+          throw const FormatException(
+            'بيانات التحقق من الهاتف ناقصة من الخادم',
+          );
+        }
         AppNav.offAllNamed(
-          AppRoutes.emailVerify,
-          arguments: <String, dynamic>{'email': loginEmail},
+          AppRoutes.otp,
+          arguments: <String, dynamic>{
+            AppRouteArgs.target: loginPhone,
+            AppRouteArgs.otpFlow: OtpFlow.phoneVerification.name,
+            AppRouteArgs.challengeId: result.challengeId,
+            AppRouteArgs.customerId: result.customerId,
+          },
         );
         return;
       }
@@ -911,47 +1007,24 @@ class TwoFactorChallengeFlowNotifier
           final bioService = ref.read(biometricAuthServiceProvider);
           await bioService.saveBiometricSession(
             token: result.token!,
-            email: loginEmail,
+            email: loginPhone,
           );
-        } catch (_) {}
+        } catch (error, stackTrace) {
+          debugPrint(
+            '[TwoFactorChallenge] Biometric token save failed: $error\n$stackTrace',
+          );
+          AppNotifier.warning(
+            'تم تسجيل الدخول، لكن لم نتمكن من حفظ الدخول بالبصمة.',
+          );
+        }
       }
 
       _navigateAfterSuccessfulAuth();
     } catch (error) {
       AppNotifier.errorFrom(error);
-      state = state.copyWith(
-        hasError: true,
-        errorTicks: state.errorTicks + 1,
-      );
+      state = state.copyWith(hasError: true, errorTicks: state.errorTicks + 1);
     } finally {
       state = state.copyWith(isLoading: false);
     }
-  }
-
-  Map<String, String> _extractFieldErrors(Object error) {
-    if (error is ValidationException) {
-      final result = <String, String>{};
-      for (final entry in error.errors.entries) {
-        if (entry.value.isNotEmpty) {
-          result[entry.key] = entry.value.first;
-        }
-      }
-      return result;
-    }
-    if (error is! DioException) return const {};
-    final data = error.response?.data;
-    if (data is! Map || data['errors'] is! Map) return const {};
-    final rawErrors = data['errors'] as Map;
-    final result = <String, String>{};
-    for (final entry in rawErrors.entries) {
-      final key = entry.key.toString();
-      final val = entry.value;
-      if (val is List && val.isNotEmpty) {
-        result[key] = val.first.toString();
-      } else if (val != null) {
-        result[key] = val.toString();
-      }
-    }
-    return result;
   }
 }

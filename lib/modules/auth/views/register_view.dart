@@ -44,7 +44,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
     if (configuredUri != null && configuredUri.hasScheme) {
       final isSecureScheme = configuredUri.scheme == 'https';
       final isDebugHttp =
-          configuredUri.scheme == 'http' && !kReleaseMode && !AppEnv.isProduction;
+          configuredUri.scheme == 'http' &&
+          !kReleaseMode &&
+          !AppEnv.isProduction;
       if (!isSecureScheme && !isDebugHttp) {
         throw FormatException('Unsupported legal page URL scheme.');
       }
@@ -84,13 +86,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
       parent: _animController,
       curve: Curves.easeOutCubic,
     );
-    _slideAnim = Tween<Offset>(
-      begin: const Offset(0, 0.04),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(
-      parent: _animController,
-      curve: Curves.easeOutCubic,
-    ));
+    _slideAnim = Tween<Offset>(begin: const Offset(0, 0.04), end: Offset.zero)
+        .animate(
+          CurvedAnimation(parent: _animController, curve: Curves.easeOutCubic),
+        );
 
     _animController.forward();
   }
@@ -247,8 +246,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                   context,
                                   icon: Icons.badge_outlined,
                                   title: 'البيانات الشخصية والاتصال',
-                                  subtitle:
-                                      'الاسم، البريد الإلكتروني، والهاتف والموقع',
+                                  subtitle: 'رقم الهاتف أساسي للتحقق، والبريد الإلكتروني اختياري',
                                   isDark: isDark,
                                 ),
                                 const SizedBox(height: 16),
@@ -283,9 +281,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                     if (serverErr != null) return serverErr;
                                     final requiredError =
                                         AppValidators.required(
-                                      v,
-                                      Tk.registerLastNameRequired.tr,
-                                    );
+                                          v,
+                                          Tk.registerLastNameRequired.tr,
+                                        );
                                     if (requiredError != null) {
                                       return requiredError;
                                     }
@@ -304,7 +302,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                 ),
                                 const SizedBox(height: 12),
 
-                                // البريد الإلكتروني (أولاً كمعرف الحساب الرئيسي)
+                                // البريد الإلكتروني اختياري، ولا يستخدم للتحقق أو الدخول
                                 AppInputField(
                                   controller: notifier.emailController,
                                   label: Tk.registerEmailLabel.tr,
@@ -313,11 +311,12 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                   keyboardType: TextInputType.emailAddress,
                                   textInputAction: TextInputAction.next,
                                   validator: (v) {
-                                    final serverErr = state.fieldErrors['email'];
+                                    final serverErr =
+                                        state.fieldErrors['email'];
                                     if (serverErr != null) return serverErr;
+                                    if ((v ?? '').trim().isEmpty) return null;
                                     return AppValidators.email(
                                       v,
-                                      requiredMsg: Tk.registerEmailRequired.tr,
                                       invalidMsg: Tk.registerEmailInvalid.tr,
                                     );
                                   },
@@ -328,12 +327,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                 AppInputField(
                                   controller: notifier.phoneController,
                                   label: Tk.registerPhoneLabel.tr,
-                                  hint: Tk.registerPhoneHint.tr,
+                                  hint: '77xxxxxxx',
                                   prefixIcon: Icons.phone_android_rounded,
+                                  prefixText: '+967 ',
                                   keyboardType: TextInputType.phone,
                                   textInputAction: TextInputAction.next,
                                   validator: (v) {
-                                    final serverErr = state.fieldErrors['phone'];
+                                    final serverErr =
+                                        state.fieldErrors['phone'];
                                     if (serverErr != null) return serverErr;
                                     return AppValidators.phone(v);
                                   },
@@ -360,9 +361,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                   onChanged: notifier.selectGovernorate,
                                   validator: (v) =>
                                       AppValidators.requiredSelection(
-                                    v,
-                                    Tk.registerGovernorateRequired.tr,
-                                  ),
+                                        v,
+                                        Tk.registerGovernorateRequired.tr,
+                                      ),
                                 ),
                               ],
                             ),
@@ -382,8 +383,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                   context,
                                   icon: Icons.shield_outlined,
                                   title: 'الأمان وكلمة المرور',
-                                  subtitle:
-                                      'أنشئ كلمة مرور قوية لحماية حسابك',
+                                  subtitle: 'أنشئ كلمة مرور قوية لحماية حسابك',
                                   isDark: isDark,
                                 ),
                                 const SizedBox(height: 16),
@@ -439,12 +439,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                   },
                                   validator: (v) =>
                                       AppValidators.confirmPassword(
-                                    v,
-                                    notifier.passwordController.text,
-                                    requiredMsg:
-                                        Tk.registerConfirmPasswordRequired.tr,
-                                    mismatchMsg: Tk.registerPasswordMismatch.tr,
-                                  ),
+                                        v,
+                                        notifier.passwordController.text,
+                                        requiredMsg: Tk
+                                            .registerConfirmPasswordRequired
+                                            .tr,
+                                        mismatchMsg:
+                                            Tk.registerPasswordMismatch.tr,
+                                      ),
                                 ),
 
                                 // مؤشر تطابق كلمتي المرور
@@ -531,10 +533,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                         style: OutlinedButton.styleFrom(
                           foregroundColor: context.mutedForeground,
                           side: BorderSide(
-                            color: (isDark
-                                    ? AppColors.borderDark
-                                    : AppColors.borderLight)
-                                .withValues(alpha: 0.8),
+                            color:
+                                (isDark
+                                        ? AppColors.borderDark
+                                        : AppColors.borderLight)
+                                    .withValues(alpha: 0.8),
                             width: 1,
                           ),
                           shape: RoundedRectangleBorder(
@@ -600,8 +603,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                 Icon(
                   Icons.wc_rounded,
                   size: 16,
-                  color:
-                      hasError ? context.destructive : context.mutedForeground,
+                  color: hasError
+                      ? context.destructive
+                      : context.mutedForeground,
                 ),
                 const SizedBox(width: 6),
                 Text(
@@ -705,14 +709,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
     final borderColor = isSelected
         ? activeColor
         : (hasError
-            ? context.destructive.withValues(alpha: 0.7)
-            : (isDark ? AppColors.borderDark : AppColors.borderLight));
+              ? context.destructive.withValues(alpha: 0.7)
+              : (isDark ? AppColors.borderDark : AppColors.borderLight));
 
     final bgColor = isSelected
         ? activeColor.withValues(alpha: isDark ? 0.22 : 0.08)
         : (isDark
-            ? Colors.white.withValues(alpha: 0.03)
-            : context.muted.withValues(alpha: 0.25));
+              ? Colors.white.withValues(alpha: 0.03)
+              : context.muted.withValues(alpha: 0.25));
 
     return InkWell(
       onTap: onTap,
@@ -723,10 +727,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
         decoration: BoxDecoration(
           color: bgColor,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: borderColor,
-            width: isSelected ? 1.6 : 1.0,
-          ),
+          border: Border.all(color: borderColor, width: isSelected ? 1.6 : 1.0),
           boxShadow: isSelected
               ? [
                   BoxShadow(
@@ -746,8 +747,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                 color: isSelected
                     ? activeColor.withValues(alpha: isDark ? 0.3 : 0.15)
                     : (isDark
-                        ? Colors.white.withValues(alpha: 0.05)
-                        : Colors.white),
+                          ? Colors.white.withValues(alpha: 0.05)
+                          : Colors.white),
                 borderRadius: BorderRadius.circular(9),
                 border: Border.all(
                   color: isSelected
@@ -772,8 +773,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                     label,
                     style: AppTextTheme.cairo(
                       fontSize: 13,
-                      fontWeight:
-                          isSelected ? FontWeight.w800 : FontWeight.w600,
+                      fontWeight: isSelected
+                          ? FontWeight.w800
+                          : FontWeight.w600,
                       color: isSelected ? activeColor : context.foreground,
                     ),
                   ),
@@ -831,11 +833,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
               width: 1,
             ),
           ),
-          child: Icon(
-            icon,
-            size: 18,
-            color: context.primary,
-          ),
+          child: Icon(icon, size: 18, color: context.primary),
         ),
         const SizedBox(width: 10),
         Expanded(
@@ -957,10 +955,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
       decoration: BoxDecoration(
         color: matchBg,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: matchColor.withValues(alpha: 0.3),
-          width: 1,
-        ),
+        border: Border.all(color: matchColor.withValues(alpha: 0.3), width: 1),
       ),
       child: Row(
         children: [
@@ -1036,8 +1031,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                     color: isAgreed
                         ? activeColor
                         : (isDark
-                            ? AppColors.borderDark
-                            : AppColors.borderLight),
+                              ? AppColors.borderDark
+                              : AppColors.borderLight),
                     width: 1.6,
                   ),
                   boxShadow: isAgreed
@@ -1086,14 +1081,15 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                             padding: const EdgeInsets.symmetric(vertical: 2),
                             child: Text(
                               Tk.registerTermsLink.tr,
-                              style: AppTextTheme.cairo(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w800,
-                                color: activeColor,
-                              ).copyWith(
-                                decoration: TextDecoration.underline,
-                                decorationColor: activeColor,
-                              ),
+                              style:
+                                  AppTextTheme.cairo(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: activeColor,
+                                  ).copyWith(
+                                    decoration: TextDecoration.underline,
+                                    decorationColor: activeColor,
+                                  ),
                             ),
                           ),
                         ),
@@ -1104,14 +1100,15 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                             padding: const EdgeInsets.symmetric(vertical: 2),
                             child: Text(
                               Tk.registerPrivacyLink.tr,
-                              style: AppTextTheme.cairo(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w800,
-                                color: activeColor,
-                              ).copyWith(
-                                decoration: TextDecoration.underline,
-                                decorationColor: activeColor,
-                              ),
+                              style:
+                                  AppTextTheme.cairo(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: activeColor,
+                                  ).copyWith(
+                                    decoration: TextDecoration.underline,
+                                    decorationColor: activeColor,
+                                  ),
                             ),
                           ),
                         ),

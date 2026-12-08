@@ -681,6 +681,18 @@ class _CustomerAddressEditorScreenState
   }
 
   Future<void> _submit() async {
+    if (_selectedGovernorate == null &&
+        widget.initialAddress?.governorateId == null) {
+      if (_isSheetMinimized) {
+        setState(() => _isSheetMinimized = false);
+      }
+      AppToast.warning(
+        'يرجى اختيار المحافظة',
+        title: 'بيانات ناقصة',
+      );
+      return;
+    }
+
     final addressText = _addressCtrl.text.trim();
     if (addressText.isEmpty) {
       if (_isSheetMinimized) {
@@ -710,7 +722,7 @@ class _CustomerAddressEditorScreenState
       city: govName,
       postcode: distName,
       governorateId: _selectedGovernorate?.id ?? widget.initialAddress?.governorateId,
-      districtId: _selectedDistrict?.id ?? widget.initialAddress?.districtId,
+      districtId: null,
       latitude: _targetPosition.latitude,
       longitude: _targetPosition.longitude,
       contactName: _contactNameCtrl.text.trim().isNotEmpty
@@ -1681,69 +1693,8 @@ class _CustomerAddressEditorScreenState
                       },
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: AppSelectField<GeoLookupItem>(
-                      label: 'المديرية (اختياري)',
-                      hint: 'تلقائي من الخريطة',
-                      value: _selectedDistrict,
-                      items: districts,
-                      prefixIcon: Icons.holiday_village_rounded,
-                      itemLabel: (item) => item.name,
-                      onChanged: (val) {
-                        setState(() => _selectedDistrict = val);
-                      },
-                    ),
-                  ),
                 ],
               ),
-              const SizedBox(height: 8),
-              Container(
-                width: double.infinity,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: _selectedGovernorate != null
-                      ? const Color(0xFF10B981).withValues(alpha: 0.10)
-                      : const Color(0xFFF59E0B).withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: _selectedGovernorate != null
-                        ? const Color(0xFF10B981).withValues(alpha: 0.35)
-                        : const Color(0xFFF59E0B).withValues(alpha: 0.35),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      _selectedGovernorate != null
-                          ? Icons.verified_rounded
-                          : Icons.info_outline_rounded,
-                      size: 16,
-                      color: _selectedGovernorate != null
-                          ? const Color(0xFF10B981)
-                          : const Color(0xFFF59E0B),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        _selectedGovernorate != null
-                            ? 'ضمن النطاق (${_selectedGovernorate!.name}) — لا يلزم تحديد المديرية'
-                            : 'اختر المحافظة أو حدد الموقع على الخريطة (خارج النطاق يُعامل كطلب شحن خاص)',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          fontFamily: 'Cairo',
-                          color: _selectedGovernorate != null
-                              ? const Color(0xFF047857)
-                              : const Color(0xFFB45309),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
               const SizedBox(height: 10),
 
               // 2. تفاصيل الشارع والحي

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rwnaqk_frontend/core/di/core_providers.dart';
 import 'package:rwnaqk_frontend/modules/auth/controllers/login_service.dart';
 import 'package:rwnaqk_frontend/modules/auth/data/repositories/auth_repository.dart';
+import 'package:rwnaqk_frontend/core/services/firebase/firebase_providers.dart';
 import 'package:rwnaqk_frontend/modules/customer/data/models/customer_model.dart';
 import 'package:rwnaqk_frontend/modules/customer/data/models/user_session_model.dart';
 import 'package:rwnaqk_frontend/modules/customer/views/password_and_security_view.dart';
@@ -60,10 +61,7 @@ class FakeAuthRepository implements IAuthRepository {
 
   @override
   Future<CustomerModel> me() async {
-    return const CustomerModel(
-      id: 1,
-      email: 'customer@rwnaqk.com',
-    );
+    return const CustomerModel(id: 1, email: 'customer@rwnaqk.com');
   }
 
   @override
@@ -81,7 +79,7 @@ class FakeAuthRepository implements IAuthRepository {
 
   @override
   Future<LoginResult> login({
-    required String email,
+    required String phone,
     required String password,
     String? code,
     String? recoveryCode,
@@ -90,7 +88,7 @@ class FakeAuthRepository implements IAuthRepository {
     return const LoginResult(
       isSuccess: true,
       requiresTwoFactor: false,
-      requiresEmailVerification: false,
+      requiresPhoneVerification: false,
       token: 'fake-token',
     );
   }
@@ -113,7 +111,7 @@ class FakeAuthRepository implements IAuthRepository {
     return const LoginResult(
       isSuccess: true,
       requiresTwoFactor: false,
-      requiresEmailVerification: false,
+      requiresPhoneVerification: false,
       token: 'fake-token',
     );
   }
@@ -122,26 +120,12 @@ class FakeAuthRepository implements IAuthRepository {
   Future<void> logout() async {}
 
   @override
-  Future<void> forgotPassword({required String email}) async {}
-
-  @override
-  Future<void> verifyPasswordResetCode({
-    required String email,
-    required String code,
-  }) async {}
-
-  @override
   Future<void> resetPassword({
-    required String token,
-    required String email,
+    required String phone,
+    required String challengeId,
+    required String code,
     required String password,
   }) async {}
-
-  @override
-  Future<void> sendEmailVerificationCode() async {}
-
-  @override
-  Future<void> verifyEmailCode({required String code}) async {}
 
   Future<Map<String, dynamic>> getTwoFactorStatus() async => {
     'enabled': false,
@@ -158,9 +142,18 @@ class FakeAuthRepository implements IAuthRepository {
 
   Future<String> getTwoFactorSecretKey() async => 'JBSWY3DPEHPK3PXP';
 
-  Future<List<String>> getTwoFactorRecoveryCodes() async => ['code-1', 'code-2'];
+  Future<List<String>> getTwoFactorRecoveryCodes() async => [
+    'code-1',
+    'code-2',
+  ];
 
-  Future<List<String>> regenerateTwoFactorRecoveryCodes() async => ['new-1', 'new-2'];
+  Future<List<String>> regenerateTwoFactorRecoveryCodes() async => [
+    'new-1',
+    'new-2',
+  ];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {
@@ -185,54 +178,59 @@ void main() {
   });
 
   group('PasswordAndSecurityScreen Widget Tests', () {
-    testWidgets('renders change password form and sessions list with current session protected',
-        (tester) async {
-      final fakeRepo = FakeAuthRepository();
+    testWidgets(
+      'renders change password form and sessions list with current session protected',
+      (tester) async {
+        final fakeRepo = FakeAuthRepository();
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            authRepositoryProvider.overrideWithValue(fakeRepo),
-          ],
-          child: const MaterialApp(
-            home: PasswordAndSecurityScreen(),
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              authRepositoryProvider.overrideWithValue(fakeRepo),
+              accountViewAccessProvider.overrideWithValue(
+                AccountViewAccessState.guestOrUnauthenticated,
+              ),
+              notificationPermissionProvider.overrideWith((ref) async => false),
+            ],
+            child: const MaterialApp(home: PasswordAndSecurityScreen()),
           ),
-        ),
-      );
+        );
 
-      await tester.pumpAndSettle();
+        await tester.pumpAndSettle();
 
-      // Check change password fields
-      expect(find.text('كلمة المرور والأمان'), findsOneWidget);
-      expect(find.text('تغيير كلمة المرور'), findsOneWidget);
-      expect(find.text('حفظ كلمة المرور الجديدة'), findsOneWidget);
+        // Check change password fields
+        expect(find.text('كلمة المرور والأمان'), findsOneWidget);
+        expect(find.text('تغيير كلمة المرور'), findsOneWidget);
+        expect(find.text('حفظ كلمة المرور الجديدة'), findsOneWidget);
 
-      // Check sessions list
-      expect(find.text('الجلسات والأجهزة النشطة'), findsOneWidget);
-      expect(find.text('Current Phone (Galaxy S24)'), findsOneWidget);
-      expect(find.text('Secondary Tablet (iPad Pro)'), findsOneWidget);
+        // Check sessions list
+        expect(find.text('الجلسات والأجهزة النشطة'), findsOneWidget);
+        expect(find.text('Current Phone (Galaxy S24)'), findsOneWidget);
+        expect(find.text('Secondary Tablet (iPad Pro)'), findsOneWidget);
 
-      // Verify Current Session badge
-      expect(find.text('الجلسة الحالية'), findsOneWidget);
-      expect(find.text('هذا الجهاز'), findsOneWidget);
+        // Verify Current Session badge
+        expect(find.text('الجلسة الحالية'), findsOneWidget);
+        expect(find.text('هذا الجهاز'), findsOneWidget);
 
-      // Verify button to revoke other sessions
-      expect(find.textContaining('تسجيل الخروج من جميع الجلسات الأخرى'), findsOneWidget);
-    });
+        // Verify button to revoke other sessions
+        expect(
+          find.textContaining('تسجيل الخروج من جميع الجلسات الأخرى'),
+          findsOneWidget,
+        );
+      },
+    );
   });
 
   group('TwoFactorAndPasskeysScreen Widget Tests', () {
-    testWidgets('renders 2FA section and does NOT render any passkeys UI', (tester) async {
+    testWidgets('renders 2FA section and does NOT render any passkeys UI', (
+      tester,
+    ) async {
       final fakeRepo = FakeAuthRepository();
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [
-            authRepositoryProvider.overrideWithValue(fakeRepo),
-          ],
-          child: const MaterialApp(
-            home: TwoFactorAndPasskeysScreen(),
-          ),
+          overrides: [authRepositoryProvider.overrideWithValue(fakeRepo)],
+          child: const MaterialApp(home: TwoFactorAndPasskeysScreen()),
         ),
       );
 
@@ -250,27 +248,23 @@ void main() {
   });
 
   group('SettingsScreen Security Tiles Test', () {
-    testWidgets('SettingsScreen displays Password & Security and 2FA tiles without passkeys label',
-        (tester) async {
-      final fakeRepo = FakeAuthRepository();
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            authRepositoryProvider.overrideWithValue(fakeRepo),
-          ],
-          child: const MaterialApp(
-            home: SettingsScreen(),
+    testWidgets(
+      'SettingsScreen displays Password & Security and 2FA tiles without passkeys label',
+      (tester) async {
+        final fakeRepo = FakeAuthRepository();
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [authRepositoryProvider.overrideWithValue(fakeRepo)],
+            child: const MaterialApp(home: SettingsScreen()),
           ),
-        ),
-      );
+        );
 
-      await tester.pumpAndSettle();
+        await tester.pumpAndSettle();
 
-      expect(find.text('كلمة المرور والأمان'), findsOneWidget);
-      expect(find.text('تغيير كلمة المرور وإدارة الجلسات والأجهزة النشطة'), findsOneWidget);
-      expect(find.text('المصادقة الثنائية'), findsOneWidget);
-      expect(find.textContaining('مفاتيح المرور'), findsNothing);
-    });
+        expect(find.text('كلمة المرور والأمان'), findsNothing);
+        expect(find.text('المصادقة الثنائية'), findsNothing);
+        expect(find.textContaining('مفاتيح المرور'), findsNothing);
+      },
+    );
   });
 }

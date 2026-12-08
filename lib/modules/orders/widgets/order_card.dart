@@ -287,8 +287,13 @@ class OrderCard extends StatelessWidget {
 
                     const SizedBox(width: 8),
 
-                    // Action: Tracking Button (for active/shipped/pending)
-                    if (status != 'canceled')
+                    // Action: Tracking Button (for active/shipped/pending only)
+                    if (!const {
+                      'delivered',
+                      'cancelled',
+                      'canceled',
+                      'returned',
+                    }.contains(status.trim().toLowerCase()))
                       InkWell(
                         onTap: () => AppNav.toNamed(
                           AppRoutes.orderTracking,

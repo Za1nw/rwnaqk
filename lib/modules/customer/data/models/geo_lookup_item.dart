@@ -31,6 +31,17 @@ class GeoLookupItem {
   final String? code;
   final int? parentId;
 
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GeoLookupItem &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name;
+
+  @override
+  int get hashCode => Object.hash(id, name);
+
   static int _parseInt(dynamic value) {
     if (value is int) return value;
     return int.tryParse(value?.toString() ?? '') ?? 0;

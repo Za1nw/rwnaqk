@@ -10,8 +10,8 @@ import 'package:rwnaqk_frontend/core/utils/app_money_utils.dart';
 import 'package:rwnaqk_frontend/core/utils/app_order_utils.dart';
 import 'package:rwnaqk_frontend/core/widgets/app_button.dart';
 import 'package:rwnaqk_frontend/core/widgets/common/app_back_header.dart';
+import 'package:rwnaqk_frontend/core/utils/app_notifier.dart';
 import 'package:rwnaqk_frontend/core/widgets/dialogs/review_dialog.dart';
-import 'package:rwnaqk_frontend/core/widgets/feedback/app_toast.dart';
 import 'package:rwnaqk_frontend/modules/orders/controllers/orders_service.dart';
 import 'package:rwnaqk_frontend/modules/orders/data/models/order_details_model.dart';
 import 'package:rwnaqk_frontend/modules/orders/data/models/order_model.dart';
@@ -56,8 +56,12 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
     final target = args is OrderModel
         ? args
         : (args is String
-            ? ref.read(ordersProvider).orders.where((o) => o.id == args).firstOrNull
-            : null);
+              ? ref
+                    .read(ordersProvider)
+                    .orders
+                    .where((o) => o.id == args)
+                    .firstOrNull
+              : null);
     if (target != null) {
       _requestedDetails = true;
       WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -102,10 +106,7 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
     if (!mounted) return;
     setState(() => _isBusyAction = false);
     if (ok) {
-      AppToast.success(
-        Tk.ordersCancelSuccess.tr,
-        title: Tk.commonDone.tr,
-      );
+      AppToast.success(Tk.ordersCancelSuccess.tr, title: Tk.commonDone.tr);
     } else {
       AppToast.error(
         ref.read(ordersProvider).errorMessage ?? Tk.ordersCancelError.tr,
@@ -145,7 +146,10 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
     } catch (e) {
       if (mounted) {
         setState(() => _isBusyAction = false);
-        AppToast.error('تعذر اختيار صورة الإيصال: $e', title: Tk.commonError.tr);
+        AppToast.error(
+          'تعذر اختيار صورة الإيصال: $e',
+          title: Tk.commonError.tr,
+        );
       }
     }
   }
@@ -199,6 +203,12 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
 
     final service = OrdersService();
     final details = service.buildOrderDetails(order);
+    final canTrackOrder = !const {
+      'delivered',
+      'cancelled',
+      'canceled',
+      'returned',
+    }.contains(order.status.trim().toLowerCase());
 
     return Scaffold(
       backgroundColor: context.background,
@@ -210,8 +220,10 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
               title: Tk.ordersDetailsTitle.tr,
               onBack: AppNav.back,
               trailingIcon: Icons.local_shipping_outlined,
-              onTrailingTap: () =>
-                  AppNav.toNamed(AppRoutes.orderTracking, arguments: order),
+              onTrailingTap: canTrackOrder
+                  ? () =>
+                        AppNav.toNamed(AppRoutes.orderTracking, arguments: order)
+                  : null,
             ),
             const SizedBox(height: 12),
             if (_isLoadingDetails)
@@ -228,7 +240,8 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
               ),
               const SizedBox(height: 12),
             ],
-            if (details.isReceiptRejected || details.isAwaitingReceiptUpload) ...[
+            if (details.isReceiptRejected ||
+                details.isAwaitingReceiptUpload) ...[
               _ReceiptActionCard(
                 details: details,
                 isBusy: _isBusyAction,
@@ -247,7 +260,20 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
               deliveryPhone: order.deliveryPhone,
             ),
             const SizedBox(height: 12),
-            OrderDetailsItemsCard(items: details.items),
+            OrderDetailsItemsCard(
+              items: details.items,
+              onReviewItem: order.status.trim().toLowerCase() == 'delivered'
+                  ? (item) {
+                      ReviewDialog.show(
+                        context,
+                        title: 'تقييم ${item.title}',
+                        onSubmit: (rating, comment) {
+                          AppNotifier.success('تم إرسال تقييمك بنجاح');
+                        },
+                      );
+                    }
+                  : null,
+            ),
             const SizedBox(height: 12),
             OrderDetailsInfoCard(
               title: Tk.ordersDetailsDeliveryInfo.tr,
@@ -302,38 +328,24 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
             OrderDetailsSummaryCard(
               subtotal: details.subtotal,
               discountAmount: details.discountAmount,
+              productDiscountAmount: details.productDiscountAmount,
               shippingFee: details.shippingFee,
               total: details.total,
             ),
-            if (order.status == "delivered") ...[
-              const SizedBox(height: 16),
-              AppButton(
-                text: "تقييم المنتجات",
-                icon: Icons.star_rate_rounded,
-                onPressed: () async {
-                  for (final item in details.items) {
-                    await showDialog(
-                      context: context,
-                      builder: (_) => ReviewDialog(
-                        title: "تقييم ${item.title}",
-                        onSubmit: (rating, comment) {
-                          Navigator.of(context).pop();
-                        },
-                      ),
-                    );
-                  }
-                },
-              ),
-              const SizedBox(height: 16),
-            ] else ...[
-              if (AppOrderUtils.canCancel(order.status) && !details.isFeeProposed) ...[
+            if (order.status.trim().toLowerCase() != 'delivered') ...[
+              if (AppOrderUtils.canCancel(order.status) &&
+                  !details.isFeeProposed) ...[
                 const SizedBox(height: 12),
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
-                    onPressed:
-                        _isBusyAction ? null : () => _handleCancelOrder(order),
-                    icon: const Icon(Icons.close_rounded, color: Color(0xFFDC2626)),
+                    onPressed: _isBusyAction
+                        ? null
+                        : () => _handleCancelOrder(order),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      color: Color(0xFFDC2626),
+                    ),
                     label: Text(
                       Tk.ordersActionCancel.tr,
                       style: const TextStyle(
@@ -352,13 +364,15 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
                   ),
                 ),
               ],
-              const SizedBox(height: 16),
-              AppButton(
-                text: Tk.ordersDetailsTrackOrder.tr,
-                icon: Icons.local_shipping_outlined,
-                onPressed: () =>
-                    AppNav.toNamed(AppRoutes.orderTracking, arguments: order),
-              ),
+              if (canTrackOrder) ...[
+                const SizedBox(height: 16),
+                AppButton(
+                  text: Tk.ordersDetailsTrackOrder.tr,
+                  icon: Icons.local_shipping_outlined,
+                  onPressed: () =>
+                      AppNav.toNamed(AppRoutes.orderTracking, arguments: order),
+                ),
+              ],
             ],
           ],
         ),
@@ -505,7 +519,9 @@ class _ReceiptActionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = context.isDark;
     final isRejected = details.isReceiptRejected;
-    final accent = isRejected ? const Color(0xFFEF4444) : const Color(0xFFD97706);
+    final accent = isRejected
+        ? const Color(0xFFEF4444)
+        : const Color(0xFFD97706);
 
     return Container(
       padding: const EdgeInsets.all(14),

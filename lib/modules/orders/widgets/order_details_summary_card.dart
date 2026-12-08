@@ -9,6 +9,7 @@ class OrderDetailsSummaryCard extends StatelessWidget {
   final double subtotal;
   final double shippingFee;
   final double discountAmount;
+  final double productDiscountAmount;
   final double total;
 
   const OrderDetailsSummaryCard({
@@ -16,6 +17,7 @@ class OrderDetailsSummaryCard extends StatelessWidget {
     required this.subtotal,
     required this.shippingFee,
     this.discountAmount = 0.0,
+    this.productDiscountAmount = 0.0,
     required this.total,
   });
 
@@ -52,6 +54,15 @@ class OrderDetailsSummaryCard extends StatelessWidget {
             value: AppMoneyUtils.riyal(subtotal),
             isDark: isDark,
           ),
+          if (productDiscountAmount > 0) ...[
+            const SizedBox(height: 8),
+            _SummaryRow(
+              label: 'خصم المنتجات',
+              value: '- ${AppMoneyUtils.riyal(productDiscountAmount)}',
+              isHighlight: true,
+              isDark: isDark,
+            ),
+          ],
           if (discountAmount > 0) ...[
             const SizedBox(height: 8),
             _SummaryRow(

@@ -23,6 +23,5 @@ final registerServiceProvider = Provider<RegisterService>((ref) {
 /// مزود خدمة استعادة كلمة المرور [ForgotPasswordService]
 final forgotPasswordServiceProvider = Provider<ForgotPasswordService>((ref) {
   final repo = ref.watch(authRepositoryProvider);
-  final sessionNotifier = ref.watch(authSessionProvider.notifier);
-  return ForgotPasswordService(repo, sessionNotifier);
+  return ForgotPasswordService(repo);
 });

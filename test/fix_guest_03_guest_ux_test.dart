@@ -7,6 +7,7 @@ import 'package:rwnaqk_frontend/core/di/core_providers.dart';
 import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
 import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/core/services/auth/auth_token_storage.dart';
+import 'package:rwnaqk_frontend/core/services/firebase/firebase_app_check_service.dart';
 import 'package:rwnaqk_frontend/core/widgets/dialogs/guest_auth_prompt_dialog.dart';
 import 'package:rwnaqk_frontend/modules/cart/providers/cart_providers.dart';
 import 'package:rwnaqk_frontend/modules/cart/views/cart_view.dart';
@@ -29,6 +30,8 @@ import 'package:rwnaqk_frontend/routes/app_route_args.dart';
 import 'package:rwnaqk_frontend/routes/app_router.dart';
 import 'package:rwnaqk_frontend/routes/app_routes.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'helpers/passing_app_check_service.dart';
 
 class StubOrdersRepository implements IOrdersRepository {
   int getOrdersCallCount = 0;
@@ -256,6 +259,7 @@ void main() {
   late StubProductsRepository stubProductsRepo;
 
   setUp(() async {
+    FirebaseAppCheckService.instance = PassingAppCheckService();
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     stubOrdersRepo = StubOrdersRepository();

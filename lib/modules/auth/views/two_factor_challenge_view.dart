@@ -41,7 +41,7 @@ class _TwoFactorChallengeScreenState
   final TextEditingController _recoveryController = TextEditingController();
   Timer? _autoSubmitTimer;
 
-  String _loginEmail = '';
+  String _loginPhone = '';
   String _loginPassword = '';
 
   @override
@@ -57,30 +57,27 @@ class _TwoFactorChallengeScreenState
       parent: _animController,
       curve: Curves.easeOutCubic,
     );
-    _slideAnim = Tween<Offset>(
-      begin: const Offset(0, 0.05),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(
-      parent: _animController,
-      curve: Curves.easeOutCubic,
-    ));
+    _slideAnim = Tween<Offset>(begin: const Offset(0, 0.05), end: Offset.zero)
+        .animate(
+          CurvedAnimation(parent: _animController, curve: Curves.easeOutCubic),
+        );
 
     // 2. أنيميشن الهزة الفيزيائية عند إدخال رمز خطأ (Damped Harmonic Shake)
     _shakeController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 460),
     );
-    _shakeAnim = TweenSequence<double>([
-      TweenSequenceItem(tween: Tween(begin: 0.0, end: -12.0), weight: 1),
-      TweenSequenceItem(tween: Tween(begin: -12.0, end: 12.0), weight: 2),
-      TweenSequenceItem(tween: Tween(begin: 12.0, end: -9.0), weight: 2),
-      TweenSequenceItem(tween: Tween(begin: -9.0, end: 9.0), weight: 2),
-      TweenSequenceItem(tween: Tween(begin: 9.0, end: -5.0), weight: 2),
-      TweenSequenceItem(tween: Tween(begin: -5.0, end: 0.0), weight: 1),
-    ]).animate(CurvedAnimation(
-      parent: _shakeController,
-      curve: Curves.easeInOut,
-    ));
+    _shakeAnim =
+        TweenSequence<double>([
+          TweenSequenceItem(tween: Tween(begin: 0.0, end: -12.0), weight: 1),
+          TweenSequenceItem(tween: Tween(begin: -12.0, end: 12.0), weight: 2),
+          TweenSequenceItem(tween: Tween(begin: 12.0, end: -9.0), weight: 2),
+          TweenSequenceItem(tween: Tween(begin: -9.0, end: 9.0), weight: 2),
+          TweenSequenceItem(tween: Tween(begin: 9.0, end: -5.0), weight: 2),
+          TweenSequenceItem(tween: Tween(begin: -5.0, end: 0.0), weight: 1),
+        ]).animate(
+          CurvedAnimation(parent: _shakeController, curve: Curves.easeInOut),
+        );
 
     _animController.forward();
   }
@@ -90,16 +87,16 @@ class _TwoFactorChallengeScreenState
     super.didChangeDependencies();
     final args = ModalRoute.of(context)?.settings.arguments;
     if (args is Map) {
-      _loginEmail = (args[AppRouteArgs.loginEmail] ??
-              args[AppRouteArgs.target] ??
-              args['email'] ??
-              '')
-          .toString()
-          .trim();
-      _loginPassword = (args[AppRouteArgs.loginPassword] ??
-              args['password'] ??
-              '')
-          .toString();
+      _loginPhone =
+          (args[AppRouteArgs.loginPhone] ??
+                  args[AppRouteArgs.target] ??
+                  args['email'] ??
+                  '')
+              .toString()
+              .trim();
+      _loginPassword =
+          (args[AppRouteArgs.loginPassword] ?? args['password'] ?? '')
+              .toString();
     }
   }
 
@@ -123,10 +120,9 @@ class _TwoFactorChallengeScreenState
       _autoSubmitTimer?.cancel();
       _autoSubmitTimer = Timer(const Duration(milliseconds: 250), () {
         if (mounted) {
-          ref.read(twoFactorChallengeFlowProvider.notifier).submit(
-                loginEmail: _loginEmail,
-                loginPassword: _loginPassword,
-              );
+          ref
+              .read(twoFactorChallengeFlowProvider.notifier)
+              .submit(loginPhone: _loginPhone, loginPassword: _loginPassword);
         }
       });
     }
@@ -142,8 +138,10 @@ class _TwoFactorChallengeScreenState
   @override
   Widget build(BuildContext context) {
     // الاستماع لأي خطأ في المصادقة لإطلاق الهزة والاهتزاز اللمسي تلقائياً
-    ref.listen<TwoFactorChallengeState>(twoFactorChallengeFlowProvider,
-        (previous, next) {
+    ref.listen<TwoFactorChallengeState>(twoFactorChallengeFlowProvider, (
+      previous,
+      next,
+    ) {
       if (next.hasError &&
           (previous == null || previous.errorTicks != next.errorTicks)) {
         _triggerShake();
@@ -169,7 +167,12 @@ class _TwoFactorChallengeScreenState
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     // 1. أيقونة الحماية الملكية المضيئة
-                    _buildHeroIcon(context, isDark, recoveryMode, state.hasError),
+                    _buildHeroIcon(
+                      context,
+                      isDark,
+                      recoveryMode,
+                      state.hasError,
+                    ),
                     const SizedBox(height: 20),
 
                     // 2. العنوان الرئيسي والوصف الإرشادي
@@ -201,8 +204,8 @@ class _TwoFactorChallengeScreenState
                     const SizedBox(height: 14),
 
                     // 3. كبسولة البريد الإلكتروني الأنيقة
-                    if (_loginEmail.isNotEmpty)
-                      _buildRecipientCapsule(context, _loginEmail, isDark),
+                    if (_loginPhone.isNotEmpty)
+                      _buildRecipientCapsule(context, _loginPhone, isDark),
                     const SizedBox(height: 32),
 
                     // 4. منطقة الإدخال مع انميشن الهزة (Shake Animation)
@@ -279,9 +282,9 @@ class _TwoFactorChallengeScreenState
                       onPressed: state.isLoading || !state.canSubmit
                           ? null
                           : () => notifier.submit(
-                                loginEmail: _loginEmail,
-                                loginPassword: _loginPassword,
-                              ),
+                              loginPhone: _loginPhone,
+                              loginPassword: _loginPassword,
+                            ),
                     ),
                     const SizedBox(height: 16),
 
@@ -355,11 +358,11 @@ class _TwoFactorChallengeScreenState
           end: Alignment.bottomRight,
           colors: hasError
               ? (isDark
-                  ? [const Color(0xFF380C14), const Color(0xFF1B070A)]
-                  : [Colors.white, const Color(0xFFFFF0F2)])
+                    ? [const Color(0xFF380C14), const Color(0xFF1B070A)]
+                    : [Colors.white, const Color(0xFFFFF0F2)])
               : (isDark
-                  ? [const Color(0xFF380C23), const Color(0xFF1B0713)]
-                  : [Colors.white, AppColors.burgundy50]),
+                    ? [const Color(0xFF380C23), const Color(0xFF1B0713)]
+                    : [Colors.white, AppColors.burgundy50]),
         ),
         border: Border.all(
           color: activeColor.withValues(alpha: hasError ? 0.45 : 0.28),
@@ -368,7 +371,9 @@ class _TwoFactorChallengeScreenState
         boxShadow: [
           BoxShadow(
             color: activeColor.withValues(
-              alpha: isDark ? (hasError ? 0.32 : 0.22) : (hasError ? 0.18 : 0.10),
+              alpha: isDark
+                  ? (hasError ? 0.32 : 0.22)
+                  : (hasError ? 0.18 : 0.10),
             ),
             blurRadius: 22,
             spreadRadius: 1,
@@ -409,11 +414,7 @@ class _TwoFactorChallengeScreenState
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            Icons.alternate_email_rounded,
-            size: 14,
-            color: context.primary,
-          ),
+          Icon(Icons.alternate_email_rounded, size: 14, color: context.primary),
           const SizedBox(width: 8),
           Directionality(
             textDirection: TextDirection.ltr,
@@ -451,10 +452,7 @@ class _TwoFactorChallengeScreenState
       decoration: BoxDecoration(
         color: bgColor,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: borderColor,
-          width: hasError ? 2.0 : 1.2,
-        ),
+        border: Border.all(color: borderColor, width: hasError ? 2.0 : 1.2),
         boxShadow: [
           BoxShadow(
             color: hasError
@@ -474,7 +472,7 @@ class _TwoFactorChallengeScreenState
         onSubmitted: (_) {
           if (state.canSubmit) {
             notifier.submit(
-              loginEmail: _loginEmail,
+              loginPhone: _loginPhone,
               loginPassword: _loginPassword,
             );
           }
@@ -545,8 +543,10 @@ class _LuxurySplitOtpGridState extends State<_LuxurySplitOtpGrid>
   static const String _arabicIndicDigits = '٠١٢٣٤٥٦٧٨٩';
   static const String _easternArabicDigits = '۰۱۲۳۴۵۶۷۸۹';
 
-  final List<TextEditingController> _controllers =
-      List.generate(_cellCount, (_) => TextEditingController());
+  final List<TextEditingController> _controllers = List.generate(
+    _cellCount,
+    (_) => TextEditingController(),
+  );
   final List<FocusNode> _focusNodes = [];
   final List<int> _pulseTicks = List.filled(_cellCount, 0);
 
@@ -740,22 +740,22 @@ class _LuxurySplitOtpGridState extends State<_LuxurySplitOtpGrid>
     final Color borderColor = hasError
         ? context.destructive
         : (isFocused
-            ? context.primary
-            : (hasValue
-                ? context.primary.withValues(alpha: 0.6)
-                : (isDark
-                    ? const Color(0xFF3B1E32)
-                    : const Color(0xFFE5D5DE))));
+              ? context.primary
+              : (hasValue
+                    ? context.primary.withValues(alpha: 0.6)
+                    : (isDark
+                          ? const Color(0xFF3B1E32)
+                          : const Color(0xFFE5D5DE))));
 
     final Color bgColor = hasError
         ? (isDark ? const Color(0xFF2E0D12) : const Color(0xFFFFF0F2))
         : (isFocused
-            ? (isDark ? const Color(0xFF2E1225) : const Color(0xFFFFF7FB))
-            : (hasValue
-                ? (isDark ? AppColors.surfaceDark : Colors.white)
-                : (isDark
-                    ? const Color(0xFF1B0B18)
-                    : const Color(0xFFFCF8FA))));
+              ? (isDark ? const Color(0xFF2E1225) : const Color(0xFFFFF7FB))
+              : (hasValue
+                    ? (isDark ? AppColors.surfaceDark : Colors.white)
+                    : (isDark
+                          ? const Color(0xFF1B0B18)
+                          : const Color(0xFFFCF8FA))));
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 180),
@@ -778,24 +778,24 @@ class _LuxurySplitOtpGridState extends State<_LuxurySplitOtpGrid>
                 ),
               ]
             : (isFocused
-                ? [
-                    BoxShadow(
-                      color: context.primary.withValues(alpha: 0.24),
-                      blurRadius: 16,
-                      offset: const Offset(0, 4),
-                    ),
-                  ]
-                : (hasValue
-                    ? [
-                        BoxShadow(
-                          color: Colors.black.withValues(
-                            alpha: isDark ? 0.28 : 0.05,
-                          ),
-                          blurRadius: 10,
-                          offset: const Offset(0, 3),
-                        ),
-                      ]
-                    : null)),
+                  ? [
+                      BoxShadow(
+                        color: context.primary.withValues(alpha: 0.24),
+                        blurRadius: 16,
+                        offset: const Offset(0, 4),
+                      ),
+                    ]
+                  : (hasValue
+                        ? [
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: isDark ? 0.28 : 0.05,
+                              ),
+                              blurRadius: 10,
+                              offset: const Offset(0, 3),
+                            ),
+                          ]
+                        : null)),
       ),
       child: Stack(
         alignment: Alignment.center,
@@ -898,8 +898,10 @@ class _LuxurySplitOtpGridState extends State<_LuxurySplitOtpGrid>
         final gap = availableWidth < 350 ? 5.0 : 7.0;
         const middleExtra = 10.0;
         final totalGaps = (4 * gap) + middleExtra;
-        final boxWidth =
-            ((availableWidth - totalGaps) / _cellCount).clamp(38.0, 48.0);
+        final boxWidth = ((availableWidth - totalGaps) / _cellCount).clamp(
+          38.0,
+          48.0,
+        );
         final boxHeight = (boxWidth * 1.25).clamp(48.0, 60.0);
 
         return Row(

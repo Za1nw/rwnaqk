@@ -1,7 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rwnaqk_frontend/core/di/core_providers.dart';
-import 'package:rwnaqk_frontend/core/errors/exceptions.dart' show CacheException;
+import 'package:rwnaqk_frontend/core/errors/exceptions.dart'
+    show CacheException;
 import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
 import 'package:rwnaqk_frontend/core/network/api_exceptions.dart';
 import 'package:rwnaqk_frontend/core/services/auth/auth_token_storage.dart';
@@ -50,7 +51,7 @@ class TrackingAuthRepo implements IAuthRepository {
 
   @override
   Future<LoginResult> login({
-    required String email,
+    required String phone,
     required String password,
     String? code,
     String? recoveryCode,
@@ -59,16 +60,24 @@ class TrackingAuthRepo implements IAuthRepository {
     return LoginResult(
       isSuccess: true,
       requiresTwoFactor: false,
-      requiresEmailVerification: false,
+      requiresPhoneVerification: false,
       token: 'auth_jwt_123',
-      customer: const CustomerModel(id: 11, fullName: 'عميل أولي', email: 'first@test.com'),
+      customer: const CustomerModel(
+        id: 11,
+        fullName: 'عميل أولي',
+        email: 'first@test.com',
+      ),
     );
   }
 
   @override
   Future<CustomerModel> me() async {
     return meResult ??
-        const CustomerModel(id: 22, fullName: 'عميل مسترد', email: 'recovered@test.com');
+        const CustomerModel(
+          id: 22,
+          fullName: 'عميل مسترد',
+          email: 'recovered@test.com',
+        );
   }
 
   @override
@@ -105,8 +114,15 @@ void main() {
       final sessionNotifier = container.read(authSessionProvider.notifier);
 
       // 1. Client A logs in
-      const clientA = CustomerModel(id: 100, fullName: 'العميل أ', email: 'a@test.com');
-      await sessionNotifier.startSession(accessToken: 'token_A', customerPayload: clientA);
+      const clientA = CustomerModel(
+        id: 100,
+        fullName: 'العميل أ',
+        email: 'a@test.com',
+      );
+      await sessionNotifier.startSession(
+        accessToken: 'token_A',
+        customerPayload: clientA,
+      );
 
       final ordersStateA = container.read(ordersProvider);
       final addressesStateA = container.read(addressesProvider);
@@ -114,8 +130,15 @@ void main() {
       expect(addressesStateA.activeUserId, equals('100'));
 
       // 2. Client B logs in (Account Boundary triggered)
-      const clientB = CustomerModel(id: 200, fullName: 'العميل ب', email: 'b@test.com');
-      await sessionNotifier.startSession(accessToken: 'token_B', customerPayload: clientB);
+      const clientB = CustomerModel(
+        id: 200,
+        fullName: 'العميل ب',
+        email: 'b@test.com',
+      );
+      await sessionNotifier.startSession(
+        accessToken: 'token_B',
+        customerPayload: clientB,
+      );
 
       // SEC-03 VERIFICATION:
       // Orders and Addresses must be associated with Client B ('200'), NOT wiped back to null!
@@ -138,8 +161,15 @@ void main() {
 
       final sessionNotifier = container.read(authSessionProvider.notifier);
 
-      const client = CustomerModel(id: 300, fullName: 'العميل ج', email: 'c@test.com');
-      await sessionNotifier.startSession(accessToken: 'token_C', customerPayload: client);
+      const client = CustomerModel(
+        id: 300,
+        fullName: 'العميل ج',
+        email: 'c@test.com',
+      );
+      await sessionNotifier.startSession(
+        accessToken: 'token_C',
+        customerPayload: client,
+      );
 
       expect(container.read(ordersProvider).activeUserId, equals('300'));
 
@@ -152,36 +182,36 @@ void main() {
   });
 
   group('Package B: SEC-04 & SEC-07 Token Authoritative Write & Stale Guard Tests', () {
-    test('startSession does not duplicate token write if token is already stored', () async {
-      final storage = CountingTokenStorage()..token = 'existing_identical_token';
+    test(
+      'startSession does not duplicate token write if token is already stored',
+      () async {
+        final storage = CountingTokenStorage()
+          ..token = 'existing_identical_token';
 
-      final container = ProviderContainer(
-        overrides: [
-          authTokenStorageProvider.overrideWithValue(storage),
-        ],
-      );
-      addTearDown(container.dispose);
+        final container = ProviderContainer(
+          overrides: [authTokenStorageProvider.overrideWithValue(storage)],
+        );
+        addTearDown(container.dispose);
 
-      final sessionNotifier = container.read(authSessionProvider.notifier);
+        final sessionNotifier = container.read(authSessionProvider.notifier);
 
-      // Start session with identical token
-      await sessionNotifier.startSession(
-        accessToken: 'existing_identical_token',
-        customerPayload: const CustomerModel(id: 1, fullName: 'علي'),
-      );
+        // Start session with identical token
+        await sessionNotifier.startSession(
+          accessToken: 'existing_identical_token',
+          customerPayload: const CustomerModel(id: 1, fullName: 'علي'),
+        );
 
-      // Write count should be 0 because token was already stored
-      expect(storage.writeCount, equals(0));
-      expect(container.read(authSessionProvider).isAuthenticated, isTrue);
-    });
+        // Write count should be 0 because token was already stored
+        expect(storage.writeCount, equals(0));
+        expect(container.read(authSessionProvider).isAuthenticated, isTrue);
+      },
+    );
 
     test('startSession writes token if token is new or changed', () async {
       final storage = CountingTokenStorage()..token = 'old_token';
 
       final container = ProviderContainer(
-        overrides: [
-          authTokenStorageProvider.overrideWithValue(storage),
-        ],
+        overrides: [authTokenStorageProvider.overrideWithValue(storage)],
       );
       addTearDown(container.dispose);
 
@@ -200,7 +230,10 @@ void main() {
     test('Stale recoverCustomerProfile does not overwrite session if generation changed', () async {
       final prefs = await SharedPreferences.getInstance();
       final authRepo = TrackingAuthRepo()
-        ..meResult = const CustomerModel(id: 999, fullName: 'مستخدم قديم متأخر');
+        ..meResult = const CustomerModel(
+          id: 999,
+          fullName: 'مستخدم قديم متأخر',
+        );
 
       final container = ProviderContainer(
         overrides: [
@@ -214,13 +247,19 @@ void main() {
       final sessionNotifier = container.read(authSessionProvider.notifier);
 
       // Start session (Gen 1)
-      await sessionNotifier.startSession(accessToken: 'token_1', customerPayload: null);
+      await sessionNotifier.startSession(
+        accessToken: 'token_1',
+        customerPayload: null,
+      );
       expect(container.read(authSessionProvider).sessionGeneration, equals(1));
 
       // User logs out (Gen 2)
       await sessionNotifier.clearSession();
       expect(container.read(authSessionProvider).sessionGeneration, equals(2));
-      expect(container.read(authSessionProvider).status, equals(AuthSessionStatus.unauthenticated));
+      expect(
+        container.read(authSessionProvider).status,
+        equals(AuthSessionStatus.unauthenticated),
+      );
 
       // In-flight recoverCustomerProfile completes
       final res = await sessionNotifier.recoverCustomerProfile();
@@ -228,7 +267,10 @@ void main() {
       // Must be ignored because generation changed and session is unauthenticated
       expect(res, isNull);
       expect(container.read(authSessionProvider).customer, isNull);
-      expect(container.read(authSessionProvider).status, equals(AuthSessionStatus.unauthenticated));
+      expect(
+        container.read(authSessionProvider).status,
+        equals(AuthSessionStatus.unauthenticated),
+      );
     });
 
     test('Logout continues local cleanup and storage clear even if server logout throws', () async {
@@ -252,7 +294,10 @@ void main() {
 
       // Local storage clear and session purge must still complete!
       expect(storage.token, isNull);
-      expect(container.read(authSessionProvider).status, equals(AuthSessionStatus.unauthenticated));
+      expect(
+        container.read(authSessionProvider).status,
+        equals(AuthSessionStatus.unauthenticated),
+      );
       expect(container.read(ordersProvider).activeUserId, isNull);
     });
   });
