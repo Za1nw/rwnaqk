@@ -27,20 +27,18 @@ class PaymentOptionTile extends StatelessWidget {
       builder: (context, c) {
         final compact = c.maxWidth < 360;
 
-        final accent = context.isDark ? BrandColors.gold : BrandColors.burgundy;
+        final accent = context.primary;
         final bg = !enabled
             ? context.muted.withValues(alpha: context.isDark ? .14 : .25)
             : selected
-            ? (context.isDark
-                  ? const Color(0xFF2F1729)
-                  : const Color(0xFFFCF2F7))
+            ? accent.withValues(alpha: .1)
             : context.card;
 
         final borderColor = !enabled
             ? context.border.withValues(alpha: .22)
             : selected
             ? accent
-            : (context.isDark ? AppColors.borderDark : const Color(0xFFEDE3EA));
+            : context.border;
 
         final effectiveSubtitle =
             (!enabled &&
@@ -97,9 +95,7 @@ class PaymentOptionTile extends StatelessWidget {
                     child: Icon(
                       leadingIcon,
                       size: compact ? 18 : 19,
-                      color: context.isDark
-                          ? const Color(0xFFC8B9C1)
-                          : context.mutedForeground,
+                      color: context.mutedForeground,
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -125,10 +121,8 @@ class PaymentOptionTile extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: enabled
-                                ? (context.isDark
-                                      ? const Color(0xFFC8B9C1)
-                                      : context.mutedForeground)
-                                : const Color(0xFFB45309),
+                                ? context.mutedForeground
+                                : context.warning,
                             fontWeight: FontWeight.w600,
                             fontSize: compact ? 11.5 : 12.0,
                             height: 1.15,
@@ -162,7 +156,7 @@ class _RadioLike extends StatelessWidget {
         shape: BoxShape.circle,
         border: Border.all(
           color: selected
-              ? (context.isDark ? BrandColors.gold : BrandColors.burgundy)
+              ? context.primary
               : context.border.withValues(alpha: .55),
           width: 2,
         ),
@@ -174,7 +168,7 @@ class _RadioLike extends StatelessWidget {
           height: selected ? size * .52 : 0,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: context.isDark ? BrandColors.gold : BrandColors.burgundy,
+            color: context.primary,
           ),
         ),
       ),

@@ -61,15 +61,18 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
       final picker = ImagePicker();
       final picked = await picker.pickImage(
         source: ImageSource.gallery,
-        imageQuality: 85,
+        // Resize and recompress on-device before the file reaches the uploader.
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 75,
       );
       if (picked != null && mounted) {
-        ref
+        await ref
             .read(checkoutFlowProvider.notifier)
             .setReceiptImage(File(picked.path));
       }
     } catch (e) {
-      AppToast.error('تعذر اختيار الصورة: $e', title: 'خطأ');
+      AppToast.error('تعذر اختيار الصورة، يرجى المحاولة مجدداً.', title: 'خطأ');
     }
   }
 
@@ -140,10 +143,15 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
 
     if (checkout.isWalletPayment &&
         !quote.isCustomCoordination &&
-        !checkout.hasReceipt) {
+        !checkout.hasUploadedReceipt) {
       AppToast.warning(
-        'يرجى إرفاق صورة سند أو إشعار التحويل للانتقال لمرحلة التأكيد',
-        title: 'سند التحويل مطلوب',
+        checkout.isReceiptUploading
+            ? 'يرجى الانتظار حتى يكتمل رفع الإيصال.'
+            : (checkout.receiptUploadError ??
+                  'يرجى رفع صورة سند أو إشعار التحويل قبل المتابعة.'),
+        title: checkout.isReceiptUploading
+            ? 'جاري رفع الإيصال'
+            : 'سند التحويل مطلوب',
       );
       return false;
     }
@@ -210,7 +218,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
 
     final isWallet = checkout.isWalletPayment;
     final isCustomCoord = quote.isCustomCoordination;
-    final hasReceipt = checkout.hasReceipt;
+    final hasUploadedReceipt = checkout.hasUploadedReceipt;
     final selectedDelivery = quote.selectedDeliveryType;
     final shippingTitle = isCustomCoord
         ? 'التوصيل بالتنسيق الخاص'
@@ -224,15 +232,17 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
         paymentMethods.isLoaded &&
         (isWallet ? paymentMethods.hasActiveWallets : codAllowed) &&
         (!isCustomCoord || checkout.customCoordinationAccepted) &&
-        (!isWallet || isCustomCoord || hasReceipt);
+        (!isWallet || isCustomCoord || hasUploadedReceipt);
 
     String? helper;
     if (!quoteMatches) {
       helper = 'جاري مزامنة التسعير مع الخادم...';
     } else if (!paymentMethods.isLoaded) {
       helper = 'جاري تحميل طرق الدفع...';
-    } else if (isWallet && !isCustomCoord && !hasReceipt) {
-      helper = 'يرجى إرفاق صورة السند للمتابعة';
+    } else if (isWallet && !isCustomCoord && !hasUploadedReceipt) {
+      helper = checkout.isReceiptUploading
+          ? 'جاري رفع الإيصال ${(checkout.receiptUploadProgress * 100).round()}%'
+          : (checkout.receiptUploadError ?? 'يرجى إرفاق صورة السند للمتابعة');
     } else if (isCustomCoord) {
       helper = 'رسوم التوصيل غير مضافة؛ ستتواصل الإدارة معك بشأن منطقتك';
     } else if (quote.discountAmount > 0) {
@@ -345,7 +355,12 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
                               padding: const EdgeInsets.only(top: 16.0),
                               child: PaymentReceiptUploadCard(
                                 imageFile: checkout.receiptImage,
+                                isUploaded: checkout.hasUploadedReceipt,
+                                isUploading: checkout.isReceiptUploading,
+                                uploadProgress: checkout.receiptUploadProgress,
+                                uploadError: checkout.receiptUploadError,
                                 onPickImage: _pickReceipt,
+                                onRetryUpload: checkoutNotifier.uploadReceipt,
                                 onRemoveImage: checkoutNotifier.clearReceipt,
                               ),
                             )

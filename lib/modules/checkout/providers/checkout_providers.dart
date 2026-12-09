@@ -44,6 +44,7 @@ class CheckoutFlowNotifier extends Notifier<CheckoutState> {
       ref.read(paymentMethodsRepositoryProvider);
 
   CancelToken? _uploadCancelToken;
+  Future<bool>? _receiptUploadFuture;
   bool _disposed = false;
 
   @override
@@ -77,29 +78,149 @@ class CheckoutFlowNotifier extends Notifier<CheckoutState> {
   }
 
   /// تحديد صورة السند (يبطل أي upload_id سابق لأن الملف تغير)
-  void setReceiptImage(File? file) {
+  Future<void> setReceiptImage(File? file) async {
+    final previousUpload = _receiptUploadFuture;
+    _uploadCancelToken?.cancel('Receipt image changed');
+    _uploadCancelToken = null;
     final oldUploadId = state.receiptUploadId;
     state = state.copyWith(
       receiptImage: () => file,
       receiptUploadId: () => null,
       receiptImageUrl: () => null,
+      isReceiptUploading: false,
+      receiptUploadProgress: 0,
+      receiptUploadError: () => null,
       errorMessage: () => null,
+    );
+    if (oldUploadId != null && oldUploadId.isNotEmpty) {
+      unawaited(_paymentMethodsRepo.deleteUnconsumedReceipt(oldUploadId));
+    }
+    if (file != null) {
+      if (previousUpload != null) {
+        await previousUpload;
+        if (identical(_receiptUploadFuture, previousUpload)) {
+          _receiptUploadFuture = null;
+        }
+      }
+      if (!_disposed && state.receiptImage?.path == file.path) {
+        await uploadReceipt();
+      }
+    }
+  }
+
+  /// حذف صورة السند وتنظيف الإيصال المؤقت غير المستهلك
+  void clearReceipt() {
+    _uploadCancelToken?.cancel('Receipt image removed');
+    _uploadCancelToken = null;
+    final oldUploadId = state.receiptUploadId;
+    state = state.copyWith(
+      receiptImage: () => null,
+      receiptUploadId: () => null,
+      receiptImageUrl: () => null,
+      isReceiptUploading: false,
+      receiptUploadProgress: 0,
+      receiptUploadError: () => null,
     );
     if (oldUploadId != null && oldUploadId.isNotEmpty) {
       unawaited(_paymentMethodsRepo.deleteUnconsumedReceipt(oldUploadId));
     }
   }
 
-  /// حذف صورة السند وتنظيف الإيصال المؤقت غير المستهلك
-  void clearReceipt() {
-    final oldUploadId = state.receiptUploadId;
+  /// يرفع الإيصال فور اختياره، ويمكن استدعاؤه مجدداً لإعادة المحاولة.
+  Future<bool> uploadReceipt() async {
+    if (state.hasUploadedReceipt) return true;
+    final activeUpload = _receiptUploadFuture;
+    if (activeUpload != null) return activeUpload;
+
+    final receiptFile = state.receiptImage;
+    if (receiptFile == null || !receiptFile.existsSync()) {
+      state = state.copyWith(
+        isReceiptUploading: false,
+        receiptUploadProgress: 0,
+        receiptUploadError: () =>
+            'صورة الإيصال غير متوفرة، يرجى اختيارها مجدداً.',
+      );
+      return false;
+    }
+
+    _uploadCancelToken?.cancel('Superseded receipt upload');
+    final uploadToken = CancelToken();
+    _uploadCancelToken = uploadToken;
     state = state.copyWith(
-      receiptImage: () => null,
-      receiptUploadId: () => null,
-      receiptImageUrl: () => null,
+      isReceiptUploading: true,
+      receiptUploadProgress: 0,
+      receiptUploadError: () => null,
     );
-    if (oldUploadId != null && oldUploadId.isNotEmpty) {
-      unawaited(_paymentMethodsRepo.deleteUnconsumedReceipt(oldUploadId));
+
+    final uploadFuture = _performReceiptUpload(receiptFile, uploadToken);
+    _receiptUploadFuture = uploadFuture;
+    try {
+      return await uploadFuture;
+    } finally {
+      if (identical(_receiptUploadFuture, uploadFuture)) {
+        _receiptUploadFuture = null;
+      }
+    }
+  }
+
+  Future<bool> _performReceiptUpload(File file, CancelToken token) async {
+    try {
+      final upload = await _paymentMethodsRepo.uploadReceipt(
+        filePath: file.path,
+        cancelToken: token,
+        onSendProgress: (sent, total) {
+          if (_disposed ||
+              token.isCancelled ||
+              !identical(_uploadCancelToken, token) ||
+              total <= 0 ||
+              state.receiptImage?.path != file.path) {
+            return;
+          }
+          state = state.copyWith(
+            receiptUploadProgress: (sent / total).clamp(0.0, 1.0).toDouble(),
+          );
+        },
+      );
+
+      if (_disposed ||
+          token.isCancelled ||
+          !identical(_uploadCancelToken, token) ||
+          state.receiptImage?.path != file.path) {
+        await _paymentMethodsRepo.deleteUnconsumedReceipt(upload.uploadId);
+        return false;
+      }
+
+      state = state.copyWith(
+        receiptUploadId: () => upload.uploadId,
+        receiptImageUrl: () => upload.url,
+        isReceiptUploading: false,
+        receiptUploadProgress: 1,
+        receiptUploadError: () => null,
+      );
+      return true;
+    } catch (error) {
+      if (error is DioException && CancelToken.isCancel(error)) return false;
+      if (_disposed ||
+          token.isCancelled ||
+          !identical(_uploadCancelToken, token) ||
+          state.receiptImage?.path != file.path) {
+        return false;
+      }
+
+      debugPrint('[CheckoutFlowNotifier.uploadReceipt] $error');
+      state = state.copyWith(
+        isReceiptUploading: false,
+        receiptUploadProgress: 0,
+        receiptUploadError: () => ApiErrorUtils.toMessage(error),
+      );
+      return false;
+    } finally {
+      if (identical(_uploadCancelToken, token)) {
+        _uploadCancelToken = null;
+        if (!_disposed && state.isReceiptUploading) {
+          state = state.copyWith(isReceiptUploading: false);
+        }
+      }
     }
   }
 
@@ -255,39 +376,18 @@ class CheckoutFlowNotifier extends Notifier<CheckoutState> {
       if (state.isWalletPayment &&
           !isCustomCoordination &&
           (uploadedReceiptId == null || uploadedReceiptId.isEmpty)) {
-        final receiptFile = state.receiptImage;
-        if (receiptFile == null || !receiptFile.existsSync()) {
+        final didUploadReceipt = await uploadReceipt();
+        if (!didUploadReceipt) {
           state = state.copyWith(
             submissionStatus: CheckoutSubmissionStatus.failed,
-            receiptImage: () => null,
-            receiptUploadId: () => null,
-            receiptImageUrl: () => null,
-            errorMessage: () => 'صورة سند التحويل غير متوفرة حالياً، يرجى اختيار صورة السند مجدداً.',
+            errorMessage: () =>
+                state.receiptUploadError ??
+                'تعذر رفع إيصال الدفع. أعد المحاولة قبل تأكيد الطلب.',
           );
           return null;
         }
-
-        _uploadCancelToken?.cancel('Superseded receipt upload');
-        final uploadToken = CancelToken();
-        _uploadCancelToken = uploadToken;
-
-        final uploadRes = await _paymentMethodsRepo.uploadReceipt(
-          filePath: receiptFile.path,
-          cancelToken: uploadToken,
-        );
-
-        if (_disposed || uploadToken.isCancelled) {
-          return null;
-        }
-
-        uploadedReceiptId = uploadRes.uploadId;
-        uploadedReceiptUrl = uploadRes.url;
-
-        // تثبيت معرف الإيصال فوراً قبل طلب الإنشاء حتى لا يتكرر الرفع عند إعادة المحاولة
-        state = state.copyWith(
-          receiptUploadId: () => uploadedReceiptId,
-          receiptImageUrl: () => uploadedReceiptUrl,
-        );
+        uploadedReceiptId = state.receiptUploadId;
+        uploadedReceiptUrl = state.receiptImageUrl;
       }
 
       // 6. تجهيز بنود الطلب

@@ -46,6 +46,7 @@ class _StubPaymentMethodsRepository implements IPaymentMethodsRepository {
   Future<ReceiptUploadResult> uploadReceipt({
     required String filePath,
     CancelToken? cancelToken,
+    ProgressCallback? onSendProgress,
   }) async {
     uploadCallCount++;
     lastUploadedPath = filePath;

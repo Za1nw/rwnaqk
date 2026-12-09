@@ -189,6 +189,7 @@ class _MockPaymentMethodsRepository implements IPaymentMethodsRepository {
   Future<ReceiptUploadResult> uploadReceipt({
     required String filePath,
     CancelToken? cancelToken,
+    ProgressCallback? onSendProgress,
   }) async {
     uploadCalls++;
     if (onUpload != null) {

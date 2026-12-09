@@ -267,6 +267,16 @@ class ApiClient {
           return handler.next(response);
         },
         onError: (DioException error, handler) {
+          if (kDebugMode &&
+              (error.type == DioExceptionType.connectionTimeout ||
+                  error.type == DioExceptionType.sendTimeout ||
+                  error.type == DioExceptionType.receiveTimeout ||
+                  error.type == DioExceptionType.connectionError)) {
+            debugPrint(
+              '[HTTP Transport Error] ${error.requestOptions.method} '
+              '${error.requestOptions.uri.path} type=${error.type.name}',
+            );
+          }
           final mappedException = _mapDioException(error);
 
           return handler.reject(
@@ -558,6 +568,7 @@ class ApiClient {
     String? fileName,
     String? idempotencyKey,
     CancelToken? cancelToken,
+    ProgressCallback? onSendProgress,
   }) async {
     try {
       final multipartFile = await MultipartFile.fromFile(
@@ -579,8 +590,10 @@ class ApiClient {
         data: formData,
         options: Options(headers: headers),
         cancelToken: cancelToken,
+        onSendProgress: onSendProgress,
       );
     } on DioException catch (e) {
+      if (CancelToken.isCancel(e)) rethrow;
       if (e.error is ApiException) {
         throw e.error as ApiException;
       }

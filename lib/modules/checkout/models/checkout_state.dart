@@ -27,6 +27,9 @@ class CheckoutState {
     this.receiptImage,
     this.receiptUploadId,
     this.receiptImageUrl,
+    this.isReceiptUploading = false,
+    this.receiptUploadProgress = 0,
+    this.receiptUploadError,
     this.orderNotes = '',
     this.customCoordinationAccepted = false,
     this.submissionStatus = CheckoutSubmissionStatus.idle,
@@ -49,6 +52,15 @@ class CheckoutState {
 
   /// الرابط المعزول لسند التحويل المؤقت
   final String? receiptImageUrl;
+
+  /// حالة رفع الإيصال فور اختياره
+  final bool isReceiptUploading;
+
+  /// نسبة تقدم رفع الإيصال من 0 إلى 1
+  final double receiptUploadProgress;
+
+  /// رسالة آمنة عند فشل رفع الإيصال
+  final String? receiptUploadError;
 
   /// ملاحظات العميل للمندوب
   final String orderNotes;
@@ -90,12 +102,19 @@ class CheckoutState {
       receiptImage != null ||
       (receiptUploadId != null && receiptUploadId!.isNotEmpty);
 
+  bool get hasUploadedReceipt =>
+      (receiptUploadId?.isNotEmpty ?? false) &&
+      (receiptImageUrl?.isNotEmpty ?? false);
+
   CheckoutState copyWith({
     String? paymentMethodId,
     int? selectedWalletAccountIndex,
     File? Function()? receiptImage,
     String? Function()? receiptUploadId,
     String? Function()? receiptImageUrl,
+    bool? isReceiptUploading,
+    double? receiptUploadProgress,
+    String? Function()? receiptUploadError,
     String? orderNotes,
     bool? customCoordinationAccepted,
     CheckoutSubmissionStatus? submissionStatus,
@@ -114,6 +133,12 @@ class CheckoutState {
       receiptImageUrl: receiptImageUrl != null
           ? receiptImageUrl()
           : this.receiptImageUrl,
+      isReceiptUploading: isReceiptUploading ?? this.isReceiptUploading,
+      receiptUploadProgress:
+          receiptUploadProgress ?? this.receiptUploadProgress,
+      receiptUploadError: receiptUploadError != null
+          ? receiptUploadError()
+          : this.receiptUploadError,
       orderNotes: orderNotes ?? this.orderNotes,
       customCoordinationAccepted:
           customCoordinationAccepted ?? this.customCoordinationAccepted,
@@ -136,6 +161,9 @@ class CheckoutState {
           receiptImage?.path == other.receiptImage?.path &&
           receiptUploadId == other.receiptUploadId &&
           receiptImageUrl == other.receiptImageUrl &&
+          isReceiptUploading == other.isReceiptUploading &&
+          receiptUploadProgress == other.receiptUploadProgress &&
+          receiptUploadError == other.receiptUploadError &&
           orderNotes == other.orderNotes &&
           customCoordinationAccepted == other.customCoordinationAccepted &&
           submissionStatus == other.submissionStatus &&
@@ -150,6 +178,9 @@ class CheckoutState {
     receiptImage?.path,
     receiptUploadId,
     receiptImageUrl,
+    isReceiptUploading,
+    receiptUploadProgress,
+    receiptUploadError,
     orderNotes,
     customCoordinationAccepted,
     submissionStatus,

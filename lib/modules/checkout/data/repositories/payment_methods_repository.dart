@@ -12,6 +12,7 @@ abstract class IPaymentMethodsRepository {
   Future<ReceiptUploadResult> uploadReceipt({
     required String filePath,
     CancelToken? cancelToken,
+    ProgressCallback? onSendProgress,
   });
 
   Future<void> deleteUnconsumedReceipt(String ulid);
@@ -19,9 +20,8 @@ abstract class IPaymentMethodsRepository {
 
 /// التطبيق الحقيقي المتصل بـ Laravel API (`payment-methods` و `customer/receipts`)
 class PaymentMethodsRepositoryImpl implements IPaymentMethodsRepository {
-  const PaymentMethodsRepositoryImpl({
-    required ApiClient apiClient,
-  }) : _api = apiClient;
+  const PaymentMethodsRepositoryImpl({required ApiClient apiClient})
+    : _api = apiClient;
 
   final ApiClient _api;
 
@@ -54,10 +54,7 @@ class PaymentMethodsRepositoryImpl implements IPaymentMethodsRepository {
       rethrow;
     } catch (e) {
       if (e is ApiException) rethrow;
-      throw NetworkException(
-        message: e.toString(),
-        statusCode: 500,
-      );
+      throw NetworkException(message: e.toString(), statusCode: 500);
     }
   }
 
@@ -65,12 +62,14 @@ class PaymentMethodsRepositoryImpl implements IPaymentMethodsRepository {
   Future<ReceiptUploadResult> uploadReceipt({
     required String filePath,
     CancelToken? cancelToken,
+    ProgressCallback? onSendProgress,
   }) async {
     final response = await _api.uploadFile<Map<String, dynamic>>(
       CheckoutEndpoints.customerReceipts,
       filePath: filePath,
       fieldName: 'image',
       cancelToken: cancelToken,
+      onSendProgress: onSendProgress,
     );
 
     final data = response.data;

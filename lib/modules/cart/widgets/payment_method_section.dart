@@ -94,11 +94,7 @@ class PaymentMethodSection extends StatelessWidget {
           color: context.card,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
-            side: BorderSide(
-              color: context.isDark
-                  ? AppColors.borderDark
-                  : const Color(0xFFEDE3EA),
-            ),
+            side: BorderSide(color: context.border),
           ),
           child: Padding(
             padding: const EdgeInsets.all(12),
@@ -227,40 +223,151 @@ class _WalletDetailsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final hasInstructions =
         instructionsValue != null && instructionsValue!.trim().isNotEmpty;
+    final accent = context.primary;
+    final isDark = context.isDark;
+    final foreground = context.foreground;
+    final muted = context.mutedForeground;
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: context.input.withValues(alpha: context.isDark ? .35 : .55),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: context.border.withValues(alpha: .35)),
+        color: context.card,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: context.border),
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _DetailRow(
-            icon: Icons.person_outline,
+          Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: isDark ? .2 : .1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  Icons.account_balance_rounded,
+                  color: accent,
+                  size: 19,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'بيانات التحويل',
+                      style: TextStyle(
+                        color: foreground,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 13,
+                        fontFamily: 'Cairo',
+                      ),
+                    ),
+                    Text(
+                      'حوّل إلى الحساب التالي',
+                      style: TextStyle(
+                        color: muted,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 10.5,
+                        fontFamily: 'Cairo',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.verified_user_outlined, color: accent, size: 19),
+            ],
+          ),
+          const SizedBox(height: 14),
+          _WalletInfoLine(
             label: receiverNameLabel,
             value: receiverNameValue,
+            foreground: foreground,
+            muted: muted,
           ),
-          const SizedBox(height: 12),
-          _DetailRow(
-            icon: Icons.account_balance_wallet_outlined,
-            label: walletNumberLabel,
-            value: walletNumberValue,
-            isCopyable: true,
+          const SizedBox(height: 9),
+          Container(
+            padding: const EdgeInsetsDirectional.fromSTEB(13, 10, 13, 10),
+            decoration: BoxDecoration(
+              color: context.background,
+              borderRadius: BorderRadius.circular(15),
+              border: Border.all(color: context.border),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _WalletInfoLine(
+                    label: walletNumberLabel,
+                    value: walletNumberValue,
+                    foreground: foreground,
+                    muted: muted,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.tonalIcon(
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: walletNumberValue));
+                    AppToast.copied(
+                      message: 'تم نسخ رقم الحساب بنجاح',
+                      title: 'تم النسخ',
+                    );
+                  },
+                  icon: const Icon(Icons.copy_rounded, size: 15),
+                  label: const Text('نسخ'),
+                  style: FilledButton.styleFrom(
+                    foregroundColor: accent,
+                    backgroundColor: accent.withValues(
+                      alpha: isDark ? .18 : .1,
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    visualDensity: VisualDensity.compact,
+                    textStyle: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
           if (hasInstructions) ...[
-            const SizedBox(height: 10),
-            Text(
-              instructionsValue!.trim(),
-              style: TextStyle(
-                color: context.mutedForeground,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                fontFamily: 'Cairo',
-                height: 1.35,
+            const SizedBox(height: 11),
+            Container(
+              padding: const EdgeInsetsDirectional.fromSTEB(10, 8, 10, 8),
+              decoration: BoxDecoration(
+                color: context.warning.withValues(alpha: .12),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.info_outline_rounded,
+                    color: context.warning,
+                    size: 16,
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      instructionsValue!.trim(),
+                      style: TextStyle(
+                        color: context.warning,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        fontFamily: 'Cairo',
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -270,93 +377,46 @@ class _WalletDetailsCard extends StatelessWidget {
   }
 }
 
-class _DetailRow extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-  final bool isCopyable;
-
-  const _DetailRow({
-    required this.icon,
+class _WalletInfoLine extends StatelessWidget {
+  const _WalletInfoLine({
     required this.label,
     required this.value,
-    this.isCopyable = false,
+    required this.foreground,
+    required this.muted,
   });
+
+  final String label;
+  final String value;
+  final Color foreground;
+  final Color muted;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 18, color: context.primary),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: TextStyle(
-                  color: context.mutedForeground,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 11.5,
-                  fontFamily: 'Cairo',
-                  height: 1.0,
-                ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                value,
-                style: TextStyle(
-                  color: context.foreground,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 13.5,
-                  fontFamily: 'Cairo',
-                  height: 1.1,
-                ),
-              ),
-            ],
+        Text(
+          label,
+          style: TextStyle(
+            color: muted,
+            fontWeight: FontWeight.w700,
+            fontSize: 10.5,
+            fontFamily: 'Cairo',
           ),
         ),
-        if (isCopyable) ...[
-          const SizedBox(width: 8),
-          InkWell(
-            onTap: () {
-              Clipboard.setData(ClipboardData(text: value));
-              AppToast.copied(
-                message: 'تم نسخ رقم الحساب ($value) إلى الحافظة بنجاح',
-                title: 'تم النسخ',
-              );
-            },
-            borderRadius: BorderRadius.circular(8),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: context.primary.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: context.primary.withValues(alpha: 0.25),
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.copy_rounded, size: 14, color: context.primary),
-                  const SizedBox(width: 4),
-                  Text(
-                    'نسخ',
-                    style: TextStyle(
-                      color: context.primary,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
-                      fontFamily: 'Cairo',
-                    ),
-                  ),
-                ],
-              ),
-            ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: foreground,
+            fontWeight: FontWeight.w900,
+            fontSize: 13,
+            fontFamily: 'Cairo',
           ),
-        ],
+        ),
       ],
     );
   }

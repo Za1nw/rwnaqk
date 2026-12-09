@@ -108,7 +108,7 @@ class OrderConfirmationScreen extends ConsumerWidget {
         (!isCustomCoord || checkout.customCoordinationAccepted) &&
         (!checkout.isWalletPayment ||
             (selectedWalletAccount != null &&
-                (isCustomCoord || checkout.hasReceipt)));
+                (isCustomCoord || checkout.hasUploadedReceipt)));
 
     return Scaffold(
       backgroundColor: context.isDark

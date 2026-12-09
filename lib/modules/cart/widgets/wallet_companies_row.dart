@@ -54,13 +54,9 @@ class _CompanyAvatar extends StatelessWidget {
     final hasLogoUrl =
         company.logoUrl != null && company.logoUrl!.trim().isNotEmpty;
 
-    final accent = context.isDark ? BrandColors.gold : BrandColors.burgundy;
-    final border = selected
-        ? accent
-        : (context.isDark ? AppColors.borderDark : const Color(0xFFEDE3EA));
-    final bg = selected
-        ? (context.isDark ? const Color(0xFF2F1729) : const Color(0xFFFCF2F7))
-        : context.card;
+    final accent = context.primary;
+    final border = context.border;
+    final bg = selected ? accent.withValues(alpha: .14) : context.card;
 
     return Tooltip(
       message: company.name,
@@ -78,13 +74,13 @@ class _CompanyAvatar extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
             color: bg,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(color: border, width: selected ? 2.0 : 1.0),
             boxShadow: context.isDark
                 ? const []
                 : [
                     BoxShadow(
-                      color: BrandColors.burgundy.withValues(alpha: .04),
+                      color: context.shadow,
                       blurRadius: 10,
                       offset: const Offset(0, 3),
                     ),
@@ -98,7 +94,9 @@ class _CompanyAvatar extends StatelessWidget {
                 height: 30,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: context.card,
+                  color: selected
+                      ? accent.withValues(alpha: .12)
+                      : context.muted,
                   border: Border.all(color: border.withValues(alpha: .5)),
                 ),
                 child: Center(
@@ -113,7 +111,7 @@ class _CompanyAvatar extends StatelessWidget {
                               company.icon ?? Icons.account_balance,
                               size: 17,
                               color: selected
-                                  ? accent
+                                  ? context.primaryForeground
                                   : context.mutedForeground,
                             ),
                           ),
@@ -130,7 +128,9 @@ class _CompanyAvatar extends StatelessWidget {
                       : Icon(
                           company.icon ?? Icons.account_balance,
                           size: 17,
-                          color: selected ? accent : context.mutedForeground,
+                          color: selected
+                              ? context.primaryForeground
+                              : context.mutedForeground,
                         ),
                 ),
               ),
@@ -140,8 +140,8 @@ class _CompanyAvatar extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: context.isDark
-                      ? const Color(0xFFFCFCFC)
+                  color: selected
+                      ? context.primaryForeground
                       : context.foreground,
                   fontSize: 11,
                   fontWeight: FontWeight.w800,

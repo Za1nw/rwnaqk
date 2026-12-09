@@ -199,6 +199,13 @@ class OrdersRepositoryImpl implements IOrdersRepository {
       OrdersEndpoints.orders,
       data: payload,
       options: Options(
+        // إنشاء الطلب يؤرشف إيصال الدفع على R2 داخل معاملة الباك اند.
+        // امنح استجابة هذا الطلب وقتاً أطول من الطلبات الاعتيادية.
+        receiveTimeout: Duration(
+          seconds: AppEnv.apiTimeoutSeconds < 120
+              ? 120
+              : AppEnv.apiTimeoutSeconds,
+        ),
         headers: <String, dynamic>{
           'X-Idempotency-Key': key,
         },
