@@ -37,6 +37,21 @@ class AppEnv {
     return url;
   }
 
+   static String get baseUrl {
+    final url = _safeGet('BASE_URL', 'http://192.168.8.138:8080');
+    final uri = Uri.tryParse(url);
+    final usesHttps =
+        uri != null &&
+        uri.scheme.toLowerCase() == 'https' &&
+        uri.host.isNotEmpty;
+    if ((kReleaseMode || isProduction) && !usesHttps) {
+      throw StateError(
+        'API_BASE_URL must be a valid HTTPS URL in production builds.',
+      );
+    }
+    return url;
+  }
+
   static int get apiTimeoutSeconds =>
       int.tryParse(_safeGet('API_TIMEOUT_SECONDS', '30')) ?? 30;
   static String get apiVersionPrefix =>
