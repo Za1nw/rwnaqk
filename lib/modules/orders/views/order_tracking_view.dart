@@ -6,7 +6,6 @@ import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/modules/support/controllers/support_contact_actions.dart';
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:rwnaqk_frontend/core/utils/app_order_utils.dart';
-import 'package:rwnaqk_frontend/core/widgets/dialogs/review_dialog.dart';
 import 'package:rwnaqk_frontend/core/widgets/feedback/app_toast.dart';
 import 'package:rwnaqk_frontend/modules/orders/controllers/orders_service.dart';
 import 'package:rwnaqk_frontend/modules/orders/data/models/order_model.dart';
@@ -315,7 +314,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
             OrderTrackingActions(
               canCancel: AppOrderUtils.canCancel(order.status) && !_isCancelling,
               canReorder: AppOrderUtils.canReorder(order.status),
-              showReview: order.status == 'delivered',
+              showReview: order.status.trim().toLowerCase() == 'delivered',
               orderId: order.id,
               onCancel: () => _handleCancelOrder(order),
               onHelpOrReorder: () {
@@ -329,18 +328,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                 AppNav.toNamed(AppRoutes.orderDetails, arguments: order);
               },
               onReview: () {
-                ReviewDialog.show(
-                  context,
-                  title: Tk.reviewsDialogTitle.tr,
-                  userName: order.deliveryName ?? 'عميل رَوْنَقُك',
-                  orderId: order.id,
-                  onSubmit: (_, _) {
-                    AppToast.success(
-                      Tk.reviewsSubmitted.tr,
-                      title: Tk.commonDone.tr,
-                    );
-                  },
-                );
+                AppNav.toNamed(AppRoutes.orderDetails, arguments: order);
               },
             ),
           ],

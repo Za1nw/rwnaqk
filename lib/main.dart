@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:rwnaqk_frontend/modules/notifications/services/fcm_notification_service.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -65,7 +67,7 @@ Future<void> main() async {
   Widget buildRootApp() {
     return UncontrolledProviderScope(
       container: container,
-      child: MyApp(initialRoute: initialRoute),
+      child: NotificationLifecycle(child: MyApp(initialRoute: initialRoute)),
     );
   }
 
@@ -138,9 +140,7 @@ class MyApp extends ConsumerWidget {
       title: AppEnv.appName,
       debugShowCheckedModeBanner: false,
       initialRoute: initialRoute,
-      navigatorObservers: [
-        FirebaseAnalyticsService.instance.observer,
-      ],
+      navigatorObservers: [FirebaseAnalyticsService.instance.observer],
       onGenerateRoute: AppRouter.onGenerateRoute,
       theme: lightTheme,
       darkTheme: darkTheme,

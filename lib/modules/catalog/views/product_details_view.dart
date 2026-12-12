@@ -235,16 +235,9 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                   ProductSpecificationsCard(description: state.description),
                   const SizedBox(height: _sectionGap),
 
-                  // 4. Product Reviews (With in-app review submission)
+                  // 4. Product Reviews (Display only; reviews are submitted from delivered orders)
                   ProductReviewsSection(
                     reviews: state.reviews,
-                    onAddReview: (rating, comment, name) {
-                      notifier.addReview(
-                        rating: rating,
-                        comment: comment,
-                        name: name,
-                      );
-                    },
                     onViewAll: () => AppNav.toNamed(
                       AppRoutes.reviews,
                       arguments: {'reviews': state.reviews},

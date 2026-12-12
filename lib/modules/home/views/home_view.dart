@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:rwnaqk_frontend/modules/notifications/providers/notifications_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
 import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
@@ -106,12 +107,20 @@ class HomeScreen extends ConsumerWidget {
                         }
                         final addressSummary =
                             activeAddress.address.trim().isNotEmpty
-                                ? activeAddress.address.trim()
-                                : activeAddress.formatted.trim();
+                            ? activeAddress.address.trim()
+                            : activeAddress.formatted.trim();
                         return 'التوصيل إلى: $addressSummary';
                       }(),
                       onLocationTap: () => AppNav.toNamed(AppRoutes.addresses),
-                      onNotifications: () => AppNav.toNamed(AppRoutes.settings),
+                      onNotifications: () =>
+                          AppNav.toNamed(AppRoutes.notifications),
+                      unreadNotificationsCount:
+                          ref
+                              .watch(notificationsProvider)
+                              .asData
+                              ?.value
+                              .unreadCount ??
+                          0,
                       onCart: () => AppNav.toNamed(AppRoutes.cart),
                       cartCount: cartCount,
                     ),

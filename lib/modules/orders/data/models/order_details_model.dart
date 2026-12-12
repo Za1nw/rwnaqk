@@ -1,4 +1,5 @@
 class OrderDetailsItem {
+  final String? productId;
   final String title;
   final String subtitle;
   final int quantity;
@@ -6,6 +7,7 @@ class OrderDetailsItem {
   final double? totalPrice;
 
   const OrderDetailsItem({
+    this.productId,
     required this.title,
     required this.subtitle,
     required this.quantity,
@@ -27,7 +29,14 @@ class OrderDetailsItem {
         ? rawTotal.toDouble()
         : double.tryParse(rawTotal?.toString() ?? '');
 
+    final rawProductId = (json['product_id'] ?? json['productId'])?.toString().trim();
+    final parsedProductId =
+        (rawProductId != null && rawProductId.isNotEmpty && rawProductId != '0')
+            ? rawProductId
+            : null;
+
     return OrderDetailsItem(
+      productId: parsedProductId,
       title: (json['title'] ?? json['product_name'] ?? '').toString(),
       subtitle: (json['subtitle'] ?? json['sku'] ?? '').toString(),
       quantity: qty,

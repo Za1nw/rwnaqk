@@ -32,9 +32,13 @@ class RatingStarsInput extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(2),
             child: Icon(
-              active ? Icons.star_rounded : Icons.star_border_rounded,
+              active ? Icons.star_rounded : Icons.star_outline_rounded,
               size: size,
-              color: active ? const Color(0xFFFFB800) : context.muted,
+              color: active
+                  ? BrandColors.gold
+                  : (context.isDark
+                      ? Colors.white.withValues(alpha: .32)
+                      : AppColors.burgundy300),
             ),
           ),
         );

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:rwnaqk_frontend/modules/notifications/views/notifications_view.dart';
 import 'package:rwnaqk_frontend/core/di/core_providers.dart';
 import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/routes/app_route_args.dart';
@@ -99,6 +100,7 @@ abstract final class AppRouter {
 
   /// مسارات محمية حصراً (تتطلب مستخدماً موثقاً isAuthenticated == true؛ يُمنع الزائر والضيف تماماً)
   static const Set<String> _protectedRoutes = {
+    AppRoutes.notifications,
     AppRoutes.shipping,
     AppRoutes.payment,
     AppRoutes.orderConfirmation,
@@ -245,6 +247,8 @@ abstract final class AppRouter {
 
   static WidgetBuilder? _resolveWidgetBuilder(String route, Object? arguments) {
     switch (route) {
+      case AppRoutes.notifications:
+        return (_) => const NotificationsView();
       case AppRoutes.onboarding:
         return (_) => const OnboardingScreen();
       case AppRoutes.login:

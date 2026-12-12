@@ -2,7 +2,6 @@ import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:rwnaqk_frontend/core/translations/app_mock_locale_keys.dart';
 import 'package:rwnaqk_frontend/modules/home/data/models/home_category_item.dart';
-import 'package:rwnaqk_frontend/modules/catalog/data/models/product_review.dart';
 
 class MockCategorySection {
   final String nameKey;
@@ -137,42 +136,6 @@ class AppMockContentUtils {
       name: Mk.categoryLingerie,
       count: 218,
       imageUrls: [],
-    ),
-  ];
-
-  static const List<ProductReview> allReviews = [
-    ProductReview(
-      name: 'Anna',
-      rating: 4.5,
-      text: Mk.reviewAnnaText,
-      dateText: Mk.reviewAnnaDate,
-    ),
-    ProductReview(
-      name: 'John',
-      rating: 5,
-      text: Mk.reviewJohnText,
-      dateText: Mk.reviewJohnDate,
-    ),
-    ProductReview(
-      name: 'Sara',
-      rating: 4,
-      text: Mk.reviewSaraText,
-      dateText: Mk.reviewSaraDate,
-    ),
-    ProductReview(
-      name: 'Khaled',
-      rating: 3.5,
-      text: Mk.reviewKhaledText,
-      dateText: Mk.reviewKhaledDate,
-    ),
-  ];
-
-  static const List<ProductReview> previewReviews = [
-    ProductReview(
-      name: 'Veronika',
-      rating: 4,
-      text: Mk.reviewVeronikaText,
-      dateText: Mk.reviewVeronikaDate,
     ),
   ];
 

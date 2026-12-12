@@ -17,10 +17,16 @@
         <meta-data
             android:name="com.google.android.geo.API_KEY"
             android:value="${MAPS_API_KEY_ANDROID}" />
-        <!-- Default notification channel for FCM -->
+        <!-- Default notification channel, icon & accent color for FCM -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="rwnaqk_notifications_channel" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_notification" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notification_accent" />
         <!-- Enable Firebase Installations for FCM -->
         <meta-data
             android:name="firebase_messaging_installation_id_enabled"

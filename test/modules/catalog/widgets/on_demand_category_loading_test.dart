@@ -107,6 +107,13 @@ class RecordingCategoriesRepository implements IProductsRepository {
   }) async => const [];
 
   @override
+  Future<void> addProductReview({
+    required String productId,
+    required double rating,
+    required String comment,
+  }) async {}
+
+  @override
   Future<List<HomeProductItem>> getProducts({
     int seed = 1,
     int limit = 10,

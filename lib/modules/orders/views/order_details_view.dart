@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
+import 'package:rwnaqk_frontend/core/di/core_providers.dart';
 import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
 import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
@@ -264,11 +265,29 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
               items: details.items,
               onReviewItem: order.status.trim().toLowerCase() == 'delivered'
                   ? (item) {
+                      final productId = item.productId;
+                      if (productId == null || productId.isEmpty) {
+                        AppNotifier.error('تعذر تحديد معرف المنتج للتقييم');
+                        return;
+                      }
                       ReviewDialog.show(
                         context,
-                        title: 'تقييم ${item.title}',
-                        onSubmit: (rating, comment) {
-                          AppNotifier.success('تم إرسال تقييمك بنجاح');
+                        title: Tk.reviewsDialogTitle.tr,
+                        subtitle: item.title,
+                        orderId: order.id,
+                        onSubmit: (rating, comment) async {
+                          try {
+                            await ref
+                                .read(productsRepositoryProvider)
+                                .addProductReview(
+                                  productId: productId,
+                                  rating: rating.toDouble(),
+                                  comment: comment,
+                                );
+                            AppNotifier.success('تم إرسال تقييمك بنجاح');
+                          } catch (_) {
+                            AppNotifier.error('تعذر إرسال التقييم، حاول لاحقاً');
+                          }
                         },
                       );
                     }

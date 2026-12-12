@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rwnaqk_frontend/core/di/core_providers.dart';
 import 'package:rwnaqk_frontend/core/widgets/app_bottom_nav.dart';
+import 'package:rwnaqk_frontend/core/widgets/dialogs/app_confirm_dialog.dart';
 import 'package:rwnaqk_frontend/modules/cart/providers/cart_providers.dart';
 import 'package:rwnaqk_frontend/modules/cart/views/cart_view.dart';
 import 'package:rwnaqk_frontend/modules/customer/views/settings_view.dart';
@@ -21,6 +23,31 @@ class MainScreen extends ConsumerStatefulWidget {
 class _MainScreenState extends ConsumerState<MainScreen> {
   /// مجموعة التبويبات التي زارها المستخدم فقط (التحميل الكسول لمنع طلبات الشبكة وإعادة البناء غير الضرورية عند فتح التطبيق)
   final Set<int> _activatedTabs = {0};
+  bool _isExitDialogOpen = false;
+
+  Future<void> _handleBackPress(int currentIndex) async {
+    if (currentIndex != 0) {
+      ref.read(mainNavigationProvider.notifier).changeTab(0);
+      return;
+    }
+
+    if (_isExitDialogOpen) return;
+    _isExitDialogOpen = true;
+    try {
+      final shouldExit = await AppConfirmDialog.show(
+        title: 'تأكيد الخروج',
+        message: 'هل أنت متأكد من أنك تريد الخروج من التطبيق؟',
+        confirmLabel: 'خروج',
+        cancelLabel: 'إلغاء',
+        icon: Icons.exit_to_app_rounded,
+      );
+      if (shouldExit == true && mounted) {
+        await SystemNavigator.pop();
+      }
+    } finally {
+      _isExitDialogOpen = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +84,13 @@ class _MainScreenState extends ConsumerState<MainScreen> {
               ? firstName
               : 'رَوْنَقُك');
 
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        _handleBackPress(currentIndex);
+      },
+      child: Scaffold(
       body: Stack(
         children: [
           Positioned.fill(
@@ -88,6 +121,7 @@ class _MainScreenState extends ConsumerState<MainScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

@@ -274,6 +274,25 @@ class ProductsRepositoryImpl implements IProductsRepository {
   }
 
   @override
+  Future<void> addProductReview({
+    required String productId,
+    required double rating,
+    required String comment,
+  }) async {
+    if (AppEnv.enableMockData) {
+      return;
+    }
+
+    await _api.post<dynamic>(
+      CatalogEndpoints.productReviews(productId),
+      data: {
+        'rating': rating,
+        'comment': comment,
+      },
+    );
+  }
+
+  @override
   Future<List<HomeProductItem>> searchProducts(
     String query, {
     CancelToken? cancelToken,

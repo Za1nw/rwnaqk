@@ -19,6 +19,8 @@ import 'package:rwnaqk_frontend/modules/customer/data/models/customer_model.dart
 import 'package:rwnaqk_frontend/modules/home/data/models/home_product_item.dart';
 import 'package:rwnaqk_frontend/modules/home/providers/home_providers.dart';
 import 'package:rwnaqk_frontend/modules/orders/providers/orders_providers.dart';
+import 'package:rwnaqk_frontend/modules/notifications/data/models/app_notification_item.dart';
+import 'package:rwnaqk_frontend/modules/notifications/providers/notifications_providers.dart';
 import 'package:rwnaqk_frontend/modules/wishlist/data/repositories/wishlist_repository.dart';
 import 'package:rwnaqk_frontend/modules/wishlist/providers/wishlist_providers.dart';
 import 'package:rwnaqk_frontend/routes/app_router.dart';
@@ -95,6 +97,11 @@ class _FakeWishlistRepository implements IWishlistRepository {
       [];
 }
 
+class _FakeNotificationsNotifier extends NotificationsNotifier {
+  @override
+  Future<NotificationsPage> build() async => const NotificationsPage();
+}
+
 class _FakeOrdersNotifier extends OrdersNotifier {
   @override
   OrdersState build() => const OrdersState();
@@ -131,11 +138,13 @@ void main() {
         authTokenStorageProvider.overrideWithValue(storage),
         authRepositoryProvider.overrideWithValue(repo),
         firebaseAppCheckServiceProvider.overrideWithValue(
-          appCheckService ?? _StubAppCheckService(tokenToReturn: 'test_app_check_token'),
+          appCheckService ??
+              _StubAppCheckService(tokenToReturn: 'test_app_check_token'),
         ),
         homeContentProvider.overrideWith(_TestHomeContentNotifier.new),
         wishlistRepositoryProvider.overrideWithValue(_FakeWishlistRepository()),
         ordersProvider.overrideWith(_FakeOrdersNotifier.new),
+        notificationsProvider.overrideWith(_FakeNotificationsNotifier.new),
       ],
     );
     globalProviderContainer = container;
@@ -504,7 +513,9 @@ void main() {
       (tester) async {
         SharedPreferences.setMockInitialValues({});
         final prefs = await SharedPreferences.getInstance();
-        final storage = _MemoryTokenStorage(token: 'valid_token_backend_appcheck');
+        final storage = _MemoryTokenStorage(
+          token: 'valid_token_backend_appcheck',
+        );
         final repo = _StubAuthRepository()
           ..meError = const AppCheckException(
             message: 'Invalid or expired App Check token.',
@@ -609,7 +620,10 @@ void main() {
           AuthSessionStatus.authenticated,
         );
         expect(container.read(authSessionProvider).customer?.firstName, 'رونق');
-        expect(storage.token, 'valid_token_recovery'); // Sanctum token was preserved throughout
+        expect(
+          storage.token,
+          'valid_token_recovery',
+        ); // Sanctum token was preserved throughout
         // Verify navigation returned directly to MainScreen without flashing or going through Login
         expect(observer.pushed.last, AppRoutes.main);
         expect(observer.pushed, isNot(contains(AppRoutes.login)));

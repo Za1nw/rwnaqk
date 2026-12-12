@@ -1,4 +1,3 @@
-import 'package:rwnaqk_frontend/core/utils/app_mock_content_utils.dart';
 import 'package:rwnaqk_frontend/modules/home/data/models/home_product_item.dart';
 import 'package:rwnaqk_frontend/modules/catalog/data/models/product_review.dart';
 
@@ -28,6 +27,6 @@ class ProductDetailsService {
       if (out.isNotEmpty) return out;
     }
 
-    return AppMockContentUtils.previewReviews;
+    return const <ProductReview>[];
   }
 }

@@ -1,4 +1,9 @@
 import 'dart:async';
+
+import 'package:rwnaqk_frontend/core/utils/app_notifier.dart';
+
+import 'package:rwnaqk_frontend/modules/notifications/services/fcm_notification_service.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -15,7 +20,6 @@ import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/core/services/auth/auth_token_storage.dart';
 import 'package:rwnaqk_frontend/core/services/auth/models/auth_session_state.dart';
 import 'package:rwnaqk_frontend/core/services/firebase/firebase_app_check_service.dart';
-import 'package:rwnaqk_frontend/core/services/firebase/firebase_messaging_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rwnaqk_frontend/modules/cart/providers/cart_providers.dart';
 import 'package:rwnaqk_frontend/modules/checkout/providers/checkout_providers.dart';
@@ -1156,6 +1160,23 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
 
   /// تسجيل الخروج الآمن
   Future<void> logout() async {
+    try {
+      await ref.read(fcmNotificationServiceProvider).beforeLogout();
+    } catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: StateError(
+            'Notification device cleanup failed (${error.runtimeType})',
+          ),
+          stack: stack,
+          library: 'notifications',
+        ),
+      );
+      AppNotifier.warning(
+        'تعذّر إلغاء إشعارات الجهاز عبر الشبكة. سيستمر تسجيل الخروج محليًا.',
+        isKey: false,
+      );
+    }
     final storage = ref.read(authTokenStorageProvider);
     final authRepo = ref.read(authRepositoryProvider);
 
@@ -1184,9 +1205,11 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
     final storage = ref.read(authTokenStorageProvider);
 
     try {
-      await FirebaseMessagingService.instance.deleteToken();
+      await ref.read(fcmNotificationServiceProvider).beforeLogout();
     } catch (e) {
-      debugPrint('[AuthSession] Error deleting FCM token on account deletion: $e');
+      debugPrint(
+        '[AuthSession] Error cleaning up FCM session on account deletion: $e',
+      );
     }
 
     await storage.clearToken();

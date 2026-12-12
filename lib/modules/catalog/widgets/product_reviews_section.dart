@@ -50,10 +50,12 @@ class ProductReviewsSection extends StatelessWidget {
             title: resolvedTitle,
             count: 0,
             rating: null,
-            onAddTap: () => _openAddReview(context),
+            onAddTap: onAddReview != null ? () => _openAddReview(context) : null,
           ),
           const SizedBox(height: 10),
-          _EmptyReviews(onAddTap: () => _openAddReview(context)),
+          _EmptyReviews(
+            onAddTap: onAddReview != null ? () => _openAddReview(context) : null,
+          ),
         ],
       );
     }
@@ -67,7 +69,7 @@ class ProductReviewsSection extends StatelessWidget {
           title: resolvedTitle,
           count: reviews.length,
           rating: averageRating,
-          onAddTap: () => _openAddReview(context),
+          onAddTap: onAddReview != null ? () => _openAddReview(context) : null,
         ),
         const SizedBox(height: 12),
         ...items.map(
@@ -76,48 +78,51 @@ class ProductReviewsSection extends StatelessWidget {
             child: _ReviewCard(review: review),
           ),
         ),
-        Row(
-          children: [
-            Expanded(
-              child: SizedBox(
-                height: 44,
-                child: OutlinedButton.icon(
-                  onPressed: () => _openAddReview(context),
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(
-                      color: context.primary.withValues(alpha: 0.35),
-                    ),
-                    backgroundColor: context.primary.withValues(alpha: 0.05),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  icon: Icon(
-                    Icons.rate_review_outlined,
-                    size: 16,
-                    color: context.primary,
-                  ),
-                  label: Text(
-                    'أضف تقييمك',
-                    style: TextStyle(
-                      color: context.primary,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 13,
+        if (onAddReview != null || onViewAll != null)
+          Row(
+            children: [
+              if (onAddReview != null)
+                Expanded(
+                  child: SizedBox(
+                    height: 44,
+                    child: OutlinedButton.icon(
+                      onPressed: () => _openAddReview(context),
+                      style: OutlinedButton.styleFrom(
+                        side: BorderSide(
+                          color: context.primary.withValues(alpha: 0.35),
+                        ),
+                        backgroundColor: context.primary.withValues(alpha: 0.05),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      icon: Icon(
+                        Icons.rate_review_outlined,
+                        size: 16,
+                        color: context.primary,
+                      ),
+                      label: Text(
+                        'أضف تقييمك',
+                        style: TextStyle(
+                          color: context.primary,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ),
-            if (onViewAll != null) ...[
-              const SizedBox(width: 10),
-              Expanded(
-                child: SizedBox(
-                  height: 44,
-                  child: OutlinedButton(
-                    onPressed: onViewAll,
-                    style: OutlinedButton.styleFrom(
-                      side: BorderSide(
-                        color: context.border.withValues(alpha: 0.45),
+              if (onAddReview != null && onViewAll != null)
+                const SizedBox(width: 10),
+              if (onViewAll != null) ...[
+                Expanded(
+                  child: SizedBox(
+                    height: 44,
+                    child: OutlinedButton(
+                      onPressed: onViewAll,
+                      style: OutlinedButton.styleFrom(
+                        side: BorderSide(
+                          color: context.border.withValues(alpha: 0.45),
                       ),
                       backgroundColor: context.card,
                       shape: RoundedRectangleBorder(
@@ -239,9 +244,9 @@ class _SectionTitle extends StatelessWidget {
 }
 
 class _EmptyReviews extends StatelessWidget {
-  final VoidCallback onAddTap;
+  final VoidCallback? onAddTap;
 
-  const _EmptyReviews({required this.onAddTap});
+  const _EmptyReviews({this.onAddTap});
 
   @override
   Widget build(BuildContext context) {
@@ -269,24 +274,26 @@ class _EmptyReviews extends StatelessWidget {
               fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 12),
-          ElevatedButton.icon(
-            onPressed: onAddTap,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: context.primary,
-              foregroundColor: context.primaryForeground,
-              elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+          if (onAddTap != null) ...[
+            const SizedBox(height: 12),
+            ElevatedButton.icon(
+              onPressed: onAddTap,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: context.primary,
+                foregroundColor: context.primaryForeground,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text(
+                'كن أول من يقيّم هذا المنتج',
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
               ),
             ),
-            icon: const Icon(Icons.add_rounded, size: 18),
-            label: const Text(
-              'كن أول من يقيّم هذا المنتج',
-              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
-            ),
-          ),
+          ],
         ],
       ),
     );

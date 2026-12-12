@@ -69,8 +69,10 @@ class AppDialogShell extends StatelessWidget {
                             const SizedBox(height: 4),
                             Text(
                               subtitle!.tr,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: context.muted,
+                                color: context.mutedForeground,
                                 fontWeight: FontWeight.w700,
                                 fontSize: 12.5,
                               ),
@@ -83,12 +85,23 @@ class AppDialogShell extends StatelessWidget {
                       InkWell(
                         borderRadius: BorderRadius.circular(999),
                         onTap: AppNav.back,
-                        child: Padding(
-                          padding: const EdgeInsets.all(6),
+                        child: Container(
+                          padding: const EdgeInsets.all(7),
+                          decoration: BoxDecoration(
+                            color: context.isDark
+                                ? AppColors.burgundy900
+                                : AppColors.burgundy50,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: context.isDark
+                                  ? AppColors.burgundy700
+                                  : AppColors.burgundy100,
+                            ),
+                          ),
                           child: Icon(
                             Icons.close_rounded,
-                            color: context.muted,
-                            size: 20,
+                            color: context.foreground,
+                            size: 18,
                           ),
                         ),
                       ),

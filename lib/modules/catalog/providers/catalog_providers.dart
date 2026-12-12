@@ -381,9 +381,7 @@ class ProductDetailsNotifier extends Notifier<ProductDetailsState> {
         return;
       }
 
-      final fetchedReviews = reviews.isNotEmpty
-          ? reviews
-          : await _repo.getProductReviews(arg);
+      final fetchedReviews = await _repo.getProductReviews(arg);
 
       _initFromProduct(
         item: product,
@@ -771,24 +769,6 @@ class ProductDetailsNotifier extends Notifier<ProductDetailsState> {
     if (added) {
       AppNav.toNamed(AppRoutes.payment);
     }
-  }
-
-  /// إضافة مراجعة جديدة
-  void addReview({
-    required double rating,
-    required String comment,
-    String? name,
-  }) {
-    final newReview = ProductReview(
-      name: (name != null && name.trim().isNotEmpty)
-          ? name.trim()
-          : Tk.reviewsAuthorGuest.tr,
-      rating: rating,
-      text: comment.trim(),
-      dateText: Tk.reviewsJustNow.tr,
-    );
-    state = state.copyWith(reviews: [newReview, ...state.reviews]);
-    AppToast.success(Tk.reviewsSuccessMessage.tr);
   }
 
   /// مشاركة تفاصيل المنتج

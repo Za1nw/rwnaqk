@@ -56,6 +56,13 @@ abstract class IProductsRepository {
     dynamic rawReviews,
   });
 
+  /// إضافة مراجعة وتقييم لمنتج محدد
+  Future<void> addProductReview({
+    required String productId,
+    required double rating,
+    required String comment,
+  });
+
   /// البحث عن المنتجات مع دعم إلغاء الطلب عبر CancelToken
   Future<List<HomeProductItem>> searchProducts(
     String query, {
