@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +11,8 @@ import 'package:rwnaqk_frontend/core/services/auth/models/auth_session_state.dar
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:rwnaqk_frontend/core/translations/maps/account_translations.dart';
 import 'package:rwnaqk_frontend/core/utils/app_order_utils.dart';
+import 'package:rwnaqk_frontend/core/widgets/app_network_image.dart';
+import 'package:rwnaqk_frontend/core/widgets/common/app_error_state.dart';
 import 'package:rwnaqk_frontend/modules/checkout/data/models/payment_methods_model.dart';
 import 'package:rwnaqk_frontend/modules/checkout/data/repositories/payment_methods_repository.dart';
 import 'package:rwnaqk_frontend/modules/checkout/providers/payment_methods_provider.dart';
@@ -19,15 +23,18 @@ import 'package:rwnaqk_frontend/modules/orders/data/repositories/orders_reposito
 import 'package:rwnaqk_frontend/modules/orders/providers/orders_providers.dart';
 import 'package:rwnaqk_frontend/modules/orders/views/order_details_view.dart';
 import 'package:rwnaqk_frontend/modules/orders/views/order_tracking_view.dart';
+import 'package:rwnaqk_frontend/modules/orders/widgets/order_details_items_card.dart';
+import 'package:rwnaqk_frontend/modules/orders/widgets/order_details_skeleton.dart';
+import 'package:rwnaqk_frontend/modules/orders/widgets/order_tracking_skeleton.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _TestAuthSessionNotifier extends AuthSessionNotifier {
   @override
   AuthSessionState build() => const AuthSessionState(
-        status: AuthSessionStatus.authenticated,
-        token: 'test-token',
-        sessionGeneration: 1,
-      );
+    status: AuthSessionStatus.authenticated,
+    token: 'test-token',
+    sessionGeneration: 1,
+  );
 }
 
 class _StubPaymentMethodsRepository implements IPaymentMethodsRepository {
@@ -68,8 +75,8 @@ class _FakeOrdersRepo implements IOrdersRepository {
   _FakeOrdersRepo({
     List<OrderModel>? initialOrders,
     Map<String, OrderDetailsModel>? detailsById,
-  })  : _orders = List<OrderModel>.from(initialOrders ?? const []),
-        _detailsById = Map<String, OrderDetailsModel>.from(detailsById ?? {});
+  }) : _orders = List<OrderModel>.from(initialOrders ?? const []),
+       _detailsById = Map<String, OrderDetailsModel>.from(detailsById ?? {});
 
   final List<OrderModel> _orders;
   final Map<String, OrderDetailsModel> _detailsById;
@@ -80,6 +87,8 @@ class _FakeOrdersRepo implements IOrdersRepository {
   int reuploadReceiptCallCount = 0;
   bool shouldThrowOnAcceptCustomDelivery = false;
   bool shouldThrowOnReuploadReceipt = false;
+  bool shouldThrowOnGetDetails = false;
+  Completer<OrderDetailsModel>? pendingDetailsCompleter;
   String? lastCancelledOrderId;
   String? lastAcceptedOrderId;
   String? lastReuploadedOrderId;
@@ -99,6 +108,12 @@ class _FakeOrdersRepo implements IOrdersRepository {
   @override
   Future<OrderDetailsModel> getOrderDetails(OrderModel order) async {
     getOrderDetailsCallCount++;
+    if (pendingDetailsCompleter != null) {
+      return pendingDetailsCompleter!.future;
+    }
+    if (shouldThrowOnGetDetails) {
+      throw Exception('فشل الاتصال بالخادم');
+    }
     return _detailsById[order.id] ??
         _detailsById[order.apiOrderId] ??
         order.details ??
@@ -353,384 +368,351 @@ void main() {
   });
 
   group('Phase 4 — Task 4.3 Orders Lifecycle Integration', () {
-    test(
-      '1. AppOrderUtils unifies Laravel 9 statuses, legacy aliases, and canCancel rules',
-      () {
-        expect(AppOrderUtils.normalizeStatus('pending'), 'order_placed');
-        expect(AppOrderUtils.normalizeStatus('canceled'), 'cancelled');
+    test('1. AppOrderUtils unifies Laravel 9 statuses, legacy aliases, and canCancel rules', () {
+      expect(AppOrderUtils.normalizeStatus('pending'), 'order_placed');
+      expect(AppOrderUtils.normalizeStatus('canceled'), 'cancelled');
+      expect(
+        AppOrderUtils.normalizeStatus('pending_coordination'),
+        'pending_coordination',
+      );
+
+      for (final cancellable in const [
+        'pending_coordination',
+        'order_placed',
+        'confirmed',
+        'processing',
+        'pending',
+      ]) {
         expect(
-          AppOrderUtils.normalizeStatus('pending_coordination'),
-          'pending_coordination',
-        );
-
-        for (final cancellable in const [
-          'pending_coordination',
-          'order_placed',
-          'confirmed',
-          'processing',
-          'pending',
-        ]) {
-          expect(
-            AppOrderUtils.canCancel(cancellable),
-            isTrue,
-            reason: cancellable,
-          );
-        }
-
-        for (final nonCancellable in const [
-          'packed',
-          'shipped',
-          'delivered',
-          'cancelled',
-          'canceled',
-          'returned',
-        ]) {
-          expect(
-            AppOrderUtils.canCancel(nonCancellable),
-            isFalse,
-            reason: nonCancellable,
-          );
-        }
-
-        expect(
-          AppOrderUtils.isStepDone(
-            currentStatus: 'packed',
-            key: 'processing',
-          ),
+          AppOrderUtils.canCancel(cancellable),
           isTrue,
+          reason: cancellable,
         );
+      }
+
+      for (final nonCancellable in const [
+        'packed',
+        'shipped',
+        'delivered',
+        'cancelled',
+        'canceled',
+        'returned',
+      ]) {
         expect(
-          AppOrderUtils.isStepDone(
-            currentStatus: 'packed',
-            key: 'shipped',
-          ),
+          AppOrderUtils.canCancel(nonCancellable),
           isFalse,
+          reason: nonCancellable,
+        );
+      }
+
+      expect(
+        AppOrderUtils.isStepDone(currentStatus: 'packed', key: 'processing'),
+        isTrue,
+      );
+      expect(
+        AppOrderUtils.isStepDone(currentStatus: 'packed', key: 'shipped'),
+        isFalse,
+      );
+      expect(
+        AppOrderUtils.statusLabel('pending_coordination'),
+        Tk.ordersStatusPendingCoordination,
+      );
+
+      for (final status in const [
+        'pending_coordination',
+        'order_placed',
+        'confirmed',
+        'processing',
+        'packed',
+        'shipped',
+        'delivered',
+        'cancelled',
+        'returned',
+      ]) {
+        final key = AppOrderUtils.statusLabel(status);
+        expect(
+          enAccountTranslations[key],
+          isNotNull,
+          reason: 'en missing for $status',
         );
         expect(
-          AppOrderUtils.statusLabel('pending_coordination'),
-          Tk.ordersStatusPendingCoordination,
+          arAccountTranslations[key],
+          isNotNull,
+          reason: 'ar missing for $status',
         );
+        expect(
+          enAccountTranslations[key],
+          isNot(status),
+          reason: 'raw en for $status',
+        );
+        expect(
+          arAccountTranslations[key],
+          isNot(status),
+          reason: 'raw ar for $status',
+        );
+      }
 
-        for (final status in const [
-          'pending_coordination',
-          'order_placed',
-          'confirmed',
-          'processing',
-          'packed',
-          'shipped',
-          'delivered',
-          'cancelled',
-          'returned',
-        ]) {
-          final key = AppOrderUtils.statusLabel(status);
-          expect(
-            enAccountTranslations[key],
-            isNotNull,
-            reason: 'en missing for $status',
-          );
-          expect(
-            arAccountTranslations[key],
-            isNotNull,
-            reason: 'ar missing for $status',
-          );
-          expect(
-            enAccountTranslations[key],
-            isNot(status),
-            reason: 'raw en for $status',
-          );
-          expect(
-            arAccountTranslations[key],
-            isNot(status),
-            reason: 'raw ar for $status',
-          );
-        }
+      for (final payStatus in const [
+        'pending',
+        'paid',
+        'failed',
+        'refunded',
+        'awaiting_review',
+      ]) {
+        final key = AppOrderUtils.paymentStatusLabel(payStatus);
+        expect(
+          enAccountTranslations[key],
+          isNotNull,
+          reason: 'en missing for $payStatus',
+        );
+        expect(
+          arAccountTranslations[key],
+          isNotNull,
+          reason: 'ar missing for $payStatus',
+        );
+      }
+    });
 
-        for (final payStatus in const [
-          'pending',
-          'paid',
-          'failed',
-          'refunded',
-          'awaiting_review',
-        ]) {
-          final key = AppOrderUtils.paymentStatusLabel(payStatus);
-          expect(
-            enAccountTranslations[key],
-            isNotNull,
-            reason: 'en missing for $payStatus',
-          );
-          expect(
-            arAccountTranslations[key],
-            isNotNull,
-            reason: 'ar missing for $payStatus',
-          );
-        }
-      },
-    );
+    test('2. OrderModel and OrderDetailsModel parse multi-item orders, timeline, coordination, and receipt fields', () {
+      final json = _sampleLaravelDetailsJson(
+        status: 'pending_coordination',
+        coordinationStatus: 'fee_proposed',
+        proposedFee: 750,
+        receiptStatus: 'rejected',
+        rejectionReason: 'صورة الإيصال غير واضحة',
+        attempts: 1,
+        maxAttempts: 3,
+      );
 
-    test(
-      '2. OrderModel and OrderDetailsModel parse multi-item orders, timeline, coordination, and receipt fields',
-      () {
-        final json = _sampleLaravelDetailsJson(
-          status: 'pending_coordination',
-          coordinationStatus: 'fee_proposed',
-          proposedFee: 750,
+      final order = OrderModel.fromJson(json);
+      final details = order.details!;
+
+      expect(order.orderId, 501);
+      expect(order.orderGroupId, 88);
+      expect(order.orderCode, 'RW-2026-0501');
+      expect(order.apiOrderId, '501');
+      expect(details.items.length, 2);
+      expect(details.timeline.length, 2);
+      expect(details.timeline.first.statusTo, 'pending_coordination');
+      expect(details.timeline.last.statusTo, 'order_placed');
+      expect(details.isFeeProposed, isTrue);
+      expect(details.proposedCustomShippingFee, 750);
+      expect(details.isReceiptRejected, isTrue);
+      expect(details.receiptRejectionReason, 'صورة الإيصال غير واضحة');
+      expect(details.remainingReceiptAttempts, 2);
+      expect(details.canUploadOrReuploadReceipt, isTrue);
+
+      final exhausted = OrderDetailsModel.fromJson(
+        _sampleLaravelDetailsJson(
+          status: 'order_placed',
           receiptStatus: 'rejected',
-          rejectionReason: 'صورة الإيصال غير واضحة',
-          attempts: 1,
+          attempts: 3,
           maxAttempts: 3,
-        );
+        ),
+      );
+      expect(exhausted.remainingReceiptAttempts, 0);
+      expect(exhausted.canUploadOrReuploadReceipt, isFalse);
+    });
 
-        final order = OrderModel.fromJson(json);
-        final details = order.details!;
+    test('3. OrdersRepositoryImpl calls exact Laravel endpoints and payloads via Dio', () async {
+      final api = ApiClient(baseUrl: 'https://api.example.com');
+      final recordedRequests = <RequestOptions>[];
 
-        expect(order.orderId, 501);
-        expect(order.orderGroupId, 88);
-        expect(order.orderCode, 'RW-2026-0501');
-        expect(order.apiOrderId, '501');
-        expect(details.items.length, 2);
-        expect(details.timeline.length, 2);
-        expect(details.timeline.first.statusTo, 'pending_coordination');
-        expect(details.timeline.last.statusTo, 'order_placed');
-        expect(details.isFeeProposed, isTrue);
-        expect(details.proposedCustomShippingFee, 750);
-        expect(details.isReceiptRejected, isTrue);
-        expect(details.receiptRejectionReason, 'صورة الإيصال غير واضحة');
-        expect(details.remainingReceiptAttempts, 2);
-        expect(details.canUploadOrReuploadReceipt, isTrue);
-
-        final exhausted = OrderDetailsModel.fromJson(
-          _sampleLaravelDetailsJson(
-            status: 'order_placed',
-            receiptStatus: 'rejected',
-            attempts: 3,
-            maxAttempts: 3,
-          ),
-        );
-        expect(exhausted.remainingReceiptAttempts, 0);
-        expect(exhausted.canUploadOrReuploadReceipt, isFalse);
-      },
-    );
-
-    test(
-      '3. OrdersRepositoryImpl calls exact Laravel endpoints and payloads via Dio',
-      () async {
-        final api = ApiClient(baseUrl: 'https://api.example.com');
-        final recordedRequests = <RequestOptions>[];
-
-        api.dio.interceptors.add(
-          InterceptorsWrapper(
-            onRequest: (options, handler) {
-              recordedRequests.add(options);
-              if (options.path.endsWith('/accept-custom-delivery')) {
-                return handler.resolve(
-                  Response(
-                    requestOptions: options,
-                    statusCode: 200,
-                    data: {
-                      'data': _sampleLaravelDetailsJson(
-                        status: 'order_placed',
-                        coordinationStatus: 'accepted',
-                      ),
-                    },
-                  ),
-                );
-              }
-              if (options.path.endsWith('/receipt')) {
-                return handler.resolve(
-                  Response(
-                    requestOptions: options,
-                    statusCode: 200,
-                    data: {
-                      'data': _sampleLaravelDetailsJson(
-                        receiptStatus: 'pending_review',
-                        attempts: 2,
-                      ),
-                    },
-                  ),
-                );
-              }
+      api.dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            recordedRequests.add(options);
+            if (options.path.endsWith('/accept-custom-delivery')) {
               return handler.resolve(
                 Response(
                   requestOptions: options,
                   statusCode: 200,
-                  data: {'data': _sampleLaravelDetailsJson()},
+                  data: {
+                    'data': _sampleLaravelDetailsJson(
+                      status: 'order_placed',
+                      coordinationStatus: 'accepted',
+                    ),
+                  },
                 ),
               );
-            },
-          ),
-        );
-
-        final repo = OrdersRepositoryImpl(apiClient: api);
-        final baseOrder = OrderModel.fromJson(_sampleLaravelDetailsJson());
-
-        final details = await repo.getOrderDetails(baseOrder);
-        expect(details.orderCode, 'RW-2026-0501');
-        expect(recordedRequests.last.method, 'GET');
-        expect(recordedRequests.last.path, '/api/v1/customer/orders/501');
-
-        final accepted = await repo.acceptCustomDelivery('501');
-        expect(accepted.status, 'order_placed');
-        expect(recordedRequests.last.method, 'POST');
-        expect(
-          recordedRequests.last.path,
-          '/api/v1/customer/orders/501/accept-custom-delivery',
-        );
-
-        final reuploaded = await repo.reuploadReceipt(
-          '501',
-          receiptUploadId: '01JTESTRECEIPTUPLOADID9999',
-          receiptImageUrl: 'https://cdn.example.com/receipts/new_receipt.jpg',
-        );
-        expect(reuploaded.details?.receiptStatus, 'pending_review');
-        expect(recordedRequests.last.method, 'POST');
-        expect(
-          recordedRequests.last.path,
-          '/api/v1/customer/orders/501/receipt',
-        );
-        expect(
-          recordedRequests.last.data,
-          {
-            'receipt_upload_id': '01JTESTRECEIPTUPLOADID9999',
-            'receipt_image_url':
-                'https://cdn.example.com/receipts/new_receipt.jpg',
+            }
+            if (options.path.endsWith('/receipt')) {
+              return handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: {
+                    'data': _sampleLaravelDetailsJson(
+                      receiptStatus: 'pending_review',
+                      attempts: 2,
+                    ),
+                  },
+                ),
+              );
+            }
+            return handler.resolve(
+              Response(
+                requestOptions: options,
+                statusCode: 200,
+                data: {'data': _sampleLaravelDetailsJson()},
+              ),
+            );
           },
-        );
-      },
-    );
+        ),
+      );
 
-    test(
-      '4. OrdersNotifier chains uploadReceipt into reuploadReceipt and updates state on accept/cancel',
-      () async {
-        final initialOrder = OrderModel.fromJson(
-          _sampleLaravelDetailsJson(
-            status: 'pending_coordination',
-            coordinationStatus: 'fee_proposed',
-            proposedFee: 500,
-            receiptStatus: 'rejected',
-            rejectionReason: 'غير واضح',
-            attempts: 1,
-          ),
-        );
-        final fakeOrdersRepo = _FakeOrdersRepo(initialOrders: [initialOrder]);
-        final stubPaymentRepo = _StubPaymentMethodsRepository();
+      final repo = OrdersRepositoryImpl(apiClient: api);
+      final baseOrder = OrderModel.fromJson(_sampleLaravelDetailsJson());
 
-        final container = ProviderContainer(
-          overrides: [
-            authSessionProvider.overrideWith(_TestAuthSessionNotifier.new),
-            ordersRepositoryProvider.overrideWithValue(fakeOrdersRepo),
-            paymentMethodsRepositoryProvider.overrideWithValue(stubPaymentRepo),
-          ],
-        );
-        addTearDown(container.dispose);
+      final details = await repo.getOrderDetails(baseOrder);
+      expect(details.orderCode, 'RW-2026-0501');
+      expect(recordedRequests.last.method, 'GET');
+      expect(recordedRequests.last.path, '/api/v1/customer/orders/501');
 
-        await container.read(ordersProvider.notifier).loadOrders();
+      final accepted = await repo.acceptCustomDelivery('501');
+      expect(accepted.status, 'order_placed');
+      expect(recordedRequests.last.method, 'POST');
+      expect(
+        recordedRequests.last.path,
+        '/api/v1/customer/orders/501/accept-custom-delivery',
+      );
 
-        final acceptedOk = await container
-            .read(ordersProvider.notifier)
-            .acceptCustomDelivery(initialOrder);
-        expect(acceptedOk, isTrue);
-        expect(fakeOrdersRepo.acceptCustomDeliveryCallCount, 1);
-        expect(
-          container.read(ordersProvider).orders.first.status,
-          'order_placed',
-        );
+      final reuploaded = await repo.reuploadReceipt(
+        '501',
+        receiptUploadId: '01JTESTRECEIPTUPLOADID9999',
+        receiptImageUrl: 'https://cdn.example.com/receipts/new_receipt.jpg',
+      );
+      expect(reuploaded.details?.receiptStatus, 'pending_review');
+      expect(recordedRequests.last.method, 'POST');
+      expect(recordedRequests.last.path, '/api/v1/customer/orders/501/receipt');
+      expect(recordedRequests.last.data, {
+        'receipt_upload_id': '01JTESTRECEIPTUPLOADID9999',
+        'receipt_image_url': 'https://cdn.example.com/receipts/new_receipt.jpg',
+      });
+    });
 
-        final reuploadOk = await container
-            .read(ordersProvider.notifier)
-            .reuploadReceipt(initialOrder, filePath: '/tmp/receipt.jpg');
-        expect(reuploadOk, isTrue);
-        expect(stubPaymentRepo.uploadCallCount, 1);
-        expect(fakeOrdersRepo.reuploadReceiptCallCount, 1);
-        expect(
-          fakeOrdersRepo.lastReceiptUploadId,
-          '01JTESTRECEIPTUPLOADID9999',
-        );
-        expect(
-          container.read(ordersProvider).orders.first.details?.receiptStatus,
-          'pending_review',
-        );
+    test('4. OrdersNotifier chains uploadReceipt into reuploadReceipt and updates state on accept/cancel', () async {
+      final initialOrder = OrderModel.fromJson(
+        _sampleLaravelDetailsJson(
+          status: 'pending_coordination',
+          coordinationStatus: 'fee_proposed',
+          proposedFee: 500,
+          receiptStatus: 'rejected',
+          rejectionReason: 'غير واضح',
+          attempts: 1,
+        ),
+      );
+      final fakeOrdersRepo = _FakeOrdersRepo(initialOrders: [initialOrder]);
+      final stubPaymentRepo = _StubPaymentMethodsRepository();
 
-        final cancelOk =
-            await container.read(ordersProvider.notifier).cancelOrder('501');
-        expect(cancelOk, isTrue);
-        expect(fakeOrdersRepo.cancelOrderCallCount, 1);
-        expect(
-          container.read(ordersProvider).orders.first.status,
-          'cancelled',
-        );
-      },
-    );
+      final container = ProviderContainer(
+        overrides: [
+          authSessionProvider.overrideWith(_TestAuthSessionNotifier.new),
+          ordersRepositoryProvider.overrideWithValue(fakeOrdersRepo),
+          paymentMethodsRepositoryProvider.overrideWithValue(stubPaymentRepo),
+        ],
+      );
+      addTearDown(container.dispose);
 
-    test(
-      '4b. OrdersNotifier preserves local state and sets errorMessage when acceptCustomDelivery or reuploadReceipt fails',
-      () async {
-        final initialOrder = OrderModel.fromJson(
-          _sampleLaravelDetailsJson(
-            status: 'pending_coordination',
-            coordinationStatus: 'fee_proposed',
-            proposedFee: 500,
-            receiptStatus: 'rejected',
-            rejectionReason: 'صورة غير واضحة',
-            attempts: 1,
-          ),
-        );
-        final fakeOrdersRepo = _FakeOrdersRepo(initialOrders: [initialOrder]);
-        final stubPaymentRepo = _StubPaymentMethodsRepository();
+      await container.read(ordersProvider.notifier).loadOrders();
 
-        final container = ProviderContainer(
-          overrides: [
-            authSessionProvider.overrideWith(_TestAuthSessionNotifier.new),
-            ordersRepositoryProvider.overrideWithValue(fakeOrdersRepo),
-            paymentMethodsRepositoryProvider.overrideWithValue(stubPaymentRepo),
-          ],
-        );
-        addTearDown(container.dispose);
+      final acceptedOk = await container
+          .read(ordersProvider.notifier)
+          .acceptCustomDelivery(initialOrder);
+      expect(acceptedOk, isTrue);
+      expect(fakeOrdersRepo.acceptCustomDeliveryCallCount, 1);
+      expect(
+        container.read(ordersProvider).orders.first.status,
+        'order_placed',
+      );
 
-        await container.read(ordersProvider.notifier).loadOrders();
+      final reuploadOk = await container
+          .read(ordersProvider.notifier)
+          .reuploadReceipt(initialOrder, filePath: '/tmp/receipt.jpg');
+      expect(reuploadOk, isTrue);
+      expect(stubPaymentRepo.uploadCallCount, 1);
+      expect(fakeOrdersRepo.reuploadReceiptCallCount, 1);
+      expect(fakeOrdersRepo.lastReceiptUploadId, '01JTESTRECEIPTUPLOADID9999');
+      expect(
+        container.read(ordersProvider).orders.first.details?.receiptStatus,
+        'pending_review',
+      );
 
-        // 1) Failure in acceptCustomDelivery must NOT mark order as agreed/order_placed.
-        fakeOrdersRepo.shouldThrowOnAcceptCustomDelivery = true;
-        final acceptFailed = await container
-            .read(ordersProvider.notifier)
-            .acceptCustomDelivery(initialOrder);
-        expect(acceptFailed, isFalse);
-        expect(container.read(ordersProvider).errorMessage, isNotEmpty);
-        expect(
-          container.read(ordersProvider).orders.first.status,
-          'pending_coordination',
-        );
-        expect(
-          container.read(ordersProvider).orders.first.details?.isFeeProposed,
-          isTrue,
-        );
+      final cancelOk = await container
+          .read(ordersProvider.notifier)
+          .cancelOrder('501');
+      expect(cancelOk, isTrue);
+      expect(fakeOrdersRepo.cancelOrderCallCount, 1);
+      expect(container.read(ordersProvider).orders.first.status, 'cancelled');
+    });
 
-        // 2) Failure in uploadReceipt must NOT call reuploadReceipt or change receipt status.
-        stubPaymentRepo.shouldThrowOnUpload = true;
-        final uploadFailed = await container
-            .read(ordersProvider.notifier)
-            .reuploadReceipt(initialOrder, filePath: '/tmp/receipt_local.jpg');
-        expect(uploadFailed, isFalse);
-        expect(fakeOrdersRepo.reuploadReceiptCallCount, 0);
-        expect(
-          container.read(ordersProvider).orders.first.details?.receiptStatus,
-          'rejected',
-        );
+    test('4b. OrdersNotifier preserves local state and sets errorMessage when acceptCustomDelivery or reuploadReceipt fails', () async {
+      final initialOrder = OrderModel.fromJson(
+        _sampleLaravelDetailsJson(
+          status: 'pending_coordination',
+          coordinationStatus: 'fee_proposed',
+          proposedFee: 500,
+          receiptStatus: 'rejected',
+          rejectionReason: 'صورة غير واضحة',
+          attempts: 1,
+        ),
+      );
+      final fakeOrdersRepo = _FakeOrdersRepo(initialOrders: [initialOrder]);
+      final stubPaymentRepo = _StubPaymentMethodsRepository();
 
-        // 3) Failure in ordersRepository.reuploadReceipt must NOT change receipt status.
-        stubPaymentRepo.shouldThrowOnUpload = false;
-        fakeOrdersRepo.shouldThrowOnReuploadReceipt = true;
-        final linkFailed = await container
-            .read(ordersProvider.notifier)
-            .reuploadReceipt(initialOrder, filePath: '/tmp/receipt_local.jpg');
-        expect(linkFailed, isFalse);
-        expect(fakeOrdersRepo.reuploadReceiptCallCount, 1);
-        expect(container.read(ordersProvider).errorMessage, isNotEmpty);
-        expect(
-          container.read(ordersProvider).orders.first.details?.receiptStatus,
-          'rejected',
-        );
-      },
-    );
+      final container = ProviderContainer(
+        overrides: [
+          authSessionProvider.overrideWith(_TestAuthSessionNotifier.new),
+          ordersRepositoryProvider.overrideWithValue(fakeOrdersRepo),
+          paymentMethodsRepositoryProvider.overrideWithValue(stubPaymentRepo),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await container.read(ordersProvider.notifier).loadOrders();
+
+      // 1) Failure in acceptCustomDelivery must NOT mark order as agreed/order_placed.
+      fakeOrdersRepo.shouldThrowOnAcceptCustomDelivery = true;
+      final acceptFailed = await container
+          .read(ordersProvider.notifier)
+          .acceptCustomDelivery(initialOrder);
+      expect(acceptFailed, isFalse);
+      expect(container.read(ordersProvider).errorMessage, isNotEmpty);
+      expect(
+        container.read(ordersProvider).orders.first.status,
+        'pending_coordination',
+      );
+      expect(
+        container.read(ordersProvider).orders.first.details?.isFeeProposed,
+        isTrue,
+      );
+
+      // 2) Failure in uploadReceipt must NOT call reuploadReceipt or change receipt status.
+      stubPaymentRepo.shouldThrowOnUpload = true;
+      final uploadFailed = await container
+          .read(ordersProvider.notifier)
+          .reuploadReceipt(initialOrder, filePath: '/tmp/receipt_local.jpg');
+      expect(uploadFailed, isFalse);
+      expect(fakeOrdersRepo.reuploadReceiptCallCount, 0);
+      expect(
+        container.read(ordersProvider).orders.first.details?.receiptStatus,
+        'rejected',
+      );
+
+      // 3) Failure in ordersRepository.reuploadReceipt must NOT change receipt status.
+      stubPaymentRepo.shouldThrowOnUpload = false;
+      fakeOrdersRepo.shouldThrowOnReuploadReceipt = true;
+      final linkFailed = await container
+          .read(ordersProvider.notifier)
+          .reuploadReceipt(initialOrder, filePath: '/tmp/receipt_local.jpg');
+      expect(linkFailed, isFalse);
+      expect(fakeOrdersRepo.reuploadReceiptCallCount, 1);
+      expect(container.read(ordersProvider).errorMessage, isNotEmpty);
+      expect(
+        container.read(ordersProvider).orders.first.details?.receiptStatus,
+        'rejected',
+      );
+    });
 
     testWidgets(
       '5. OrderTrackingScreen shows real timeline, hides fake courier, enforces cancel visibility, and cancels order',
@@ -752,9 +734,20 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(fakeOrdersRepo.getOrderDetailsCallCount, greaterThanOrEqualTo(1));
+        expect(
+          fakeOrdersRepo.getOrderDetailsCallCount,
+          greaterThanOrEqualTo(1),
+        );
         expect(find.text('وليد الصبري'), findsNothing);
-        expect(find.text('تم تأكيد رسوم التوصيل'), findsOneWidget);
+        // Internal admin timeline notes & raw status keys must be hidden from customers.
+        expect(find.text('تم تأكيد رسوم التوصيل'), findsNothing);
+        expect(find.text('order_placed'), findsNothing);
+        expect(find.text('مشاركة التتبع 🔗'), findsNothing);
+        // Customer-facing 4 stages must be visible in OrderTimeline.
+        expect(find.text('تم استلام الطلب'), findsOneWidget);
+        expect(find.text('تجهيز الطلب'), findsWidgets);
+        expect(find.text('في الطريق'), findsWidgets);
+        expect(find.text('تم التسليم'), findsWidgets);
 
         final cancelBtn = find.text(Tk.ordersActionCancel.tr);
         await tester.scrollUntilVisible(
@@ -865,6 +858,170 @@ void main() {
           find.text('تم بلوغ الحد الأقصى لمحاولات رفع الإيصال.'),
           findsOneWidget,
         );
+      },
+    );
+
+    testWidgets(
+      '7. OrderDetailsItem and OrderDetailsItemsCard render image, selected attributes, and before/after discount prices',
+      (tester) async {
+        final item = OrderDetailsItem.fromJson({
+          'id': '11',
+          'product_id': 99,
+          'title': 'فستان سهرة فاخر',
+          'subtitle': 'SKU-99',
+          'image_url': 'https://cdn.example.com/products/dress.jpg',
+          'attributes': [
+            {'name': 'اللون', 'value': 'عنابي'},
+            {'name': 'المقاس', 'value': 'M'},
+          ],
+          'quantity': 2,
+          'original_unit_price': 1500.0,
+          'unit_price': 1200.0,
+          'total_price': 2400.0,
+        });
+
+        expect(item.imageUrl, 'https://cdn.example.com/products/dress.jpg');
+        expect(item.attributes.length, 2);
+        expect(item.hasDiscount, isTrue);
+        expect(item.effectiveOriginalUnitPrice, 1500.0);
+        expect(item.effectiveOriginalLineTotal, 3000.0);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Directionality(
+              textDirection: TextDirection.rtl,
+              child: Scaffold(
+                body: SingleChildScrollView(
+                  child: OrderDetailsItemsCard(items: [item]),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(find.byType(AppNetworkImage), findsOneWidget);
+        expect(find.text('فستان سهرة فاخر'), findsOneWidget);
+        expect(find.text('اللون: عنابي'), findsOneWidget);
+        expect(find.text('المقاس: M'), findsOneWidget);
+        expect(find.text('SKU-99'), findsNothing);
+        expect(find.textContaining('1,500'), findsWidgets);
+        expect(find.textContaining('1,200'), findsWidgets);
+        expect(find.textContaining('3,000'), findsWidgets);
+        expect(find.textContaining('2,400'), findsWidgets);
+      },
+    );
+
+    testWidgets(
+      '8. OrderDetailsScreen shows skeleton while loading, error/retry on failure, and never shows mock fallback data',
+      (tester) async {
+        final summaryOnlyOrder = OrderModel(
+          id: 'ORD-777',
+          orderId: 777,
+          orderCode: 'ORD-777',
+          createdAt: DateTime(2026, 12, 12),
+          total: 2500,
+          itemsCount: 1,
+          status: 'order_placed',
+        );
+
+        final completer = Completer<OrderDetailsModel>();
+        final fakeRepo = _FakeOrdersRepo(initialOrders: [summaryOnlyOrder])
+          ..pendingDetailsCompleter = completer;
+
+        await tester.pumpWidget(
+          _wrapWithRouter(
+            child: const OrderDetailsScreen(),
+            argument: summaryOnlyOrder,
+            overrides: [
+              authSessionProvider.overrideWith(_TestAuthSessionNotifier.new),
+              ordersRepositoryProvider.overrideWithValue(fakeRepo),
+            ],
+          ),
+        );
+        await tester.pump();
+
+        // While loading, skeleton must show and mock fallback title must never appear.
+        expect(find.byType(OrderDetailsSkeleton), findsOneWidget);
+        expect(find.text('طلب رقم ORD-777'), findsNothing);
+
+        // Complete with error -> must show error/retry state, not mock fallback.
+        fakeRepo.pendingDetailsCompleter = null;
+        fakeRepo.shouldThrowOnGetDetails = true;
+        completer.completeError(Exception('Network down'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(OrderDetailsSkeleton), findsNothing);
+        expect(find.byType(AppErrorState), findsOneWidget);
+        expect(find.text('تعذر تحميل تفاصيل الطلب'), findsOneWidget);
+        expect(find.text('إعادة المحاولة'), findsOneWidget);
+        expect(find.text('طلب رقم ORD-777'), findsNothing);
+
+        // Tap retry with success -> must render real details.
+        fakeRepo.shouldThrowOnGetDetails = false;
+        fakeRepo._detailsById['ORD-777'] = OrderDetailsModel.fromJson(
+          _sampleLaravelDetailsJson(),
+        );
+        await tester.tap(find.text('إعادة المحاولة'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(AppErrorState), findsNothing);
+        expect(find.text('بنطال جينز رجالي - XL'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      '9. OrderTrackingScreen shows skeleton while loading and error/retry on failure',
+      (tester) async {
+        final summaryOnlyOrder = OrderModel(
+          id: 'ORD-888',
+          orderId: 888,
+          orderCode: 'ORD-888',
+          createdAt: DateTime(2026, 12, 12),
+          total: 1800,
+          itemsCount: 1,
+          status: 'order_placed',
+        );
+
+        final completer = Completer<OrderDetailsModel>();
+        final fakeRepo = _FakeOrdersRepo(initialOrders: [summaryOnlyOrder])
+          ..pendingDetailsCompleter = completer;
+
+        await tester.pumpWidget(
+          _wrapWithRouter(
+            child: const OrderTrackingScreen(),
+            argument: summaryOnlyOrder,
+            overrides: [
+              authSessionProvider.overrideWith(_TestAuthSessionNotifier.new),
+              ordersRepositoryProvider.overrideWithValue(fakeRepo),
+            ],
+          ),
+        );
+        await tester.pump();
+
+        expect(find.byType(OrderTrackingSkeleton), findsOneWidget);
+        expect(find.text('مسار الشحنة المباشر'), findsNothing);
+
+        fakeRepo.pendingDetailsCompleter = null;
+        fakeRepo.shouldThrowOnGetDetails = true;
+        completer.completeError(Exception('Network down'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(OrderTrackingSkeleton), findsNothing);
+        expect(find.byType(AppErrorState), findsOneWidget);
+        expect(find.text('تعذر تحميل بيانات تتبع الطلب'), findsOneWidget);
+        expect(find.text('إعادة المحاولة'), findsOneWidget);
+
+        fakeRepo.shouldThrowOnGetDetails = false;
+        fakeRepo._detailsById['ORD-888'] = OrderDetailsModel.fromJson(
+          _sampleLaravelDetailsJson(),
+        );
+        await tester.tap(find.text('إعادة المحاولة'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(AppErrorState), findsNothing);
+        expect(find.text('مسار الشحنة المباشر'), findsOneWidget);
+        expect(find.text('تم استلام الطلب'), findsOneWidget);
       },
     );
   });

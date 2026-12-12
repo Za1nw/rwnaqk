@@ -1,7 +1,18 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:flutter/foundation.dart';
 import 'package:rwnaqk_frontend/core/services/firebase/firebase_app_check_interceptor.dart';
+
+/// سبب فشل جلب توكن App Check محلياً لتفريق أعطال الشبكة عن أعطال السلامة.
+enum AppCheckTokenFailureReason {
+  none,
+  network,
+  rateLimit,
+  attestation,
+}
 
 /// خدمة التحقق من سلامة التطبيق Firebase App Check
 /// تدعم الحماية عبر Play Integrity على أندرويد و DeviceCheck على iOS
@@ -43,6 +54,32 @@ class FirebaseAppCheckService {
   Future<String?>? _inFlightForceRefreshRequest;
   DateTime? _failureCooldownUntil;
   DateTime? _rateLimitCooldownUntil;
+  AppCheckTokenFailureReason _lastFailureReason =
+      AppCheckTokenFailureReason.none;
+
+  /// آخر سبب فشل مسجل عند محاولة جلب التوكن.
+  AppCheckTokenFailureReason get lastFailureReason => _lastFailureReason;
+
+  /// التحقق مما إذا كان الخطأ ناتجاً عن انقطاع الإنترنت أو مهلة الشبكة.
+  static bool isNetworkOrTimeoutError(Object error) {
+    if (error is SocketException || error is TimeoutException) return true;
+    final text = error.toString().toLowerCase();
+    return text.contains('network-request-failed') ||
+        text.contains('network_error') ||
+        text.contains('network error') ||
+        text.contains('socketexception') ||
+        text.contains('failed host lookup') ||
+        text.contains('network is unreachable') ||
+        text.contains('connection refused') ||
+        text.contains('connection reset') ||
+        text.contains('timeout') ||
+        text.contains('timed out') ||
+        text.contains('timedout') ||
+        text.contains('deadline-exceeded') ||
+        text.contains('unable to resolve host') ||
+        text.contains('unavailable') ||
+        text.contains('offline');
+  }
 
   /// حالة تفعيل App Check لمنع التكرار
   bool get isActivated => _isActivated;
@@ -132,16 +169,24 @@ class FirebaseAppCheckService {
       if (token != null && token.isNotEmpty) {
         _failureCooldownUntil = null;
         _rateLimitCooldownUntil = null;
+        _lastFailureReason = AppCheckTokenFailureReason.none;
         debugPrint('[FirebaseAppCheck] Token acquired successfully');
+      } else {
+        _lastFailureReason = AppCheckTokenFailureReason.attestation;
       }
       return token;
     } catch (e) {
       final currentTime = _now();
       final errorText = e.toString().toLowerCase();
-      if (errorText.contains('too many attempts') ||
+      if (isNetworkOrTimeoutError(e)) {
+        _lastFailureReason = AppCheckTokenFailureReason.network;
+        _failureCooldownUntil = currentTime.add(_failureCooldown);
+      } else if (errorText.contains('too many attempts') ||
           errorText.contains('too-many-attempts')) {
+        _lastFailureReason = AppCheckTokenFailureReason.rateLimit;
         _rateLimitCooldownUntil = currentTime.add(_rateLimitCooldown);
       } else {
+        _lastFailureReason = AppCheckTokenFailureReason.attestation;
         _failureCooldownUntil = currentTime.add(_failureCooldown);
       }
       debugPrint('[FirebaseAppCheck] Failed to get token: $e');

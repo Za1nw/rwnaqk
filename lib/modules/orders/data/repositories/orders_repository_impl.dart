@@ -71,7 +71,9 @@ class OrdersRepositoryImpl implements IOrdersRepository {
     }
 
     try {
-      final response = await _api.get<dynamic>(OrdersEndpoints.orderDetails(order.id));
+      final response = await _api.get<dynamic>(
+        OrdersEndpoints.orderDetails(order.apiOrderId),
+      );
       final data = response.data;
       if (data is Map<String, dynamic>) {
         final orderJson = data['data'] is Map<String, dynamic>

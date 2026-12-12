@@ -41,7 +41,7 @@ class AppFirebaseService {
       // 2. تفعيل Firebase App Check وانتظاره لضمان جاهزية التوكن قبل خروج أي طلب API
       await FirebaseAppCheckService.instance
           .initialize()
-          .timeout(const Duration(seconds: 5));
+          .timeout(const Duration(seconds: 10));
 
       _isInitialized = true;
       debugPrint('[AppFirebaseService] Firebase Core & App Check initialized.');

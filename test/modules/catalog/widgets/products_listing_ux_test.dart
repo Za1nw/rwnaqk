@@ -3,17 +3,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rwnaqk_frontend/core/di/core_providers.dart';
+import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/modules/catalog/controllers/products_listing_service.dart';
 import 'package:rwnaqk_frontend/modules/catalog/data/models/filter_facets_model.dart';
 import 'package:rwnaqk_frontend/modules/catalog/data/repositories/products_repository.dart';
 import 'package:rwnaqk_frontend/modules/catalog/providers/catalog_providers.dart';
 import 'package:rwnaqk_frontend/modules/catalog/views/products_listing_view.dart';
 import 'package:rwnaqk_frontend/modules/catalog/widgets/listing_banners_slider.dart';
+import 'package:rwnaqk_frontend/modules/catalog/widgets/listing_experience_header.dart';
 import 'package:rwnaqk_frontend/modules/catalog/widgets/listing_subcategories_bar.dart';
 import 'package:rwnaqk_frontend/modules/home/data/models/home_banner_item.dart';
 import 'package:rwnaqk_frontend/modules/home/data/models/home_category_item.dart';
 import 'package:rwnaqk_frontend/modules/home/data/models/home_product_item.dart';
 import 'package:rwnaqk_frontend/modules/home/providers/home_providers.dart';
+import 'package:rwnaqk_frontend/routes/app_routes.dart';
 
 class _StubHomeNotifier extends HomeContentNotifier {
   _StubHomeNotifier(this._banners);
@@ -430,4 +433,138 @@ void main() {
     expect(container.read(productsListingProvider).sort, ListingSort.rating);
     expect(repo.requestedSorts.last, ListingSort.rating);
   });
+
+  testWidgets(
+      'tapping offer banner inside ProductsListingScreen replaces current listing route instead of stacking and displays offer context',
+      (tester) async {
+    final repo = _FakeListingRepo();
+    const offerBanner = HomeBannerItem(
+      id: 'offer-99',
+      titleKey: 'عرض نهاية الأسبوع',
+      subtitleKey: 'خصومات حصرية على مختارات الموسم',
+      badgeKey: 'خصم 30%',
+      imageUrl: '',
+      linkType: 'category',
+      linkValue: '99',
+      placements: [BannerPlacements.productsListing],
+    );
+
+    final pushedRoutes = <String?>[];
+    final replacedRoutes = <String?>[];
+
+    await tester.binding.setSurfaceSize(const Size(360, 780));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          productsRepositoryProvider.overrideWithValue(repo),
+          homeContentProvider.overrideWith(() => _StubHomeNotifier([offerBanner])),
+        ],
+        child: MaterialApp(
+          navigatorKey: AppNav.navigatorKey,
+          navigatorObservers: [
+            _TestNavObserver(
+              onPush: (route) => pushedRoutes.add(route.settings.name),
+              onReplace: (route) => replacedRoutes.add(route.settings.name),
+            ),
+          ],
+          home: const Scaffold(body: SizedBox.shrink()),
+          onGenerateRoute: (settings) {
+            return MaterialPageRoute<void>(
+              settings: settings,
+              builder: (_) => const Directionality(
+                textDirection: TextDirection.rtl,
+                child: ProductsListingScreen(),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+
+    AppNav.toNamed(
+      AppRoutes.listing,
+      arguments: const {
+        'title': 'الرجال',
+        'source': 'category_2',
+        'categoryId': '2',
+        'items': <HomeProductItem>[],
+      },
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ListingBannersSlider), findsOneWidget);
+    pushedRoutes.clear();
+
+    await tester.tap(find.text('عرض نهاية الأسبوع'));
+    await tester.pumpAndSettle();
+
+    // Replaced current listing route rather than pushing a second listing screen
+    expect(replacedRoutes, contains(AppRoutes.listing));
+    expect(pushedRoutes, isEmpty);
+
+    // Offer experience header is visible and unrelated listing banners slider is hidden
+    expect(find.byType(ListingExperienceHeader), findsOneWidget);
+    expect(find.text('خصم 30%'), findsOneWidget);
+    expect(find.text('خصومات حصرية على مختارات الموسم'), findsOneWidget);
+    expect(find.byType(ListingBannersSlider), findsNothing);
+    expect(repo.requestedProductCategories.last, '99');
+
+    // Single back pop returns to home root, proving no stack accumulation
+    AppNav.back();
+    await tester.pumpAndSettle();
+    expect(find.byType(ProductsListingScreen), findsNothing);
+    await tester.binding.setSurfaceSize(null);
+  });
+
+  testWidgets(
+      'ProductsListingScreen renders luxury experience header and #1 rank badge for top_products in Light & Dark',
+      (tester) async {
+    for (final brightness in [Brightness.light, Brightness.dark]) {
+      final repo = _FakeListingRepo()..itemsPerPage = 3;
+      await tester.binding.setSurfaceSize(const Size(360, 780));
+
+      await tester.pumpWidget(
+        wrap(
+          repo: repo,
+          brightness: brightness,
+          args: const {
+            'title': 'أفضل المنتجات',
+            'source': 'top_products',
+            'items': <HomeProductItem>[],
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ListingExperienceHeader), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(ListingExperienceHeader),
+          matching: find.text('الأعلى تقييماً'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('#1'), findsOneWidget);
+      expect(find.text('#2'), findsOneWidget);
+      expect(find.text('#3'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+    await tester.binding.setSurfaceSize(null);
+  });
+}
+
+class _TestNavObserver extends NavigatorObserver {
+  _TestNavObserver({this.onPush, this.onReplace});
+  final void Function(Route<dynamic> route)? onPush;
+  final void Function(Route<dynamic> route)? onReplace;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    onPush?.call(route);
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    if (newRoute != null) onReplace?.call(newRoute);
+  }
 }

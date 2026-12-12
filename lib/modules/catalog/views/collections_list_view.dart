@@ -6,14 +6,16 @@ import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:rwnaqk_frontend/core/utils/app_breakpoints.dart';
 import 'package:rwnaqk_frontend/core/widgets/app_network_image.dart';
+import 'package:rwnaqk_frontend/core/widgets/common/app_action_icon_button.dart';
 import 'package:rwnaqk_frontend/core/widgets/common/app_empty_state.dart';
 import 'package:rwnaqk_frontend/core/widgets/common/app_error_state.dart';
 import 'package:rwnaqk_frontend/modules/catalog/data/models/product_collection_item.dart';
 import 'package:rwnaqk_frontend/modules/catalog/providers/collections_providers.dart';
+import 'package:rwnaqk_frontend/modules/home/widgets/home_skeletons.dart';
 import 'package:rwnaqk_frontend/routes/app_routes.dart';
 
-/// شاشة جميع التشكيلات بتصميم تحريري منسق:
-/// بطاقة غلاف بارزة (Featured Cover) يتبعها زوج بطاقات متناسقة الأبعاد 1:1.
+/// شاشة التشكيلات بتصميم تحريري فاخر بهوية رونقك (العنابي والذهبي):
+/// بطاقة غلاف رئيسية بارزة يتبعها أزواج بطاقات بورتريه كاملة الصورة بتدرج أنيق.
 class CollectionsListView extends ConsumerStatefulWidget {
   const CollectionsListView({super.key});
 
@@ -53,57 +55,60 @@ class _CollectionsListViewState extends ConsumerState<CollectionsListView> {
     AppNav.toNamed(AppRoutes.collectionDetails, arguments: item.slug);
   }
 
-  Color _editorialBackground(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    if (isDark) {
-      return Color.alphaBlend(
-        const Color(0xFFD7B899).withValues(alpha: 0.05),
-        context.background,
-      );
-    }
-    return const Color(0xFFF7F3ED);
-  }
-
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(collectionsListProvider);
     final notifier = ref.read(collectionsListProvider.notifier);
     final searchVisible = _showSearch || state.search.isNotEmpty;
-    final bgColor = _editorialBackground(context);
 
     return Scaffold(
-      backgroundColor: bgColor,
+      backgroundColor: context.background,
       appBar: AppBar(
         title: Text(
           Tk.collectionsTitle.tr,
-          style: const TextStyle(fontWeight: FontWeight.w900),
+          style: TextStyle(
+            color: context.foreground,
+            fontWeight: FontWeight.w900,
+            fontSize: 18,
+          ),
         ),
         centerTitle: true,
-        backgroundColor: bgColor,
+        backgroundColor: context.background,
         surfaceTintColor: Colors.transparent,
-        actions: [
-          IconButton(
-            icon: Icon(
-              searchVisible ? Icons.close_rounded : Icons.search_rounded,
-            ),
-            onPressed: () {
-              if (searchVisible) {
-                _searchController.clear();
-                notifier.updateSearch('');
-                setState(() => _showSearch = false);
-              } else {
-                setState(() => _showSearch = true);
-              }
-            },
-          ),
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Divider(
-            height: 1,
-            color: context.border.withValues(alpha: 0.2),
+        leading: Padding(
+          padding: const EdgeInsets.all(8),
+          child: AppActionIconButton(
+            icon: Icons.arrow_back_ios_new_rounded,
+            onTap: () => Navigator.of(context).maybePop(),
+            size: 38,
+            iconSize: 18,
+            backgroundColor: context.card,
+            borderColor: context.border.withValues(alpha: 0.7),
+            iconColor: context.foreground,
           ),
         ),
+        actions: [
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 12),
+            child: AppActionIconButton(
+              icon: searchVisible ? Icons.close_rounded : Icons.search_rounded,
+              onTap: () {
+                if (searchVisible) {
+                  _searchController.clear();
+                  notifier.updateSearch('');
+                  setState(() => _showSearch = false);
+                } else {
+                  setState(() => _showSearch = true);
+                }
+              },
+              size: 38,
+              iconSize: 19,
+              backgroundColor: context.card,
+              borderColor: context.border.withValues(alpha: 0.7),
+              iconColor: context.foreground,
+            ),
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -112,7 +117,7 @@ class _CollectionsListViewState extends ConsumerState<CollectionsListView> {
             curve: Curves.easeOutCubic,
             child: searchVisible
                 ? Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
                     child: TextField(
                       controller: _searchController,
                       onChanged: notifier.updateSearch,
@@ -120,7 +125,10 @@ class _CollectionsListViewState extends ConsumerState<CollectionsListView> {
                       autofocus: _showSearch && state.search.isEmpty,
                       decoration: InputDecoration(
                         hintText: Tk.collectionsSearchHint.tr,
-                        prefixIcon: const Icon(Icons.search_rounded),
+                        prefixIcon: Icon(
+                          Icons.search_rounded,
+                          color: context.primary,
+                        ),
                         suffixIcon: state.search.isNotEmpty
                             ? IconButton(
                                 icon: const Icon(Icons.close_rounded),
@@ -139,13 +147,24 @@ class _CollectionsListViewState extends ConsumerState<CollectionsListView> {
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
                           borderSide: BorderSide(
-                            color: context.border.withValues(alpha: 0.28),
+                            color: context.isDark
+                                ? BrandColors.gold.withValues(alpha: 0.28)
+                                : context.border,
                           ),
                         ),
                         enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
                           borderSide: BorderSide(
-                            color: context.border.withValues(alpha: 0.28),
+                            color: context.isDark
+                                ? BrandColors.gold.withValues(alpha: 0.28)
+                                : context.border,
+                          ),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(
+                            color: context.primary,
+                            width: 1.4,
                           ),
                         ),
                       ),
@@ -190,6 +209,8 @@ class _CollectionsListViewState extends ConsumerState<CollectionsListView> {
         final isCompact = AppBreakpoints.isCompact(constraints.maxWidth);
 
         return RefreshIndicator(
+          color: context.primary,
+          backgroundColor: context.card,
           onRefresh: () => notifier.loadInitial(isRefresh: true),
           child: Center(
             child: ConstrainedBox(
@@ -205,7 +226,7 @@ class _CollectionsListViewState extends ConsumerState<CollectionsListView> {
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                     sliver: SliverList.separated(
                       itemCount: rows.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 16),
+                      separatorBuilder: (_, _) => const SizedBox(height: 14),
                       itemBuilder: (context, index) {
                         final row = rows[index];
                         return switch (row) {
@@ -214,7 +235,7 @@ class _CollectionsListViewState extends ConsumerState<CollectionsListView> {
                               item: item,
                               isCompact: isCompact,
                               heroTag: isFirst
-                                  ? 'collection-magazine-hero-${item.slug}'
+                                  ? 'collection-hero-${item.slug}'
                                   : null,
                               onTap: () => _openCollection(item),
                             ),
@@ -229,14 +250,17 @@ class _CollectionsListViewState extends ConsumerState<CollectionsListView> {
                     ),
                   ),
                   if (state.isLoadingMore)
-                    const SliverToBoxAdapter(
+                    SliverToBoxAdapter(
                       child: Padding(
-                        padding: EdgeInsets.symmetric(vertical: 20),
+                        padding: const EdgeInsets.symmetric(vertical: 20),
                         child: Center(
                           child: SizedBox(
                             width: 24,
                             height: 24,
-                            child: CircularProgressIndicator(strokeWidth: 2.5),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.5,
+                              color: context.primary,
+                            ),
                           ),
                         ),
                       ),
@@ -319,27 +343,45 @@ class _EditorialIntroHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            Tk.collectionsEditorialTitle.tr,
-            style: TextStyle(
-              color: context.foreground,
-              fontSize: 22,
-              fontWeight: FontWeight.w900,
-              height: 1.2,
-            ),
+          Row(
+            children: [
+              Container(
+                width: 4,
+                height: 24,
+                decoration: BoxDecoration(
+                  gradient: BrandGradients.luxuryGold,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  Tk.collectionsEditorialTitle.tr,
+                  style: TextStyle(
+                    color: context.foreground,
+                    fontSize: 21,
+                    fontWeight: FontWeight.w900,
+                    height: 1.2,
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 6),
-          Text(
-            Tk.collectionsEditorialSubtitle.tr,
-            style: TextStyle(
-              color: context.mutedForeground,
-              fontSize: 13.5,
-              fontWeight: FontWeight.w500,
-              height: 1.45,
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: 14),
+            child: Text(
+              Tk.collectionsEditorialSubtitle.tr,
+              style: TextStyle(
+                color: context.mutedForeground,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                height: 1.45,
+              ),
             ),
           ),
         ],
@@ -390,112 +432,117 @@ class _LeadEditorialCoverCard extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(22),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(22),
-            child: AspectRatio(
-              aspectRatio: isCompact ? 16 / 10 : 21 / 9,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  image,
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        stops: const [0.0, 0.45, 1.0],
-                        colors: [
-                          Colors.black.withValues(alpha: 0.14),
-                          Colors.black.withValues(alpha: 0.08),
-                          Colors.black.withValues(alpha: 0.8),
-                        ],
-                      ),
-                    ),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(
+                color: BrandColors.gold.withValues(alpha: 0.35),
+                width: 0.9,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: BrandColors.burgundyDark.withValues(
+                    alpha: context.isDark ? 0.36 : 0.12,
                   ),
-                  PositionedDirectional(
-                    top: 14,
-                    start: 14,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(21),
+              child: AspectRatio(
+                aspectRatio: isCompact ? 16 / 11 : 21 / 9,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    image,
+                    DecoratedBox(
                       decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.52),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        countLabel,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          stops: const [0.0, 0.42, 1.0],
+                          colors: [
+                            Colors.transparent,
+                            BrandColors.burgundyDark.withValues(alpha: 0.14),
+                            BrandColors.burgundyDark.withValues(alpha: 0.92),
+                          ],
                         ),
                       ),
                     ),
-                  ),
-                  PositionedDirectional(
-                    start: 16,
-                    end: 16,
-                    bottom: 16,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                item.title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: isCompact ? 20 : 24,
-                                  fontWeight: FontWeight.w900,
-                                  height: 1.15,
-                                ),
-                              ),
-                              if (promo != null) ...[
-                                const SizedBox(height: 5),
+                    PositionedDirectional(
+                      start: 16,
+                      end: 16,
+                      bottom: 16,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (item.productsCount > 0) ...[
+                                  Text(
+                                    countLabel,
+                                    style: const TextStyle(
+                                      color: BrandColors.gold,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                ],
                                 Text(
-                                  promo,
+                                  item.title,
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.88),
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w500,
-                                    height: 1.35,
+                                    color: Colors.white,
+                                    fontSize: isCompact ? 20 : 24,
+                                    fontWeight: FontWeight.w900,
+                                    height: 1.15,
                                   ),
                                 ),
+                                if (promo != null) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    promo,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.85,
+                                      ),
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
                               ],
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.18),
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.45),
                             ),
                           ),
-                          alignment: Alignment.center,
-                          child: const Icon(
-                            Icons.arrow_forward_rounded,
-                            size: 17,
-                            color: Colors.white,
+                          const SizedBox(width: 12),
+                          Container(
+                            width: 38,
+                            height: 38,
+                            decoration: const BoxDecoration(
+                              gradient: BrandGradients.luxuryGold,
+                              shape: BoxShape.circle,
+                            ),
+                            alignment: Alignment.center,
+                            child: const Icon(
+                              Icons.arrow_forward_rounded,
+                              size: 18,
+                              color: BrandColors.lightText,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -551,61 +598,98 @@ class _SquareEditorialTile extends StatelessWidget {
       button: true,
       label: item.title,
       child: Material(
-        color: context.card,
-        borderRadius: BorderRadius.circular(18),
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(20),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ClipRRect(
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(18),
-                ),
-                child: AspectRatio(
-                  aspectRatio: 1.0,
-                  child: item.imageUrl != null
-                      ? AppNetworkImage(
-                          url: item.imageUrl!,
-                          fit: BoxFit.cover,
-                          alignment: Alignment.center,
-                          errorWidget: const _CollectionFallbackArt(),
-                        )
-                      : const _CollectionFallbackArt(),
-                ),
+          borderRadius: BorderRadius.circular(20),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: context.isDark
+                    ? BrandColors.gold.withValues(alpha: 0.28)
+                    : BrandColors.burgundy.withValues(alpha: 0.14),
+                width: 0.9,
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(
+                    alpha: context.isDark ? 0.24 : 0.06,
+                  ),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(19),
+              child: AspectRatio(
+                aspectRatio: 0.84,
+                child: Stack(
+                  fit: StackFit.expand,
                   children: [
-                    Text(
-                      item.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: context.foreground,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                        height: 1.25,
+                    item.imageUrl != null
+                        ? AppNetworkImage(
+                            url: item.imageUrl!,
+                            fit: BoxFit.cover,
+                            alignment: Alignment.center,
+                            errorWidget: const _CollectionFallbackArt(),
+                          )
+                        : const _CollectionFallbackArt(),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          stops: const [0.35, 0.72, 1.0],
+                          colors: [
+                            Colors.transparent,
+                            BrandColors.burgundyDark.withValues(alpha: 0.38),
+                            BrandColors.burgundyDark.withValues(alpha: 0.92),
+                          ],
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      countLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: context.primary,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
+                    PositionedDirectional(
+                      start: 12,
+                      end: 12,
+                      bottom: 12,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            item.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w800,
+                              height: 1.2,
+                            ),
+                          ),
+                          if (item.productsCount > 0) ...[
+                            const SizedBox(height: 3),
+                            Text(
+                              countLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: BrandColors.gold,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   ],
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -618,68 +702,129 @@ class _EditorialCollectionsSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shimmer = context.border.withValues(alpha: 0.22);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isCompact = AppBreakpoints.isCompact(constraints.maxWidth);
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
-      physics: const NeverScrollableScrollPhysics(),
-      children: [
-        Container(
-          width: 190,
-          height: 24,
-          decoration: BoxDecoration(
-            color: shimmer,
-            borderRadius: BorderRadius.circular(8),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Container(
-          width: 260,
-          height: 14,
-          decoration: BoxDecoration(
-            color: shimmer,
-            borderRadius: BorderRadius.circular(6),
-          ),
-        ),
-        const SizedBox(height: 18),
-        AspectRatio(
-          aspectRatio: 16 / 10,
-          child: Container(
-            decoration: BoxDecoration(
-              color: shimmer,
-              borderRadius: BorderRadius.circular(22),
+        return AppShimmer(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 920),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+                physics: const NeverScrollableScrollPhysics(),
+                children: [
+                  // Matches _EditorialIntroHeader
+                  Row(
+                    children: const [
+                      SkeletonBox.pill(width: 4, height: 24),
+                      SizedBox(width: 10),
+                      SkeletonBox(width: 190, height: 22, borderRadius: 8),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  const Padding(
+                    padding: EdgeInsetsDirectional.only(start: 14),
+                    child: SkeletonBox(width: 240, height: 14, borderRadius: 6),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // Matches _LeadEditorialCoverCard (16/11 or 21/9)
+                  AspectRatio(
+                    aspectRatio: isCompact ? 16 / 11 : 21 / 9,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: context.card,
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(
+                          color: context.border.withValues(alpha: 0.6),
+                        ),
+                      ),
+                      padding: const EdgeInsets.all(16),
+                      child: const Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  SkeletonBox(
+                                    width: 64,
+                                    height: 12,
+                                    borderRadius: 6,
+                                  ),
+                                  SizedBox(height: 6),
+                                  SkeletonBox(
+                                    width: 170,
+                                    height: 20,
+                                    borderRadius: 8,
+                                  ),
+                                  SizedBox(height: 6),
+                                  SkeletonBox(
+                                    width: 200,
+                                    height: 13,
+                                    borderRadius: 6,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            SizedBox(width: 12),
+                            SkeletonBox.circle(size: 38),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // Matches _SquareEditorialPair (0.84 portrait lookbook)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: const [
+                      Expanded(child: _LookbookTileSkeleton()),
+                      SizedBox(width: 12),
+                      Expanded(child: _LookbookTileSkeleton()),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
+        );
+      },
+    );
+  }
+}
+
+class _LookbookTileSkeleton extends StatelessWidget {
+  const _LookbookTileSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return AspectRatio(
+      aspectRatio: 0.84,
+      child: Container(
+        decoration: BoxDecoration(
+          color: context.card,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: context.border.withValues(alpha: 0.6)),
         ),
-        const SizedBox(height: 16),
-        Row(
+        padding: const EdgeInsets.all(12),
+        child: const Column(
+          mainAxisAlignment: MainAxisAlignment.end,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: AspectRatio(
-                aspectRatio: 0.78,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: shimmer,
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: AspectRatio(
-                aspectRatio: 0.78,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: shimmer,
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                ),
-              ),
-            ),
+            SkeletonBox(width: double.infinity, height: 15, borderRadius: 6),
+            SizedBox(height: 6),
+            SkeletonBox(width: 90, height: 15, borderRadius: 6),
+            SizedBox(height: 6),
+            SkeletonBox(width: 58, height: 11, borderRadius: 6),
           ],
         ),
-      ],
+      ),
     );
   }
 }
@@ -690,21 +835,12 @@ class _CollectionFallbackArt extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: AlignmentDirectional.topStart,
-          end: AlignmentDirectional.bottomEnd,
-          colors: [
-            context.primary.withValues(alpha: 0.16),
-            context.primary.withValues(alpha: 0.05),
-          ],
-        ),
-      ),
+      decoration: const BoxDecoration(gradient: BrandGradients.royalBurgundy),
       alignment: Alignment.center,
       child: Icon(
-        Icons.auto_awesome_outlined,
-        size: 34,
-        color: context.primary.withValues(alpha: 0.7),
+        Icons.style_outlined,
+        size: 36,
+        color: BrandColors.gold.withValues(alpha: 0.80),
       ),
     );
   }

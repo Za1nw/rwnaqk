@@ -462,6 +462,159 @@ void main() {
       expect(await service.getToken(), 'recovered_token');
       expect(fakeAppCheck.calls.length, 2);
     });
+
+    test('Network failure during App Check token fetch maps to NetworkException and does not trigger onAppCheckFailed', () async {
+      final fakeAppCheck = _FakeFirebaseAppCheck()
+        ..onGetToken = (_) async {
+          throw Exception('network-request-failed: SocketException');
+        };
+      final service = FirebaseAppCheckService.withConfig(appCheck: fakeAppCheck);
+
+      var appCheckFailedCalled = false;
+      final client = ApiClient(
+        baseUrl: AppEnv.apiBaseUrl,
+        appCheckService: service,
+        onAppCheckFailed: (_) => appCheckFailedCalled = true,
+      );
+
+      await expectLater(
+        client.get<dynamic>('/api/v1/customer/auth/me'),
+        throwsA(isA<NetworkException>()),
+      );
+      expect(appCheckFailedCalled, isFalse);
+      expect(service.lastFailureReason, AppCheckTokenFailureReason.network);
+    });
+
+    test('ApiClient distinguishes timeout, offline, 500 server error, and 403 permission error accurately', () async {
+      final mockService = MockAppCheckService(tokenToReturn: 'valid_token');
+      var appCheckFailedCalled = false;
+      final client = ApiClient(
+        baseUrl: AppEnv.apiBaseUrl,
+        appCheckService: mockService,
+        onAppCheckFailed: (_) => appCheckFailedCalled = true,
+      );
+
+      // 1. Timeout
+      client.dio.httpClientAdapter = TestMockAdapter((options) {
+        throw DioException(
+          requestOptions: options,
+          type: DioExceptionType.receiveTimeout,
+        );
+      });
+      await expectLater(
+        client.get<dynamic>('/api/v1/customer/auth/me'),
+        throwsA(
+          isA<NetworkException>().having(
+            (e) => e.message,
+            'message',
+            contains('انتهت مهلة الاتصال'),
+          ),
+        ),
+      );
+
+      // 2. Offline / DNS
+      client.dio.httpClientAdapter = TestMockAdapter((options) {
+        throw DioException(
+          requestOptions: options,
+          type: DioExceptionType.connectionError,
+          message: 'Failed host lookup: api.rwnaqk.com',
+        );
+      });
+      await expectLater(
+        client.get<dynamic>('/api/v1/customer/auth/me'),
+        throwsA(
+          isA<NetworkException>().having(
+            (e) => e.message,
+            'message',
+            contains('لا يوجد اتصال بالإنترنت'),
+          ),
+        ),
+      );
+
+      // 3. Server 500
+      client.dio.httpClientAdapter = TestMockAdapter((options) {
+        return jsonResponseBody({'message': 'Internal Server Error'}, 500);
+      });
+      await expectLater(
+        client.get<dynamic>('/api/v1/customer/auth/me'),
+        throwsA(
+          isA<ServerException>().having((e) => e.statusCode, 'statusCode', 500),
+        ),
+      );
+
+      // 4. 403 Permission denied (non-AppCheck)
+      client.dio.httpClientAdapter = TestMockAdapter((options) {
+        return jsonResponseBody({'error_code': 'ROLE_FORBIDDEN'}, 403);
+      });
+      await expectLater(
+        client.get<dynamic>('/api/v1/customer/auth/me'),
+        throwsA(
+          isA<ForbiddenException>().having(
+            (e) => e.message,
+            'message',
+            contains('صلاحية'),
+          ),
+        ),
+      );
+
+      expect(appCheckFailedCalled, isFalse);
+    });
+  });
+
+  group('ApiClient Contract & Cancellation Tests', () {
+    test('Maps 403 ACCOUNT_UNAVAILABLE to AccountBannedException and invokes onAccountBanned', () async {
+      Map<String, dynamic>? bannedCustomer;
+      String? bannedReason;
+      final client = ApiClient(
+        baseUrl: AppEnv.apiBaseUrl,
+        appCheckService: MockAppCheckService(tokenToReturn: 'valid_token'),
+        onAccountBanned: (customer, reason) {
+          bannedCustomer = customer;
+          bannedReason = reason;
+        },
+      );
+
+      client.dio.httpClientAdapter = TestMockAdapter((options) {
+        return jsonResponseBody({
+          'message': 'الحساب غير متاح حالياً.',
+          'error_code': 'ACCOUNT_UNAVAILABLE',
+          'customer': {'id': 42, 'status': 'inactive'},
+        }, 403);
+      });
+
+      await expectLater(
+        client.post<dynamic>('/api/v1/customer/auth/login', data: {'phone': '777000111'}),
+        throwsA(
+          isA<AccountBannedException>()
+              .having((e) => e.statusCode, 'statusCode', 403)
+              .having((e) => e.message, 'message', 'الحساب غير متاح حالياً.'),
+        ),
+      );
+      expect(bannedCustomer, {'id': 42, 'status': 'inactive'});
+      expect(bannedReason, 'الحساب غير متاح حالياً.');
+    });
+
+    test('Rethrows cancelled DioException on get/post/put/patch/delete without wrapping as ApiException', () async {
+      final client = ApiClient(
+        baseUrl: AppEnv.apiBaseUrl,
+        appCheckService: MockAppCheckService(tokenToReturn: 'valid_token'),
+      );
+      client.dio.httpClientAdapter = TestMockAdapter((options) {
+        throw DioException.requestCancelled(
+          requestOptions: options,
+          reason: 'cancelled in test',
+        );
+      });
+
+      final isCancelMatcher =
+          isA<DioException>().having(CancelToken.isCancel, 'isCancel', isTrue);
+
+      await expectLater(client.get<dynamic>('/api/v1/test'), throwsA(isCancelMatcher));
+      await expectLater(client.post<dynamic>('/api/v1/test'), throwsA(isCancelMatcher));
+      await expectLater(client.put<dynamic>('/api/v1/test'), throwsA(isCancelMatcher));
+      await expectLater(client.patch<dynamic>('/api/v1/test'), throwsA(isCancelMatcher));
+      await expectLater(client.delete<dynamic>('/api/v1/test'), throwsA(isCancelMatcher));
+    });
   });
 }
 

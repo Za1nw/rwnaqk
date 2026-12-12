@@ -3,14 +3,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
 import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
+import 'package:rwnaqk_frontend/core/utils/app_breakpoints.dart';
 import 'package:rwnaqk_frontend/core/widgets/app_network_image.dart';
+import 'package:rwnaqk_frontend/core/widgets/common/app_action_icon_button.dart';
 import 'package:rwnaqk_frontend/core/widgets/common/app_empty_state.dart';
 import 'package:rwnaqk_frontend/core/widgets/common/app_error_state.dart';
 import 'package:rwnaqk_frontend/modules/catalog/data/models/product_collection_item.dart';
 import 'package:rwnaqk_frontend/modules/catalog/providers/collections_providers.dart';
 import 'package:rwnaqk_frontend/modules/catalog/widgets/listing_grid.dart';
+import 'package:rwnaqk_frontend/modules/home/widgets/home_skeletons.dart';
 
-/// شاشة تفاصيل التشكيلة بتصميم افتتاحي (Editorial Lookbook) مع Hero Image
+/// شاشة تفاصيل التشكيلة بهوية رونقك الفاخرة (Editorial Lookbook) مع Hero Image
 /// ومعلومات التشكيلة وشبكة المنتجات المشتركة.
 class CollectionDetailsView extends ConsumerStatefulWidget {
   final String slug;
@@ -71,22 +74,48 @@ class _CollectionDetailsViewState extends ConsumerState<CollectionDetailsView> {
       bottomNavigationBar: showShopCta
           ? SafeArea(
               top: false,
-              child: Padding(
+              child: Container(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                decoration: BoxDecoration(
+                  color: context.background,
+                  border: Border(
+                    top: BorderSide(
+                      color: context.isDark
+                          ? BrandColors.gold.withValues(alpha: 0.14)
+                          : context.border.withValues(alpha: 0.5),
+                    ),
+                  ),
+                ),
                 child: SizedBox(
                   height: 48,
-                  child: FilledButton.icon(
-                    onPressed: _scrollToProducts,
-                    icon: const Icon(Icons.arrow_downward_rounded, size: 18),
-                    label: Text(
-                      Tk.collectionsShopAction.tr,
-                      style: const TextStyle(fontWeight: FontWeight.w800),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: BrandGradients.royalBurgundy,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: BrandColors.gold.withValues(alpha: 0.45),
+                      ),
                     ),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: context.primary,
-                      foregroundColor: context.primaryForeground,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                    child: FilledButton.icon(
+                      onPressed: _scrollToProducts,
+                      icon: const Icon(
+                        Icons.arrow_downward_rounded,
+                        size: 18,
+                        color: BrandColors.gold,
+                      ),
+                      label: Text(
+                        Tk.collectionsShopAction.tr,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
+                      ),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Colors.transparent,
+                        shadowColor: Colors.transparent,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
                       ),
                     ),
                   ),
@@ -113,6 +142,18 @@ class _CollectionDetailsViewState extends ConsumerState<CollectionDetailsView> {
         appBar: AppBar(
           backgroundColor: context.background,
           surfaceTintColor: Colors.transparent,
+          leading: Padding(
+            padding: const EdgeInsets.all(8),
+            child: AppActionIconButton(
+              icon: Icons.arrow_back_ios_new_rounded,
+              onTap: () => Navigator.of(context).maybePop(),
+              size: 38,
+              iconSize: 18,
+              backgroundColor: context.card,
+              borderColor: context.border.withValues(alpha: 0.7),
+              iconColor: context.foreground,
+            ),
+          ),
         ),
         body: AppErrorState(
           subtitle: state.errorMessage,
@@ -142,6 +183,8 @@ class _CollectionDetailsViewState extends ConsumerState<CollectionDetailsView> {
         final heroHeight = (constraints.maxHeight * 0.40).clamp(220.0, 360.0);
 
         return RefreshIndicator(
+          color: context.primary,
+          backgroundColor: context.card,
           onRefresh: () => notifier.loadInitial(isRefresh: true),
           child: CustomScrollView(
             controller: _scrollController,
@@ -157,16 +200,16 @@ class _CollectionDetailsViewState extends ConsumerState<CollectionDetailsView> {
                 surfaceTintColor: Colors.transparent,
                 leading: Padding(
                   padding: const EdgeInsets.all(8),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: context.background.withValues(alpha: 0.84),
-                      shape: BoxShape.circle,
+                  child: AppActionIconButton(
+                    icon: Icons.arrow_back_ios_new_rounded,
+                    onTap: () => Navigator.of(context).maybePop(),
+                    size: 38,
+                    iconSize: 18,
+                    backgroundColor: BrandColors.burgundyDark.withValues(
+                      alpha: 0.62,
                     ),
-                    child: IconButton(
-                      icon: const Icon(Icons.arrow_back_rounded, size: 20),
-                      color: context.foreground,
-                      onPressed: () => Navigator.of(context).maybePop(),
-                    ),
+                    borderColor: BrandColors.gold.withValues(alpha: 0.45),
+                    iconColor: Colors.white,
                   ),
                 ),
                 flexibleSpace: FlexibleSpaceBar(
@@ -190,11 +233,11 @@ class _CollectionDetailsViewState extends ConsumerState<CollectionDetailsView> {
                           gradient: LinearGradient(
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
-                            stops: const [0.0, 0.65, 1.0],
+                            stops: const [0.0, 0.58, 1.0],
                             colors: [
-                              Colors.black.withValues(alpha: 0.22),
+                              BrandColors.burgundyDark.withValues(alpha: 0.30),
                               Colors.transparent,
-                              context.background.withValues(alpha: 0.92),
+                              context.background,
                             ],
                           ),
                         ),
@@ -204,7 +247,10 @@ class _CollectionDetailsViewState extends ConsumerState<CollectionDetailsView> {
                 ),
               ),
               SliverToBoxAdapter(
-                child: _EditorialCollectionInfo(collection: collection),
+                child: _EditorialCollectionInfo(
+                  collection: collection,
+                  fallbackCount: state.products.length,
+                ),
               ),
               SliverToBoxAdapter(
                 child: Padding(
@@ -212,6 +258,15 @@ class _CollectionDetailsViewState extends ConsumerState<CollectionDetailsView> {
                   padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
                   child: Row(
                     children: [
+                      Container(
+                        width: 4,
+                        height: 18,
+                        decoration: BoxDecoration(
+                          gradient: BrandGradients.luxuryGold,
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           Tk.collectionsProductsTitle.tr,
@@ -224,15 +279,32 @@ class _CollectionDetailsViewState extends ConsumerState<CollectionDetailsView> {
                       ),
                       if (collection.productsCount > 0 ||
                           state.products.isNotEmpty)
-                        Text(
-                          Tk.collectionsProductsCount.trParams({
-                            'count':
-                                '${collection.productsCount > 0 ? collection.productsCount : state.products.length}',
-                          }),
-                          style: TextStyle(
-                            color: context.mutedForeground,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: context.card,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: context.isDark
+                                  ? BrandColors.gold.withValues(alpha: 0.25)
+                                  : context.border,
+                            ),
+                          ),
+                          child: Text(
+                            Tk.collectionsProductsCount.trParams({
+                              'count':
+                                  '${collection.productsCount > 0 ? collection.productsCount : state.products.length}',
+                            }),
+                            style: TextStyle(
+                              color: context.isDark
+                                  ? BrandColors.gold
+                                  : context.primary,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
                     ],
@@ -253,14 +325,17 @@ class _CollectionDetailsViewState extends ConsumerState<CollectionDetailsView> {
               else ...[
                 ListingGridSliver(items: state.products),
                 if (state.isLoadingMore)
-                  const SliverToBoxAdapter(
+                  SliverToBoxAdapter(
                     child: Padding(
-                      padding: EdgeInsets.symmetric(vertical: 20),
+                      padding: const EdgeInsets.symmetric(vertical: 20),
                       child: Center(
                         child: SizedBox(
                           width: 24,
                           height: 24,
-                          child: CircularProgressIndicator(strokeWidth: 2.5),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            color: context.primary,
+                          ),
                         ),
                       ),
                     ),
@@ -302,37 +377,63 @@ class _CollectionDetailsViewState extends ConsumerState<CollectionDetailsView> {
 
 class _EditorialCollectionInfo extends StatelessWidget {
   final ProductCollectionItem collection;
+  final int fallbackCount;
 
-  const _EditorialCollectionInfo({required this.collection});
+  const _EditorialCollectionInfo({
+    required this.collection,
+    required this.fallbackCount,
+  });
 
   @override
   Widget build(BuildContext context) {
     final promo = collection.promotionalText;
     final description = collection.description;
+    final count = collection.productsCount > 0
+        ? collection.productsCount
+        : fallbackCount;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (count > 0) ...[
+            Text(
+              Tk.collectionsProductsCount.trParams({'count': '$count'}),
+              style: TextStyle(
+                color: context.isDark ? BrandColors.gold : context.primary,
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 6),
+          ],
           Text(
             collection.title,
             style: TextStyle(
               color: context.foreground,
-              fontSize: 24,
+              fontSize: 25,
               fontWeight: FontWeight.w900,
               height: 1.2,
             ),
           ),
           if (promo != null) ...[
             const SizedBox(height: 8),
-            Text(
-              promo,
-              style: TextStyle(
-                color: context.primary,
-                fontSize: 14.5,
-                fontWeight: FontWeight.w700,
-                height: 1.4,
+            Container(
+              padding: const EdgeInsetsDirectional.only(start: 10),
+              decoration: const BoxDecoration(
+                border: BorderDirectional(
+                  start: BorderSide(color: BrandColors.gold, width: 3),
+                ),
+              ),
+              child: Text(
+                promo,
+                style: TextStyle(
+                  color: context.isDark ? BrandColors.gold : context.primary,
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w700,
+                  height: 1.4,
+                ),
               ),
             ),
           ],
@@ -348,7 +449,12 @@ class _EditorialCollectionInfo extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 18),
-          Divider(height: 1, color: context.border.withValues(alpha: 0.2)),
+          Divider(
+            height: 1,
+            color: context.isDark
+                ? BrandColors.gold.withValues(alpha: 0.16)
+                : context.border.withValues(alpha: 0.6),
+          ),
         ],
       ),
     );
@@ -360,66 +466,94 @@ class _CollectionDetailsSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shimmer = context.border.withValues(alpha: 0.22);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final heroHeight = (constraints.maxHeight * 0.40).clamp(220.0, 360.0);
+        final cols = AppBreakpoints.productGridColumns(constraints.maxWidth);
 
-    return ListView(
-      physics: const NeverScrollableScrollPhysics(),
-      children: [
-        Container(height: 340, color: shimmer),
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 210,
-                height: 26,
-                decoration: BoxDecoration(
-                  color: shimmer,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Container(
-                width: 280,
-                height: 16,
-                decoration: BoxDecoration(
-                  color: shimmer,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-              ),
-              const SizedBox(height: 24),
-              Row(
-                children: [
-                  Expanded(
-                    child: AspectRatio(
-                      aspectRatio: 0.72,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: shimmer,
-                          borderRadius: BorderRadius.circular(14),
+        return AppShimmer(
+          child: CustomScrollView(
+            physics: const NeverScrollableScrollPhysics(),
+            slivers: [
+              // Matches SliverAppBar hero height + back button
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: heroHeight,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      const SkeletonBox(
+                        width: double.infinity,
+                        height: double.infinity,
+                        borderRadius: 0,
+                      ),
+                      const SafeArea(
+                        bottom: false,
+                        child: Align(
+                          alignment: AlignmentDirectional.topStart,
+                          child: Padding(
+                            padding: EdgeInsets.all(12),
+                            child: SkeletonBox.circle(size: 38),
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: AspectRatio(
-                      aspectRatio: 0.72,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: shimmer,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
+                ),
+              ),
+              // Matches _EditorialCollectionInfo
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SkeletonBox(width: 72, height: 12, borderRadius: 6),
+                      const SizedBox(height: 8),
+                      const SkeletonBox(width: 220, height: 26, borderRadius: 8),
+                      const SizedBox(height: 10),
+                      const SkeletonBox(width: 180, height: 16, borderRadius: 6),
+                      const SizedBox(height: 10),
+                      const SkeletonBox(
+                        width: double.infinity,
+                        height: 14,
+                        borderRadius: 6,
                       ),
-                    ),
+                      const SizedBox(height: 6),
+                      const SkeletonBox(width: 240, height: 14, borderRadius: 6),
+                      const SizedBox(height: 18),
+                      Divider(
+                        height: 1,
+                        color: context.border.withValues(alpha: 0.4),
+                      ),
+                    ],
                   ),
-                ],
+                ),
+              ),
+              // Matches products header row
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(16, 6, 16, 12),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      SkeletonBox(width: 130, height: 18, borderRadius: 6),
+                      SkeletonBox.pill(width: 68, height: 24),
+                    ],
+                  ),
+                ),
+              ),
+              // Matches ListingGridSliver product cards
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  child: HomeProductGridSkeleton(crossAxisCount: cols),
+                ),
               ),
             ],
           ),
-        ),
-      ],
+        );
+      },
     );
   }
 }
@@ -430,21 +564,12 @@ class _CollectionFallbackArt extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: AlignmentDirectional.topStart,
-          end: AlignmentDirectional.bottomEnd,
-          colors: [
-            context.primary.withValues(alpha: 0.16),
-            context.primary.withValues(alpha: 0.05),
-          ],
-        ),
-      ),
+      decoration: const BoxDecoration(gradient: BrandGradients.royalBurgundy),
       alignment: Alignment.center,
       child: Icon(
-        Icons.auto_awesome_outlined,
-        size: 40,
-        color: context.primary.withValues(alpha: 0.7),
+        Icons.style_outlined,
+        size: 42,
+        color: BrandColors.gold.withValues(alpha: 0.85),
       ),
     );
   }

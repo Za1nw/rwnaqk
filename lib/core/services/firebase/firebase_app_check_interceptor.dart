@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -63,6 +64,19 @@ class FirebaseAppCheckInterceptor extends Interceptor {
         final token = await appCheckService.getToken();
         if (token != null && token.isNotEmpty) {
           options.headers[appCheckHeaderKey] = token;
+        } else if (appCheckService.lastFailureReason ==
+            AppCheckTokenFailureReason.network) {
+          // فشل جلب التوكن بسبب الشبكة/الإنترنت لا يُصنّف كفشل App Check
+          return handler.reject(
+            DioException(
+              requestOptions: options,
+              error: const NetworkException(
+                message:
+                    'تعذر الاتصال بالإنترنت، يرجى التحقق من اتصالك والمحاولة مرة أخرى',
+              ),
+              type: DioExceptionType.connectionError,
+            ),
+          );
         } else {
           // منع خروج الطلب المحمي دون توكن (Fail-Closed) بهوية خطأ صريحة
           return handler.reject(
@@ -80,6 +94,20 @@ class FirebaseAppCheckInterceptor extends Interceptor {
     } catch (e) {
       if (AppEnv.enableDebugLogs && kDebugMode) {
         debugPrint('[FirebaseAppCheckInterceptor] Failed to acquire token: $e');
+      }
+      if (FirebaseAppCheckService.isNetworkOrTimeoutError(e)) {
+        return handler.reject(
+          DioException(
+            requestOptions: options,
+            error: const NetworkException(
+              message:
+                  'تعذر الاتصال بالإنترنت، يرجى التحقق من اتصالك والمحاولة مرة أخرى',
+            ),
+            type: e is TimeoutException
+                ? DioExceptionType.connectionTimeout
+                : DioExceptionType.connectionError,
+          ),
+        );
       }
       return handler.reject(
         DioException(

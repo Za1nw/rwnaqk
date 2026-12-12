@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
 import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
-import 'package:rwnaqk_frontend/core/widgets/feedback/app_toast.dart';
 
 class OrderTrackingActions extends StatelessWidget {
   final bool canCancel;
@@ -26,14 +24,6 @@ class OrderTrackingActions extends StatelessWidget {
     this.onViewDetails,
     this.orderId = '',
   });
-
-  void _shareTrackingLink() {
-    Clipboard.setData(ClipboardData(text: 'https://rawnaqk.ye/track/$orderId'));
-    AppToast.copied(
-      message: 'تم نسخ رابط تتبع الشحنة للحافظة بنجاح، يمكنك مشاركته الآن.',
-      title: 'مشاركة التتبع',
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -67,30 +57,14 @@ class OrderTrackingActions extends StatelessWidget {
           ],
         ),
 
-        const SizedBox(height: 10),
-
-        // Secondary Utilities Row (Share & Invoice)
-        Row(
-          children: [
-            Expanded(
-              child: _ActionButton(
-                text: 'مشاركة التتبع 🔗',
-                outlined: true,
-                onTap: _shareTrackingLink,
-              ),
-            ),
-            if (onViewDetails != null) ...[
-              const SizedBox(width: 10),
-              Expanded(
-                child: _ActionButton(
-                  text: 'تفاصيل الفاتورة 📄',
-                  outlined: true,
-                  onTap: onViewDetails!,
-                ),
-              ),
-            ],
-          ],
-        ),
+        if (onViewDetails != null) ...[
+          const SizedBox(height: 10),
+          _ActionButton(
+            text: 'تفاصيل الفاتورة 📄',
+            outlined: true,
+            onTap: onViewDetails!,
+          ),
+        ],
 
         if (showReview) ...[
           const SizedBox(height: 12),

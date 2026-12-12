@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
 import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
-import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/core/widgets/app_network_image.dart';
 import 'package:rwnaqk_frontend/modules/home/data/models/home_banner_item.dart';
-import 'package:rwnaqk_frontend/routes/app_routes.dart';
+import 'package:rwnaqk_frontend/modules/home/widgets/banner_navigation.dart';
 
 /// بطاقة إعلان مدمجة داخل تدفق المنتجات (أو صفحة التخفيضات) تعتمد على بيانات [HomeBannerItem] الحالية.
 /// لا تطلب API إضافياً، وتنسحب بصمت إذا لم تتوفر بيانات صالحة أو فشل تحميل الصورة دون نص بديل.
@@ -42,17 +41,12 @@ class ListingInlineAdCard extends StatelessWidget {
     return valid.first;
   }
 
-  void _handleTap() {
+  void _handleTap(BuildContext context) {
     if (onTap != null) {
       onTap!();
       return;
     }
-    final value = banner.linkValue?.trim() ?? '';
-    if (banner.linkType == 'product' && value.isNotEmpty) {
-      AppNav.toNamed(AppRoutes.product, arguments: {'productId': value});
-    } else if (banner.linkType == 'category' && value.isNotEmpty) {
-      AppNav.toNamed(AppRoutes.listing, arguments: {'categoryId': value});
-    }
+    handleBannerTap(banner, context: context);
   }
 
   @override
@@ -71,7 +65,7 @@ class ListingInlineAdCard extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
-        onTap: _handleTap,
+        onTap: () => _handleTap(context),
         child: Container(
           height: height,
           width: double.infinity,

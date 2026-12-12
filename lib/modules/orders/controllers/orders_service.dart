@@ -154,64 +154,90 @@ class OrdersService {
     }
   }
 
-  /// بناء خطوات التتبع الزمني للطلب اعتماداً على timeline الحقيقي من الخادم أولاً
+  /// بناء خطوات التتبع الزمني للعميل (4 مراحل واضحة ومبسطة بعيداً عن تفاصيل الإدارة الداخلية)
   List<OrderStatusStep> buildTrackingSteps(OrderModel order) {
     final serverTimeline = order.details?.timeline ?? const [];
-    if (serverTimeline.isNotEmpty) {
-      return serverTimeline
-          .map(
-            (entry) => OrderStatusStep(
-              key: entry.statusTo,
-              title: entry.statusTo,
-              subtitle: entry.note,
-              time: entry.createdAt,
-            ),
-          )
-          .toList(growable: false);
+
+    DateTime? findStageTime(Set<String> stageKeys) {
+      for (final entry in serverTimeline) {
+        final key = entry.statusTo.trim().toLowerCase();
+        if (stageKeys.contains(key) && entry.createdAt != null) {
+          return entry.createdAt;
+        }
+      }
+      return null;
     }
 
     final normalized = order.status.trim().toLowerCase();
-    if (normalized == 'cancelled' ||
-        normalized == 'canceled' ||
-        normalized == 'returned') {
+    final receivedTime =
+        findStageTime(const {
+          'pending_coordination',
+          'order_placed',
+          'pending',
+        }) ??
+        order.createdAt;
+
+    if (normalized == 'cancelled' || normalized == 'canceled') {
       return [
         OrderStatusStep(
           key: 'order_placed',
-          title: 'order_placed',
-          time: order.createdAt,
+          title: 'تم استلام الطلب',
+          subtitle: 'تم استلام طلبك بنجاح',
+          time: receivedTime,
         ),
         OrderStatusStep(
-          key: normalized,
-          title: normalized,
+          key: 'cancelled',
+          title: 'تم إلغاء الطلب',
+          subtitle: 'تم إلغاء الطلب من قبل العميل أو النظام',
+          time: findStageTime(const {'cancelled', 'canceled'}),
         ),
       ];
     }
 
-    if (normalized == 'pending_coordination') {
+    if (normalized == 'returned') {
       return [
         OrderStatusStep(
-          key: 'pending_coordination',
-          title: 'pending_coordination',
-          time: order.createdAt,
+          key: 'order_placed',
+          title: 'تم استلام الطلب',
+          subtitle: 'تم استلام طلبك بنجاح',
+          time: receivedTime,
         ),
-        const OrderStatusStep(key: 'order_placed', title: 'order_placed'),
-        const OrderStatusStep(key: 'confirmed', title: 'confirmed'),
-        const OrderStatusStep(key: 'shipped', title: 'shipped'),
-        const OrderStatusStep(key: 'delivered', title: 'delivered'),
+        OrderStatusStep(
+          key: 'returned',
+          title: 'تم إرجاع الطلب',
+          subtitle: 'تم تسجيل إرجاع الطلب',
+          time: findStageTime(const {'returned'}),
+        ),
       ];
     }
 
     return [
       OrderStatusStep(
         key: 'order_placed',
-        title: 'order_placed',
-        time: order.createdAt,
+        title: 'تم استلام الطلب',
+        subtitle: normalized == 'pending_coordination'
+            ? 'تم استلام طلبك وجاري تأكيد تفاصيل التوصيل'
+            : 'تم استلام طلبك بنجاح وجاري مراجعته',
+        time: receivedTime,
       ),
-      const OrderStatusStep(key: 'confirmed', title: 'confirmed'),
-      const OrderStatusStep(key: 'processing', title: 'processing'),
-      const OrderStatusStep(key: 'packed', title: 'packed'),
-      const OrderStatusStep(key: 'shipped', title: 'shipped'),
-      const OrderStatusStep(key: 'delivered', title: 'delivered'),
+      OrderStatusStep(
+        key: 'processing',
+        title: 'تجهيز الطلب',
+        subtitle: 'جاري تأكيد وتجهيز طلبك للشحن',
+        time: findStageTime(const {'confirmed', 'processing', 'packed'}),
+      ),
+      OrderStatusStep(
+        key: 'shipped',
+        title: 'في الطريق',
+        subtitle: 'خرج طلبك مع المندوب وهو في طريقه إليك',
+        time: findStageTime(const {'shipped'}),
+      ),
+      OrderStatusStep(
+        key: 'delivered',
+        title: 'تم التسليم',
+        subtitle: 'تم تسليم الطلب بنجاح',
+        time: findStageTime(const {'delivered'}),
+      ),
     ];
   }
 

@@ -11,6 +11,7 @@ import 'package:rwnaqk_frontend/modules/catalog/widgets/app_filter_sheet.dart';
 import 'package:rwnaqk_frontend/modules/catalog/widgets/listing_controls_bar.dart';
 import 'package:rwnaqk_frontend/modules/catalog/widgets/listing_grid.dart';
 import 'package:rwnaqk_frontend/modules/catalog/widgets/listing_banners_slider.dart';
+import 'package:rwnaqk_frontend/modules/catalog/widgets/listing_experience_header.dart';
 import 'package:rwnaqk_frontend/modules/catalog/widgets/listing_loading_more.dart';
 import 'package:rwnaqk_frontend/modules/catalog/widgets/listing_sort_sheet.dart';
 import 'package:rwnaqk_frontend/modules/catalog/widgets/listing_states.dart';
@@ -153,10 +154,17 @@ class _ProductsListingScreenState extends ConsumerState<ProductsListingScreen> {
     final items = state.items;
     final displayCount = state.totalCount ?? items.length;
     final showGrid = !isLoading && error == null && items.isNotEmpty;
+    final showListingBanners =
+        state.source != 'banner_offer' &&
+        listingBanners.isNotEmpty &&
+        error == null;
+
+    final hasExperienceHeader = ListingExperienceHeader.supports(state.source);
 
     return Scaffold(
       backgroundColor: context.background,
       body: SafeArea(
+        top: !hasExperienceHeader,
         bottom: false,
         child: RefreshIndicator(
           color: context.primary,
@@ -168,13 +176,22 @@ class _ProductsListingScreenState extends ConsumerState<ProductsListingScreen> {
               parent: BouncingScrollPhysics(),
             ),
             slivers: [
-              ListingTopBar(
-                title: state.title,
-                cartCount: cartCount,
-                onBack: () => Navigator.of(context).pop(),
-                onSearch: () => AppNav.toNamed(AppRoutes.search),
-                onCart: () => AppNav.toNamed(AppRoutes.cart),
-              ),
+              if (hasExperienceHeader)
+                ListingExperienceHeader(
+                  state: state,
+                  cartCount: cartCount,
+                  onBack: () => Navigator.of(context).pop(),
+                  onSearch: () => AppNav.toNamed(AppRoutes.search),
+                  onCart: () => AppNav.toNamed(AppRoutes.cart),
+                )
+              else
+                ListingTopBar(
+                  title: state.title,
+                  cartCount: cartCount,
+                  onBack: () => Navigator.of(context).pop(),
+                  onSearch: () => AppNav.toNamed(AppRoutes.search),
+                  onCart: () => AppNav.toNamed(AppRoutes.cart),
+                ),
               if (subcategories.isNotEmpty)
                 SliverToBoxAdapter(
                   child: ListingSubcategoriesBar(
@@ -193,7 +210,9 @@ class _ProductsListingScreenState extends ConsumerState<ProductsListingScreen> {
                   isLoading: isLoading,
                   sort: state.sort,
                   filterCount: state.activeFilterCount,
-                  contextLabel: _contextLabelForSource(state.source),
+                  contextLabel: hasExperienceHeader
+                      ? null
+                      : _contextLabelForSource(state.source),
                   onSortTap: () => _openSort(context),
                   onFilterTap: () => _openFilters(context),
                 ),
@@ -211,7 +230,7 @@ class _ProductsListingScreenState extends ConsumerState<ProductsListingScreen> {
                   ),
                 ),
               const SliverToBoxAdapter(child: SizedBox(height: 8)),
-              if (listingBanners.isNotEmpty && error == null)
+              if (showListingBanners)
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 14),
@@ -232,7 +251,7 @@ class _ProductsListingScreenState extends ConsumerState<ProductsListingScreen> {
                   onRefresh: () => notifier.refreshList(forceRefresh: true),
                 )
               else
-                ListingGridSliver(items: items),
+                ListingGridSliver(items: items, source: state.source),
               if (showGrid)
                 ListingLoadingMoreSliver(isLoadingMore: state.isLoadingMore),
               const SliverToBoxAdapter(child: SizedBox(height: 24)),

@@ -76,6 +76,8 @@ class CartRepositoryImpl implements ICartRepository {
       }
       rethrow;
     } catch (e) {
+      if (e is ApiException) rethrow;
+      if (e is DioException && CancelToken.isCancel(e)) rethrow;
       if (kDebugMode) {
         debugPrint('[CartRepositoryImpl.requestCartQuote] Unexpected error: $e');
       }
@@ -130,6 +132,8 @@ class CartRepositoryImpl implements ICartRepository {
       }
       rethrow;
     } catch (e) {
+      if (e is ApiException) rethrow;
+      if (e is DioException && CancelToken.isCancel(e)) rethrow;
       throw NetworkException(
         message: e.toString(),
         statusCode: 500,

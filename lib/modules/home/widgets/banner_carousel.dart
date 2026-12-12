@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
 import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
-import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/core/widgets/app_network_image.dart';
 import 'package:rwnaqk_frontend/modules/home/data/models/home_banner_item.dart';
-import 'package:rwnaqk_frontend/routes/app_routes.dart';
+import 'package:rwnaqk_frontend/modules/home/widgets/banner_navigation.dart';
 
 class BannerCarousel extends StatefulWidget {
   final List<HomeBannerItem> items;
@@ -156,21 +155,7 @@ class _BannerCard extends StatelessWidget {
   const _BannerCard({required this.item});
 
   void _onTap(BuildContext context) {
-    if (item.linkType == 'product' &&
-        item.linkValue != null &&
-        item.linkValue!.isNotEmpty) {
-      AppNav.toNamed(
-        AppRoutes.product,
-        arguments: {'productId': item.linkValue},
-      );
-    } else if (item.linkType == 'category' &&
-        item.linkValue != null &&
-        item.linkValue!.isNotEmpty) {
-      AppNav.toNamed(
-        AppRoutes.listing,
-        arguments: {'categoryId': item.linkValue},
-      );
-    }
+    handleBannerTap(item, context: context);
   }
 
   @override

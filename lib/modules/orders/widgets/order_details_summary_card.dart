@@ -24,6 +24,8 @@ class OrderDetailsSummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = context.isDark;
+    final accentColor = isDark ? BrandColors.gold : BrandColors.burgundy;
+    final totalSavings = productDiscountAmount + discountAmount;
 
     return OrderDetailsSectionCard(
       child: Column(
@@ -31,21 +33,53 @@ class OrderDetailsSummaryCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(
-                Icons.receipt_outlined,
-                size: 18,
-                color: isDark ? BrandColors.gold : BrandColors.burgundy,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                Tk.ordersDetailsSummary.tr,
-                style: TextStyle(
-                  color: isDark ? Colors.white : const Color(0xFF1E0A17),
-                  fontWeight: FontWeight.w900,
-                  fontSize: 14.5,
-                  fontFamily: 'Cairo',
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: accentColor.withValues(alpha: isDark ? 0.16 : 0.08),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(
+                  Icons.receipt_long_outlined,
+                  size: 17,
+                  color: accentColor,
                 ),
               ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  Tk.ordersDetailsSummary.tr,
+                  style: TextStyle(
+                    color: isDark ? Colors.white : const Color(0xFF1E0A17),
+                    fontWeight: FontWeight.w900,
+                    fontSize: 14.5,
+                    fontFamily: 'Cairo',
+                  ),
+                ),
+              ),
+              if (totalSavings > 0)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF10B981).withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    'وفّرت ${AppMoneyUtils.riyal(totalSavings)}',
+                    style: TextStyle(
+                      color: isDark
+                          ? const Color(0xFF34D399)
+                          : const Color(0xFF059669),
+                      fontWeight: FontWeight.w800,
+                      fontSize: 10.5,
+                      fontFamily: 'Cairo',
+                    ),
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: 14),
@@ -81,20 +115,22 @@ class OrderDetailsSummaryCard extends StatelessWidget {
             isHighlight: shippingFee <= 0,
             isDark: isDark,
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Divider(
-              height: 1,
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.08)
-                  : BrandColors.burgundy.withValues(alpha: 0.06),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+            decoration: BoxDecoration(
+              color: accentColor.withValues(alpha: isDark ? 0.14 : 0.06),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: accentColor.withValues(alpha: isDark ? 0.25 : 0.12),
+              ),
             ),
-          ),
-          _SummaryRow(
-            label: Tk.cartTotal.tr,
-            value: AppMoneyUtils.riyal(total),
-            emphasize: true,
-            isDark: isDark,
+            child: _SummaryRow(
+              label: Tk.cartTotal.tr,
+              value: AppMoneyUtils.riyal(total),
+              emphasize: true,
+              isDark: isDark,
+            ),
           ),
         ],
       ),

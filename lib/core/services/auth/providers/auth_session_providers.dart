@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:rwnaqk_frontend/core/utils/api_error_utils.dart';
 import 'package:rwnaqk_frontend/core/utils/app_notifier.dart';
 
 import 'package:rwnaqk_frontend/modules/notifications/services/fcm_notification_service.dart';
@@ -19,6 +20,7 @@ import 'package:rwnaqk_frontend/core/network/api_exceptions.dart';
 import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/core/services/auth/auth_token_storage.dart';
 import 'package:rwnaqk_frontend/core/services/auth/models/auth_session_state.dart';
+import 'package:rwnaqk_frontend/core/services/firebase/app_firebase_service.dart';
 import 'package:rwnaqk_frontend/core/services/firebase/firebase_app_check_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rwnaqk_frontend/modules/cart/providers/cart_providers.dart';
@@ -467,7 +469,7 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
       debugPrint('[AuthSession] bootstrapSession transient error: $e');
       state = state.copyWith(
         status: AuthSessionStatus.serverError,
-        errorMessage: e.toString(),
+        errorMessage: ApiErrorUtils.toMessage(e),
         isBootstrapping: false,
       );
       if (AppNav.context != null) {
@@ -494,6 +496,9 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
       String? refreshedAppCheckToken;
       if (wasAppCheckFailed) {
         try {
+          if (!FirebaseAppCheckService.instance.isActivated) {
+            await AppFirebaseService.initialize();
+          }
           refreshedAppCheckToken = await FirebaseAppCheckService.instance
               .getToken(forceRefresh: true);
         } catch (_) {}

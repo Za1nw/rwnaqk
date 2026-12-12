@@ -23,11 +23,15 @@ class OrderTimeline extends StatelessWidget {
     return Column(
       children: List.generate(steps.length, (i) {
         final step = steps[i];
-        final done = AppOrderUtils.isStepDone(
-          currentStatus: currentStatus,
-          key: step.key,
+        final normalizedCurrent = AppOrderUtils.customerTrackingStageKey(
+          currentStatus,
         );
-        final isCurrent = step.key == currentStatus;
+        final normalizedStep = AppOrderUtils.customerTrackingStageKey(step.key);
+        final done = AppOrderUtils.isStepDone(
+          currentStatus: normalizedCurrent,
+          key: normalizedStep,
+        );
+        final isCurrent = normalizedStep == normalizedCurrent;
         final isLast = i == steps.length - 1;
 
         Color nodeBg;

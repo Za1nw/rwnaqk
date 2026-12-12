@@ -14,8 +14,12 @@ class ProductsListingState {
     this.isLoadingMore = false,
     this.hasMore = true,
     this.page = 1,
-    this.title = 'Products',
+    this.title = 'المنتجات',
     this.source = 'generic',
+    this.contextSubtitle,
+    this.contextBadge,
+    this.contextBannerImageUrl,
+    this.bannerId,
     this.errorMessage,
     this.sort = ListingSort.newest,
     this.filterResult,
@@ -36,6 +40,10 @@ class ProductsListingState {
   final int page;
   final String title;
   final String source;
+  final String? contextSubtitle;
+  final String? contextBadge;
+  final String? contextBannerImageUrl;
+  final String? bannerId;
   final String? errorMessage;
   final ListingSort sort;
   final AppFilterResult? filterResult;
@@ -55,8 +63,12 @@ class ProductsListingState {
       isLoadingMore: false,
       hasMore: true,
       page: 1,
-      title: 'Products',
+      title: 'المنتجات',
       source: 'generic',
+      contextSubtitle: null,
+      contextBadge: null,
+      contextBannerImageUrl: null,
+      bannerId: null,
       errorMessage: null,
       sort: ListingSort.newest,
       filterResult: null,
@@ -79,6 +91,10 @@ class ProductsListingState {
     int? page,
     String? title,
     String? source,
+    String? Function()? contextSubtitle,
+    String? Function()? contextBadge,
+    String? Function()? contextBannerImageUrl,
+    String? Function()? bannerId,
     String? Function()? errorMessage,
     ListingSort? sort,
     AppFilterResult? Function()? filterResult,
@@ -99,6 +115,14 @@ class ProductsListingState {
       page: page ?? this.page,
       title: title ?? this.title,
       source: source ?? this.source,
+      contextSubtitle: contextSubtitle != null
+          ? contextSubtitle()
+          : this.contextSubtitle,
+      contextBadge: contextBadge != null ? contextBadge() : this.contextBadge,
+      contextBannerImageUrl: contextBannerImageUrl != null
+          ? contextBannerImageUrl()
+          : this.contextBannerImageUrl,
+      bannerId: bannerId != null ? bannerId() : this.bannerId,
       errorMessage: errorMessage != null ? errorMessage() : this.errorMessage,
       sort: sort ?? this.sort,
       filterResult: filterResult != null ? filterResult() : this.filterResult,
@@ -124,6 +148,10 @@ class ProductsListingState {
         other.page == page &&
         other.title == title &&
         other.source == source &&
+        other.contextSubtitle == contextSubtitle &&
+        other.contextBadge == contextBadge &&
+        other.contextBannerImageUrl == contextBannerImageUrl &&
+        other.bannerId == bannerId &&
         other.errorMessage == errorMessage &&
         other.sort == sort &&
         other.filterResult == filterResult &&
@@ -137,7 +165,7 @@ class ProductsListingState {
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     Object.hashAll(items),
     Object.hashAll(initialItems),
     isLoading,
@@ -146,6 +174,10 @@ class ProductsListingState {
     page,
     title,
     source,
+    contextSubtitle,
+    contextBadge,
+    contextBannerImageUrl,
+    bannerId,
     errorMessage,
     sort,
     filterResult,
@@ -156,5 +188,5 @@ class ProductsListingState {
     isFlashSale,
     facets,
     totalCount,
-  );
+  ]);
 }

@@ -286,7 +286,7 @@ class ProductsRepositoryImpl implements IProductsRepository {
     await _api.post<dynamic>(
       CatalogEndpoints.productReviews(productId),
       data: {
-        'rating': rating,
+        'rating': rating.round().clamp(1, 5),
         'comment': comment,
       },
     );

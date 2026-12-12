@@ -187,7 +187,7 @@ class _CampaignSlideCard extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(22),
-        onTap: () => handleBannerTap(banner),
+        onTap: () => handleBannerTap(banner, context: context),
         child: Container(
           width: double.infinity,
           height: 184,

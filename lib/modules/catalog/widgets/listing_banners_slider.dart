@@ -157,7 +157,7 @@ class _WideVisualBannerCard extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
-        onTap: () => handleBannerTap(banner),
+        onTap: () => handleBannerTap(banner, context: context),
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),

@@ -21,6 +21,7 @@ import 'package:rwnaqk_frontend/modules/home/controllers/home_service.dart';
 import 'package:rwnaqk_frontend/modules/home/data/models/home_product_item.dart';
 import 'package:rwnaqk_frontend/modules/home/providers/home_providers.dart';
 import 'package:rwnaqk_frontend/modules/home/widgets/home_collections_section.dart';
+import 'package:rwnaqk_frontend/modules/home/widgets/home_skeletons.dart';
 
 class _StubDioAdapter implements HttpClientAdapter {
   _StubDioAdapter(this.handler);
@@ -512,6 +513,93 @@ void main() {
       expect(find.text('تشكيلة رمضان'), findsWidgets);
       expect(find.text('عروض رمضان'), findsOneWidget);
       expect(find.text('عطر فاخر'), findsOneWidget);
+    });
+
+    testWidgets(
+        'CollectionsListView and CollectionDetailsView render matching AppShimmer skeletons while loading and populated cards in Light & Dark',
+        (tester) async {
+      final completer = Completer<PaginatedCollectionsResult>();
+      final loadingListRepo = _MockCollectionsRepository()
+        ..onGetCollections = ({search, page = 1, perPage = 10}) =>
+            completer.future;
+
+      await tester.binding.setSurfaceSize(const Size(360, 780));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            productsRepositoryProvider.overrideWithValue(loadingListRepo),
+          ],
+          child: const MaterialApp(
+            home: Directionality(
+              textDirection: TextDirection.rtl,
+              child: CollectionsListView(),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(AppShimmer), findsOneWidget);
+      expect(find.byType(SkeletonBox), findsWidgets);
+      expect(tester.takeException(), isNull);
+
+      completer.complete(
+        const PaginatedCollectionsResult(
+          items: [
+            ProductCollectionItem(
+              id: 1,
+              title: 'تشكيلة الشتاء الملكية',
+              slug: 'winter-royal',
+              promotionalText: 'إطلالات فاخرة',
+              productsCount: 8,
+            ),
+            ProductCollectionItem(
+              id: 2,
+              title: 'عطور السهرة',
+              slug: 'evening-perfumes',
+              productsCount: 5,
+            ),
+            ProductCollectionItem(
+              id: 3,
+              title: 'إكسسوارات ذهبية',
+              slug: 'gold-accessories',
+              productsCount: 4,
+            ),
+          ],
+          meta: CollectionPaginationMeta(total: 3),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('تشكيلة الشتاء الملكية'), findsOneWidget);
+      expect(find.text('عطور السهرة'), findsOneWidget);
+      expect(find.text('إكسسوارات ذهبية'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // CollectionDetailsView loading skeleton uses AppShimmer + HomeProductGridSkeleton
+      final detailsCompleter = Completer<ProductCollectionDetailsResult>();
+      final loadingDetailsRepo = _MockCollectionsRepository()
+        ..onGetCollectionDetails = (slug, {page = 1, perPage = 12}) =>
+            detailsCompleter.future;
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            productsRepositoryProvider.overrideWithValue(loadingDetailsRepo),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(brightness: Brightness.dark, useMaterial3: true),
+            home: const Directionality(
+              textDirection: TextDirection.rtl,
+              child: CollectionDetailsView(slug: 'winter-royal'),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(AppShimmer), findsWidgets);
+      expect(find.byType(HomeProductGridSkeleton), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.binding.setSurfaceSize(null);
     });
   });
 }

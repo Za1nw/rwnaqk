@@ -1,18 +1,46 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
 import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/modules/home/data/models/home_banner_item.dart';
 import 'package:rwnaqk_frontend/routes/app_routes.dart';
 
 /// تنفيذ الإجراء المرتبط بالبانر بشكل موحد عبر جميع مواضع العرض.
-void handleBannerTap(HomeBannerItem banner) {
+/// عند الضغط على بانر فئة أثناء التواجد داخل شاشة المنتجات، يتم استبدال الشاشة الحالية
+/// بدل تكديس شاشات متتالية إلى ما لا نهاية، مع تمرير تفاصيل العرض لتوضيح السياق للمستخدم.
+void handleBannerTap(HomeBannerItem banner, {BuildContext? context}) {
   final value = banner.linkValue?.trim() ?? '';
   if (value.isEmpty) return;
 
   if (banner.linkType == 'product') {
     AppNav.toNamed(AppRoutes.product, arguments: {'productId': value});
   } else if (banner.linkType == 'category') {
-    AppNav.toNamed(AppRoutes.listing, arguments: {'categoryId': value});
+    final title = banner.titleKey.tr.trim();
+    final subtitle = banner.subtitleKey.tr.trim();
+    final badge = banner.badgeKey.tr.trim();
+    final imageUrl = banner.imageUrl.trim();
+    final arguments = <String, dynamic>{
+      'categoryId': value,
+      'source': 'banner_offer',
+      if (title.isNotEmpty) 'title': title,
+      if (subtitle.isNotEmpty) 'subtitle': subtitle,
+      if (badge.isNotEmpty) 'badge': badge,
+      if (imageUrl.isNotEmpty) 'bannerImageUrl': imageUrl,
+      if (banner.id.isNotEmpty) 'bannerId': banner.id,
+    };
+
+    final currentRouteName = context != null
+        ? ModalRoute.of(context)?.settings.name
+        : null;
+    final isOnListing =
+        currentRouteName == AppRoutes.listing ||
+        (currentRouteName == null && AppNav.currentRoute == AppRoutes.listing);
+
+    if (isOnListing) {
+      AppNav.offNamed(AppRoutes.listing, arguments: arguments);
+    } else {
+      AppNav.toNamed(AppRoutes.listing, arguments: arguments);
+    }
   }
 }
 

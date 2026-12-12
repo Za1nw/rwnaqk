@@ -128,7 +128,10 @@ class _AppCheckErrorScreenState extends ConsumerState<AppCheckErrorScreen>
 
                     // 3. الشرح والتفاصيل
                     Text(
-                      'لم نتمكن من التحقق من سلامة وأمان بيئة التشغيل عبر نظام الحماية المعتمد.\nيرجى إعادة المحاولة، أو التأكد من تحديث التطبيق لأحدث إصدار.',
+                      (session.errorMessage != null &&
+                              session.errorMessage!.trim().isNotEmpty)
+                          ? session.errorMessage!.trim()
+                          : 'لم نتمكن من التحقق من سلامة وأمان بيئة التشغيل عبر نظام الحماية المعتمد.\nيرجى إعادة المحاولة، أو التأكد من تحديث التطبيق لأحدث إصدار.',
                       textAlign: TextAlign.center,
                       style: AppTextTheme.cairo(
                         fontSize: 13.5,

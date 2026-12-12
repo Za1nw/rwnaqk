@@ -6,6 +6,7 @@ import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/modules/support/controllers/support_contact_actions.dart';
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:rwnaqk_frontend/core/utils/app_order_utils.dart';
+import 'package:rwnaqk_frontend/core/widgets/common/app_error_state.dart';
 import 'package:rwnaqk_frontend/core/widgets/feedback/app_toast.dart';
 import 'package:rwnaqk_frontend/modules/orders/controllers/orders_service.dart';
 import 'package:rwnaqk_frontend/modules/orders/data/models/order_model.dart';
@@ -14,6 +15,7 @@ import 'package:rwnaqk_frontend/modules/orders/widgets/order_timeline.dart';
 import 'package:rwnaqk_frontend/modules/orders/widgets/order_tracking_actions.dart';
 import 'package:rwnaqk_frontend/modules/orders/widgets/order_tracking_header.dart';
 import 'package:rwnaqk_frontend/modules/orders/widgets/order_tracking_horizontal_progress.dart';
+import 'package:rwnaqk_frontend/modules/orders/widgets/order_tracking_skeleton.dart';
 import 'package:rwnaqk_frontend/modules/orders/widgets/order_tracking_summary_card.dart';
 import 'package:rwnaqk_frontend/routes/app_routes.dart';
 
@@ -27,6 +29,8 @@ class OrderTrackingScreen extends ConsumerStatefulWidget {
 
 class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
   bool _requestedDetails = false;
+  bool _isLoadingDetails = false;
+  String? _loadError;
   bool _isCancelling = false;
 
   OrderModel? _getOrderFromArgs(BuildContext context) {
@@ -51,16 +55,43 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
     final target = args is OrderModel
         ? args
         : (args is String
-            ? ref.read(ordersProvider).orders.where((o) => o.id == args).firstOrNull
-            : null);
+              ? ref
+                    .read(ordersProvider)
+                    .orders
+                    .where((o) => o.id == args)
+                    .firstOrNull
+              : null);
     if (target != null) {
       _requestedDetails = true;
+      if (target.details == null) {
+        _isLoadingDetails = true;
+      }
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
-          ref.read(ordersProvider.notifier).loadOrderDetails(target);
+          _fetchOrderDetails(target);
         }
       });
     }
+  }
+
+  Future<void> _fetchOrderDetails(OrderModel target) async {
+    if (!mounted) return;
+    setState(() {
+      _isLoadingDetails = true;
+      _loadError = null;
+    });
+    final details = await ref
+        .read(ordersProvider.notifier)
+        .loadOrderDetails(target);
+    if (!mounted) return;
+    setState(() {
+      _isLoadingDetails = false;
+      if (details == null && target.details == null) {
+        _loadError =
+            ref.read(ordersProvider).errorMessage ??
+            'تعذر تحميل بيانات تتبع الطلب، يرجى المحاولة مرة أخرى.';
+      }
+    });
   }
 
   Future<void> _handleCancelOrder(OrderModel order) async {
@@ -73,12 +104,10 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
     setState(() => _isCancelling = false);
 
     if (ok) {
-      AppToast.success(
-        'تم إلغاء الطلب بنجاح.',
-        title: Tk.commonDone.tr,
-      );
+      AppToast.success('تم إلغاء الطلب بنجاح.', title: Tk.commonDone.tr);
     } else {
-      final err = ref.read(ordersProvider).errorMessage ??
+      final err =
+          ref.read(ordersProvider).errorMessage ??
           'تعذر إلغاء الطلب في حالته الحالية.';
       AppToast.error(err, title: Tk.commonError.tr);
     }
@@ -156,8 +185,11 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
       );
     }
 
+    final details = order.details;
     final service = OrdersService();
-    final steps = service.buildTrackingSteps(order);
+    final steps = details != null
+        ? service.buildTrackingSteps(order)
+        : const <OrderStatusStep>[];
 
     return Scaffold(
       backgroundColor: context.background,
@@ -171,166 +203,189 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
 
             const SizedBox(height: 14),
 
-            // 2. Horizontal 4-Stage Connected Milestones Bar
-            OrderTrackingHorizontalProgress(status: order.status),
+            if (details == null && (_isLoadingDetails || _loadError == null))
+              const OrderTrackingSkeleton()
+            else if (details == null)
+              Padding(
+                padding: const EdgeInsets.only(top: 24),
+                child: AppErrorState(
+                  title: 'تعذر تحميل بيانات تتبع الطلب',
+                  subtitle: _loadError,
+                  buttonText: 'إعادة المحاولة',
+                  expanded: false,
+                  onRetry: () => _fetchOrderDetails(order),
+                ),
+              )
+            else ...[
+              // 2. Horizontal 4-Stage Connected Milestones Bar
+              OrderTrackingHorizontalProgress(status: order.status),
 
-            const SizedBox(height: 14),
+              const SizedBox(height: 14),
 
-            // 3. Real Logistic / Status Info Card (بدون أي بيانات مندوب وهمية)
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: context.card,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: context.border.withValues(
-                    alpha: context.isDark ? 0.35 : 0.45,
+              // 3. Real Logistic / Status Info Card (بدون أي بيانات مندوب وهمية)
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: context.card,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: context.border.withValues(
+                      alpha: context.isDark ? 0.35 : 0.45,
+                    ),
                   ),
                 ),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: context.primary.withValues(alpha: 0.12),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      AppOrderUtils.statusIcon(order.status, trackingStyle: true),
-                      color: context.primary,
-                      size: 20,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          (order.details?.logisticName?.trim().isNotEmpty ?? false)
-                              ? order.details!.logisticName!
-                              : AppOrderUtils.statusLabel(order.status).tr,
-                          style: TextStyle(
-                            color: context.foreground,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 13.5,
-                            fontFamily: 'Cairo',
-                          ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: context.primary.withValues(alpha: 0.12),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        AppOrderUtils.statusIcon(
+                          order.status,
+                          trackingStyle: true,
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          AppOrderUtils.etaText(order.status).tr,
-                          style: TextStyle(
-                            color: context.mutedForeground,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 12,
-                            fontFamily: 'Cairo',
+                        color: context.primary,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            (order.details?.logisticName?.trim().isNotEmpty ??
+                                    false)
+                                ? 'شركة التوصيل: ${order.details!.logisticName!}'
+                                : AppOrderUtils.statusLabel(order.status).tr,
+                            style: TextStyle(
+                              color: context.foreground,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13.5,
+                              fontFamily: 'Cairo',
+                            ),
                           ),
-                        ),
-                      ],
+                          if (order.details?.logisticName?.trim().isNotEmpty ??
+                              false) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              'الحالة الحالية: ${AppOrderUtils.statusLabel(order.status).tr}',
+                              style: TextStyle(
+                                color: context.mutedForeground,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 12,
+                                fontFamily: 'Cairo',
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 14),
-
-            // 4. Order Information & Destination Summary Card
-            OrderTrackingSummaryCard(
-              id: order.id,
-              status: order.status,
-              createdAt: order.createdAt,
-              itemsCount: order.itemsCount,
-              total: order.total,
-              addressLine: order.addressLine,
-              deliveryName: order.deliveryName,
-              deliveryPhone: order.deliveryPhone,
-            ),
-
-            const SizedBox(height: 18),
-
-            // 5. Timeline Heading
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Row(
-                children: [
-                  Container(
-                    width: 4,
-                    height: 16,
-                    decoration: BoxDecoration(
-                      color: context.isDark
-                          ? BrandColors.gold
-                          : BrandColors.burgundy,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    Tk.ordersTrackingStatus.tr,
-                    style: TextStyle(
-                      color: context.foreground,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 14.5,
-                      fontFamily: 'Cairo',
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 10),
-
-            // 6. Chronological Checkpoints Timeline
-            Container(
-              decoration: BoxDecoration(
-                color: context.card,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: context.border.withValues(
-                    alpha: context.isDark ? 0.35 : 0.45,
-                  ),
-                  width: 1.0,
+                  ],
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: context.shadow.withValues(
-                      alpha: context.isDark ? 0.16 : 0.04,
-                    ),
-                    blurRadius: 14,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
               ),
-              padding: const EdgeInsets.all(16),
-              child: OrderTimeline(steps: steps, currentStatus: order.status),
-            ),
 
-            const SizedBox(height: 20),
+              const SizedBox(height: 14),
 
-            // 7. Order Tracking Actions (Cancel, Reorder, Help, Share, Invoice)
-            OrderTrackingActions(
-              canCancel: AppOrderUtils.canCancel(order.status) && !_isCancelling,
-              canReorder: AppOrderUtils.canReorder(order.status),
-              showReview: order.status.trim().toLowerCase() == 'delivered',
-              orderId: order.id,
-              onCancel: () => _handleCancelOrder(order),
-              onHelpOrReorder: () {
-                if (AppOrderUtils.canReorder(order.status)) {
-                  AppNav.toNamed(AppRoutes.cart);
-                } else {
-                  SupportContactActions.launchWhatsApp();
-                }
-              },
-              onViewDetails: () {
-                AppNav.toNamed(AppRoutes.orderDetails, arguments: order);
-              },
-              onReview: () {
-                AppNav.toNamed(AppRoutes.orderDetails, arguments: order);
-              },
-            ),
+              // 4. Order Information & Destination Summary Card
+              OrderTrackingSummaryCard(
+                id: order.id,
+                status: order.status,
+                createdAt: order.createdAt,
+                itemsCount: order.itemsCount,
+                total: order.total,
+                addressLine: order.addressLine,
+                deliveryName: order.deliveryName,
+                deliveryPhone: order.deliveryPhone,
+              ),
+
+              const SizedBox(height: 18),
+
+              // 5. Timeline Heading
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 4,
+                      height: 16,
+                      decoration: BoxDecoration(
+                        color: context.isDark
+                            ? BrandColors.gold
+                            : BrandColors.burgundy,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      Tk.ordersTrackingStatus.tr,
+                      style: TextStyle(
+                        color: context.foreground,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 14.5,
+                        fontFamily: 'Cairo',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 10),
+
+              // 6. Chronological Checkpoints Timeline
+              Container(
+                decoration: BoxDecoration(
+                  color: context.card,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: context.border.withValues(
+                      alpha: context.isDark ? 0.35 : 0.45,
+                    ),
+                    width: 1.0,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: context.shadow.withValues(
+                        alpha: context.isDark ? 0.16 : 0.04,
+                      ),
+                      blurRadius: 14,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                padding: const EdgeInsets.all(16),
+                child: OrderTimeline(steps: steps, currentStatus: order.status),
+              ),
+
+              const SizedBox(height: 20),
+
+              // 7. Order Tracking Actions (Cancel, Reorder, Help, Share, Invoice)
+              OrderTrackingActions(
+                canCancel:
+                    AppOrderUtils.canCancel(order.status) && !_isCancelling,
+                canReorder: AppOrderUtils.canReorder(order.status),
+                showReview: order.status.trim().toLowerCase() == 'delivered',
+                orderId: order.id,
+                onCancel: () => _handleCancelOrder(order),
+                onHelpOrReorder: () {
+                  if (AppOrderUtils.canReorder(order.status)) {
+                    AppNav.toNamed(AppRoutes.cart);
+                  } else {
+                    SupportContactActions.launchWhatsApp();
+                  }
+                },
+                onViewDetails: () {
+                  AppNav.toNamed(AppRoutes.orderDetails, arguments: order);
+                },
+                onReview: () {
+                  AppNav.toNamed(AppRoutes.orderDetails, arguments: order);
+                },
+              ),
+            ],
           ],
         ),
       ),

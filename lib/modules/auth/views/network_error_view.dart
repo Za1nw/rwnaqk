@@ -88,6 +88,13 @@ class _NetworkErrorScreenState extends ConsumerState<NetworkErrorScreen>
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sessionError = ref.watch(
+      authSessionProvider.select((s) => s.errorMessage),
+    );
+    final detailText =
+        (sessionError != null && sessionError.trim().isNotEmpty)
+            ? sessionError.trim()
+            : 'يبدو أن هناك مشكلة في الاتصال بالإنترنت أو أن خوادم رَوْنَقُك غير متاحة حالياً.\nيرجى التحقق من اتصالك والمحاولة مجدداً.';
 
     return Scaffold(
       backgroundColor: context.background,
@@ -124,7 +131,7 @@ class _NetworkErrorScreenState extends ConsumerState<NetworkErrorScreen>
 
                     // 3. الشرح والتفاصيل
                     Text(
-                      'يبدو أن هناك مشكلة في الاتصال بالإنترنت أو أن خوادم رَوْنَقُك غير متاحة حالياً.\nيرجى التحقق من اتصالك والمحاولة مجدداً.',
+                      detailText,
                       textAlign: TextAlign.center,
                       style: AppTextTheme.cairo(
                         fontSize: 13.5,

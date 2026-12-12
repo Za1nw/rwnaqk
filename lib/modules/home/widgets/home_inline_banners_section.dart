@@ -131,7 +131,7 @@ class _EditorialBannerCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
-          onTap: () => handleBannerTap(banner),
+          onTap: () => handleBannerTap(banner, context: context),
           child: Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(18),

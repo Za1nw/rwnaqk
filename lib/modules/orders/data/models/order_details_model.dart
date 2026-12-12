@@ -1,3 +1,13 @@
+class OrderItemAttribute {
+  final String name;
+  final String value;
+
+  const OrderItemAttribute({required this.name, required this.value});
+
+  String get displayLabel =>
+      name.trim().isEmpty ? value.trim() : '${name.trim()}: ${value.trim()}';
+}
+
 class OrderDetailsItem {
   final String? productId;
   final String title;
@@ -5,6 +15,11 @@ class OrderDetailsItem {
   final int quantity;
   final double unitPrice;
   final double? totalPrice;
+  final String? imageUrl;
+  final List<OrderItemAttribute> attributes;
+  final double? originalUnitPrice;
+  final double? originalTotalPrice;
+  final double? discountAmount;
 
   const OrderDetailsItem({
     this.productId,
@@ -13,6 +28,11 @@ class OrderDetailsItem {
     required this.quantity,
     required this.unitPrice,
     this.totalPrice,
+    this.imageUrl,
+    this.attributes = const [],
+    this.originalUnitPrice,
+    this.originalTotalPrice,
+    this.discountAmount,
   });
 
   factory OrderDetailsItem.fromJson(Map<String, dynamic> json) {
@@ -29,11 +49,51 @@ class OrderDetailsItem {
         ? rawTotal.toDouble()
         : double.tryParse(rawTotal?.toString() ?? '');
 
-    final rawProductId = (json['product_id'] ?? json['productId'])?.toString().trim();
+    double? parseNullableDouble(dynamic val) {
+      if (val == null || val.toString().trim().isEmpty) return null;
+      if (val is num) return val.toDouble();
+      return double.tryParse(val.toString().trim());
+    }
+
+    final rawProductId = (json['product_id'] ?? json['productId'])
+        ?.toString()
+        .trim();
     final parsedProductId =
         (rawProductId != null && rawProductId.isNotEmpty && rawProductId != '0')
-            ? rawProductId
-            : null;
+        ? rawProductId
+        : null;
+
+    final rawImage =
+        (json['image'] ??
+                json['image_url'] ??
+                json['imageUrl'] ??
+                json['thumbnail'] ??
+                json['thumbnail_url'] ??
+                json['product_image'])
+            ?.toString()
+            .trim();
+    final imageUrl = (rawImage != null && rawImage.isNotEmpty)
+        ? rawImage
+        : null;
+
+    final parsedAttributes = _parseAttributes(json);
+
+    final originalUnitPrice = parseNullableDouble(
+      json['original_unit_price'] ??
+          json['originalUnitPrice'] ??
+          json['unit_price_before_discount'] ??
+          json['compare_at_price'] ??
+          json['base_price'] ??
+          json['price_before_discount'],
+    );
+    final originalTotalPrice = parseNullableDouble(
+      json['original_total_price'] ??
+          json['originalTotalPrice'] ??
+          json['total_price_before_discount'],
+    );
+    final discountAmount = parseNullableDouble(
+      json['discount_amount'] ?? json['discountAmount'] ?? json['discount'],
+    );
 
     return OrderDetailsItem(
       productId: parsedProductId,
@@ -42,10 +102,104 @@ class OrderDetailsItem {
       quantity: qty,
       unitPrice: price,
       totalPrice: totalPrice,
+      imageUrl: imageUrl,
+      attributes: parsedAttributes,
+      originalUnitPrice: originalUnitPrice,
+      originalTotalPrice: originalTotalPrice,
+      discountAmount: discountAmount,
     );
   }
 
+  static List<OrderItemAttribute> _parseAttributes(Map<String, dynamic> json) {
+    final raw =
+        json['attributes'] ??
+        json['variation_attributes'] ??
+        json['variationAttributes'] ??
+        json['options'] ??
+        json['variants'];
+    final result = <OrderItemAttribute>[];
+
+    if (raw is List) {
+      for (final entry in raw) {
+        if (entry is Map) {
+          final name =
+              (entry['name'] ??
+                      entry['attribute_name'] ??
+                      entry['attribute'] ??
+                      entry['key'] ??
+                      entry['label'] ??
+                      '')
+                  .toString()
+                  .trim();
+          final value =
+              (entry['value'] ??
+                      entry['option'] ??
+                      entry['attribute_value'] ??
+                      entry['val'] ??
+                      '')
+                  .toString()
+                  .trim();
+          if (value.isNotEmpty) {
+            result.add(OrderItemAttribute(name: name, value: value));
+          }
+        } else if (entry != null && entry.toString().trim().isNotEmpty) {
+          result.add(
+            OrderItemAttribute(name: '', value: entry.toString().trim()),
+          );
+        }
+      }
+    } else if (raw is Map) {
+      for (final entry in raw.entries) {
+        final name = entry.key.toString().trim();
+        final value = (entry.value ?? '').toString().trim();
+        if (value.isNotEmpty) {
+          result.add(OrderItemAttribute(name: name, value: value));
+        }
+      }
+    } else {
+      final fallback = (json['variant_text'] ?? json['variation_name'])
+          ?.toString()
+          .trim();
+      if (fallback != null && fallback.isNotEmpty) {
+        result.add(OrderItemAttribute(name: '', value: fallback));
+      }
+    }
+
+    return result;
+  }
+
   double get lineTotal => totalPrice ?? quantity * unitPrice;
+
+  double? get effectiveOriginalUnitPrice {
+    if (originalUnitPrice != null && originalUnitPrice! > unitPrice + 0.001) {
+      return originalUnitPrice;
+    }
+    if (originalTotalPrice != null &&
+        quantity > 0 &&
+        originalTotalPrice! > lineTotal + 0.001) {
+      return originalTotalPrice! / quantity;
+    }
+    if (discountAmount != null && discountAmount! > 0.001 && quantity > 0) {
+      return (lineTotal + discountAmount!) / quantity;
+    }
+    return null;
+  }
+
+  double? get effectiveOriginalLineTotal {
+    if (originalTotalPrice != null && originalTotalPrice! > lineTotal + 0.001) {
+      return originalTotalPrice;
+    }
+    final origUnit = effectiveOriginalUnitPrice;
+    if (origUnit != null && origUnit > unitPrice + 0.001) {
+      return origUnit * quantity;
+    }
+    if (discountAmount != null && discountAmount! > 0.001) {
+      return lineTotal + discountAmount!;
+    }
+    return null;
+  }
+
+  bool get hasDiscount => effectiveOriginalLineTotal != null;
 }
 
 class OrderTimelineEntry {
@@ -145,7 +299,8 @@ class OrderDetailsModel {
       );
 
   bool get isFeeProposed =>
-      deliveryCoordinationStatus == 'fee_proposed' &&
+      (deliveryCoordinationStatus == 'price_proposed' ||
+          deliveryCoordinationStatus == 'fee_proposed') &&
       proposedCustomShippingFee != null;
 
   bool get isReceiptRejected => receiptStatus == 'rejected';

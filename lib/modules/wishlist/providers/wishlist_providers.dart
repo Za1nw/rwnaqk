@@ -277,19 +277,13 @@ class WishlistNotifier extends Notifier<WishlistState> {
     }
   }
 
-  /// تسجيل مشاهدة المنتج في قائمة المشاهدات الأخيرة
-  void addRecentlyViewed(HomeProductItem item) {
-    final updated = _service.addRecent(
-      currentList: state.recentlyViewed,
-      item: item,
-    );
-    state = state.copyWith(recentlyViewed: updated);
-  }
+  /// تم إيقاف قسم المشاهدات الأخيرة وإخفاؤه بناءً على طلب المتجر
+  void addRecentlyViewed(HomeProductItem item) {}
 
-  /// تبديل التبويب المعروض (0: المفضلة، 1: المشاهدة مؤخراً)
+  /// تبديل التبويب المعروض (محصور حالياً على المفضلة فقط)
   void setTab(int index) {
-    if (state.tabIndex == index) return;
-    state = state.copyWith(tabIndex: index);
+    if (state.tabIndex == 0) return;
+    state = state.copyWith(tabIndex: 0);
   }
 
   /// تطبيق فلتر زمني على المشاهدات الأخيرة

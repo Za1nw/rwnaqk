@@ -91,6 +91,27 @@ class ProductsListingNotifier extends Notifier<ProductsListingState> {
               : null);
     final search = map['search']?.toString() ?? map['query']?.toString();
     final isFlash = map['isFlashSale'] == true || s == 'flash_sale';
+    final resolvedSource = (s is String && s.trim().isNotEmpty)
+        ? s.trim()
+        : (catId != null
+              ? 'category_$catId'
+              : (search != null && search.trim().isNotEmpty
+                    ? 'search'
+                    : (isFlash ? 'flash_sale' : 'generic')));
+    final resolvedTitle = (t is String && t.trim().isNotEmpty)
+        ? t.trim()
+        : _defaultTitleForSource(resolvedSource);
+
+    String? cleanArg(dynamic rawVal) {
+      if (rawVal == null) return null;
+      final str = rawVal.toString().trim();
+      return str.isEmpty ? null : str;
+    }
+
+    final subtitle = cleanArg(map['subtitle']);
+    final badge = cleanArg(map['badge']);
+    final bannerImageUrl = cleanArg(map['bannerImageUrl']);
+    final bannerId = cleanArg(map['bannerId']);
 
     final initialList = _service.resolveItems(raw);
     final isNewContext =
@@ -98,15 +119,21 @@ class ProductsListingNotifier extends Notifier<ProductsListingState> {
         brandId != state.brandId ||
         search != state.searchQuery ||
         (isFlash ? true : null) != state.isFlashSale ||
-        (s is String ? s : null) != state.source;
-    final defaultSort = switch (s) {
+        resolvedSource != state.source ||
+        bannerId != state.bannerId;
+    final defaultSort = switch (resolvedSource) {
       'most_popular' => ListingSort.popular,
       'top_products' => ListingSort.rating,
+      'flash_sale' => ListingSort.discountHigh,
       _ => ListingSort.newest,
     };
     state = state.copyWith(
-      title: t is String ? t : state.title,
-      source: s is String ? s : state.source,
+      title: resolvedTitle,
+      source: resolvedSource,
+      contextSubtitle: () => subtitle,
+      contextBadge: () => badge,
+      contextBannerImageUrl: () => bannerImageUrl,
+      bannerId: () => bannerId,
       initialItems: const [],
       items: initialList,
       page: 1,
@@ -126,6 +153,29 @@ class ProductsListingNotifier extends Notifier<ProductsListingState> {
     );
 
     refreshList();
+  }
+
+  static String _defaultTitleForSource(String source) {
+    switch (source) {
+      case 'new_items':
+        return 'وصل حديثاً';
+      case 'most_popular':
+        return 'الأكثر طلباً';
+      case 'top_products':
+        return 'أفضل المنتجات';
+      case 'just_for_you':
+        return 'مختارة لك';
+      case 'flash_sale':
+        return 'عروض سريعة';
+      case 'banner_offer':
+        return 'منتجات العرض';
+      case 'search':
+        return 'نتائج البحث';
+      case 'categories':
+        return 'التصنيفات';
+      default:
+        return 'المنتجات';
+    }
   }
 
   /// تحديث القائمة من البداية (Pull to refresh / Filter change)
@@ -256,6 +306,10 @@ class ProductsListingNotifier extends Notifier<ProductsListingState> {
       categoryId: () => categoryId,
       source: 'category_$categoryId',
       title: title ?? state.title,
+      contextSubtitle: () => null,
+      contextBadge: () => null,
+      contextBannerImageUrl: () => null,
+      bannerId: () => null,
       initialItems: const [],
       facets: () => null,
       totalCount: () => null,

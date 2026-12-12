@@ -22,6 +22,29 @@ class AppOrderUtils {
     return s;
   }
 
+  /// Maps detailed backend order statuses into the 4 customer-facing tracking stages.
+  static String customerTrackingStageKey(String status) {
+    switch (normalizeStatus(status)) {
+      case 'pending_coordination':
+      case 'order_placed':
+        return 'order_placed';
+      case 'confirmed':
+      case 'processing':
+      case 'packed':
+        return 'processing';
+      case 'shipped':
+        return 'shipped';
+      case 'delivered':
+        return 'delivered';
+      case 'cancelled':
+        return 'cancelled';
+      case 'returned':
+        return 'returned';
+      default:
+        return 'order_placed';
+    }
+  }
+
   static bool isCancelled(String status) {
     final s = status.trim().toLowerCase();
     return s == 'cancelled' || s == 'canceled';
@@ -75,10 +98,7 @@ class AppOrderUtils {
     }
   }
 
-  static IconData statusIcon(
-    String status, {
-    bool trackingStyle = false,
-  }) {
+  static IconData statusIcon(String status, {bool trackingStyle = false}) {
     final s = status.trim().toLowerCase();
     if (trackingStyle) {
       switch (s) {
@@ -185,10 +205,7 @@ class AppOrderUtils {
         s == 'returned';
   }
 
-  static bool isStepDone({
-    required String currentStatus,
-    required String key,
-  }) {
+  static bool isStepDone({required String currentStatus, required String key}) {
     final cur = normalizeStatus(currentStatus);
     final k = normalizeStatus(key);
 

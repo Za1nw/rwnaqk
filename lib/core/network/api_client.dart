@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -76,6 +77,7 @@ class ApiClient {
     this.onUnauthorizedWithDetails,
     this.onAccountBanned,
     this.onAppCheckFailed,
+    this.onSlowOrFailedRequest,
     this.getSessionGeneration,
     this.getSessionTokenContext,
   }) : _tokenStorage = tokenStorage ?? SecureAuthTokenStorage() {
@@ -107,6 +109,12 @@ class ApiClient {
   final void Function(Map<String, dynamic>? customerData, String? reason)?
   onAccountBanned;
   final void Function(String? reason)? onAppCheckFailed;
+  final void Function(
+    String method,
+    String path,
+    int? statusCode,
+    int durationMs,
+  )? onSlowOrFailedRequest;
   final int? Function()? getSessionGeneration;
   final SessionTokenContext Function(RequestOptions options)?
   getSessionTokenContext;
@@ -143,10 +151,37 @@ class ApiClient {
     options.extra.remove('requestToken');
   }
 
+  void _recordTiming(RequestOptions options, int? statusCode) {
+    final startUs = options.extra['_startUs'];
+    if (startUs is! int) return;
+
+    final durationMs =
+        ((DateTime.now().microsecondsSinceEpoch - startUs) / 1000).round();
+    final isSlow = durationMs >= 1500;
+    final isServerError = statusCode != null && statusCode >= 500;
+    if (!isSlow && !isServerError) return;
+
+    final method = options.method.toUpperCase();
+    final path = options.uri.path;
+
+    if (kDebugMode) {
+      debugPrint(
+        '[HTTP Performance] {method: $method, path: $path, statusCode: $statusCode, durationMs: $durationMs}',
+      );
+    }
+
+    try {
+      onSlowOrFailedRequest?.call(method, path, statusCode, durationMs);
+    } catch (_) {
+      // Monitoring failures must never affect API responses.
+    }
+  }
+
   void _setupInterceptors() {
     _dio.interceptors.add(
       QueuedInterceptorsWrapper(
         onRequest: (options, handler) async {
+          options.extra['_startUs'] = DateTime.now().microsecondsSinceEpoch;
           // 1. تنظيف مسبق لبيانات الطلب لضمان عدم إعادة استخدام قيم قديمة من محاولات سابقة
           options.extra.remove('requestToken');
           options.extra.remove('requestSessionGeneration');
@@ -259,6 +294,7 @@ class ApiClient {
           return handler.next(options);
         },
         onResponse: (response, handler) {
+          _recordTiming(response.requestOptions, response.statusCode);
           if (AppEnv.enableDebugLogs && kDebugMode) {
             debugPrint(
               '[HTTP Response] ${response.statusCode} ${response.requestOptions.uri}',
@@ -267,6 +303,7 @@ class ApiClient {
           return handler.next(response);
         },
         onError: (DioException error, handler) {
+          _recordTiming(error.requestOptions, error.response?.statusCode);
           if (kDebugMode &&
               (error.type == DioExceptionType.connectionTimeout ||
                   error.type == DioExceptionType.sendTimeout ||
@@ -276,6 +313,9 @@ class ApiClient {
               '[HTTP Transport Error] ${error.requestOptions.method} '
               '${error.requestOptions.uri.path} type=${error.type.name}',
             );
+          }
+          if (error.error is! ApiException && CancelToken.isCancel(error)) {
+            return handler.next(error);
           }
           final mappedException = _mapDioException(error);
 
@@ -349,6 +389,7 @@ class ApiClient {
       case 403:
         if (data is Map<String, dynamic>) {
           if (data['error_code'] == 'ACCOUNT_BANNED' ||
+              data['error_code'] == 'ACCOUNT_UNAVAILABLE' ||
               data['is_banned'] == true) {
             final customerData = data['customer'] is Map<String, dynamic>
                 ? data['customer'] as Map<String, dynamic>
@@ -375,8 +416,14 @@ class ApiClient {
             );
           }
         }
+        final hasServerMessage =
+            data is Map<String, dynamic> &&
+            data['message'] is String &&
+            (data['message'] as String).trim().isNotEmpty;
         return ForbiddenException(
-          message: errorMessage,
+          message: hasServerMessage
+              ? errorMessage
+              : 'ليس لديك صلاحية للوصول إلى هذا المورد',
           statusCode: 403,
           rawResponse: data,
         );
@@ -415,23 +462,54 @@ class ApiClient {
           rawResponse: data,
         );
 
-      case 500:
-      case 502:
-      case 503:
-      case 504:
-        return ServerException(
-          message: errorMessage,
-          statusCode: statusCode,
-          rawResponse: data,
-        );
-
       default:
+        if (statusCode != null && statusCode >= 500 && statusCode < 600) {
+          final serverMsg = (statusCode == 502 ||
+                  statusCode == 503 ||
+                  statusCode == 504)
+              ? 'الخادم غير متاح أو متأخر مؤقتاً ($statusCode)، يرجى المحاولة بعد قليل'
+              : 'حدث خطأ داخلي في الخادم ($statusCode)، يرجى المحاولة لاحقاً';
+          return ServerException(
+            message: serverMsg,
+            statusCode: statusCode,
+            rawResponse: data,
+          );
+        }
+
         if (error.type == DioExceptionType.connectionTimeout ||
             error.type == DioExceptionType.sendTimeout ||
             error.type == DioExceptionType.receiveTimeout ||
-            error.type == DioExceptionType.connectionError) {
+            error.error is TimeoutException) {
           return NetworkException(
-            message: 'تعذر الاتصال بالخادم، يرجى التحقق من اتصال الإنترنت',
+            message:
+                'انتهت مهلة الاتصال بالخادم، يرجى التحقق من سرعة الإنترنت والمحاولة مرة أخرى',
+            statusCode: statusCode,
+            rawResponse: data,
+          );
+        }
+
+        if (error.type == DioExceptionType.badCertificate) {
+          return NetworkException(
+            message: 'تعذر تأمين الاتصال بالخادم (شهادة الأمان غير صالحة)',
+            statusCode: statusCode,
+            rawResponse: data,
+          );
+        }
+
+        if (error.type == DioExceptionType.connectionError ||
+            error.error is SocketException ||
+            error.error is HandshakeException) {
+          final rawText = '${error.error ?? ''} ${error.message ?? ''}'
+              .toLowerCase();
+          final isOfflineOrDns =
+              rawText.contains('failed host lookup') ||
+              rawText.contains('network is unreachable') ||
+              rawText.contains('no address associated') ||
+              rawText.contains('software caused connection abort');
+          return NetworkException(
+            message: isOfflineOrDns
+                ? 'لا يوجد اتصال بالإنترنت، يرجى التحقق من الشبكة والمحاولة مرة أخرى'
+                : 'تعذر الوصول إلى الخادم حالياً، يرجى التأكد من الاتصال والمحاولة لاحقاً',
             statusCode: statusCode,
             rawResponse: data,
           );
@@ -443,6 +521,16 @@ class ApiClient {
           rawResponse: data,
         );
     }
+  }
+
+  Never _handleDioException(DioException e) {
+    if (e.error is! ApiException && CancelToken.isCancel(e)) {
+      throw e;
+    }
+    if (e.error is ApiException) {
+      throw e.error as ApiException;
+    }
+    throw _mapDioException(e);
   }
 
   // Helper Request Methods
@@ -460,10 +548,7 @@ class ApiClient {
         cancelToken: cancelToken,
       );
     } on DioException catch (e) {
-      if (e.error is ApiException) {
-        throw e.error as ApiException;
-      }
-      throw _mapDioException(e);
+      _handleDioException(e);
     }
   }
 
@@ -483,10 +568,7 @@ class ApiClient {
         cancelToken: cancelToken,
       );
     } on DioException catch (e) {
-      if (e.error is ApiException) {
-        throw e.error as ApiException;
-      }
-      throw _mapDioException(e);
+      _handleDioException(e);
     }
   }
 
@@ -506,10 +588,7 @@ class ApiClient {
         cancelToken: cancelToken,
       );
     } on DioException catch (e) {
-      if (e.error is ApiException) {
-        throw e.error as ApiException;
-      }
-      throw _mapDioException(e);
+      _handleDioException(e);
     }
   }
 
@@ -529,10 +608,7 @@ class ApiClient {
         cancelToken: cancelToken,
       );
     } on DioException catch (e) {
-      if (e.error is ApiException) {
-        throw e.error as ApiException;
-      }
-      throw _mapDioException(e);
+      _handleDioException(e);
     }
   }
 
@@ -552,10 +628,7 @@ class ApiClient {
         cancelToken: cancelToken,
       );
     } on DioException catch (e) {
-      if (e.error is ApiException) {
-        throw e.error as ApiException;
-      }
-      throw _mapDioException(e);
+      _handleDioException(e);
     }
   }
 
@@ -593,11 +666,7 @@ class ApiClient {
         onSendProgress: onSendProgress,
       );
     } on DioException catch (e) {
-      if (CancelToken.isCancel(e)) rethrow;
-      if (e.error is ApiException) {
-        throw e.error as ApiException;
-      }
-      throw _mapDioException(e);
+      _handleDioException(e);
     }
   }
 }

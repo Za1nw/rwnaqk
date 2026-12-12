@@ -9,6 +9,7 @@ import 'package:rwnaqk_frontend/modules/cart/data/repositories/cart_repository.d
 import 'package:rwnaqk_frontend/modules/checkout/data/repositories/payment_methods_repository.dart';
 import 'package:rwnaqk_frontend/modules/checkout/providers/payment_methods_provider.dart';
 import 'package:rwnaqk_frontend/modules/orders/controllers/orders_service.dart';
+import 'package:rwnaqk_frontend/modules/orders/data/models/order_details_model.dart';
 import 'package:rwnaqk_frontend/modules/orders/data/models/order_model.dart';
 import 'package:rwnaqk_frontend/modules/orders/data/repositories/orders_repository_impl.dart';
 import 'package:rwnaqk_frontend/modules/orders/providers/orders_providers.dart';
@@ -479,6 +480,145 @@ void main() {
         expect(details.deliveryName, isNot('أحمد الحكيمي'));
         expect(details.deliveryPhone, isNot('+967 770 245 819'));
         expect(details.addressLine, isNot('صنعاء، اليمن'));
+      },
+    );
+
+    test(
+      '4. OrderDetailsModel.isFeeProposed supports both price_proposed and fee_proposed',
+      () {
+        final priceProposed = OrderDetailsModel.fromJson(
+          _laravelOrderDetailsPayload(
+            coordinationStatus: 'price_proposed',
+            proposedFee: 1500,
+          )['data'] as Map<String, dynamic>,
+        );
+        final legacyFeeProposed = OrderDetailsModel.fromJson(
+          _laravelOrderDetailsPayload(
+            coordinationStatus: 'fee_proposed',
+            proposedFee: 1500,
+          )['data'] as Map<String, dynamic>,
+        );
+        final noProposedFee = OrderDetailsModel.fromJson(
+          _laravelOrderDetailsPayload(
+            coordinationStatus: 'price_proposed',
+            proposedFee: null,
+          )['data'] as Map<String, dynamic>,
+        );
+
+        expect(priceProposed.isFeeProposed, isTrue);
+        expect(legacyFeeProposed.isFeeProposed, isTrue);
+        expect(noProposedFee.isFeeProposed, isFalse);
+      },
+    );
+
+    test(
+      '5. OrdersRepositoryImpl.getOrderDetails uses order.apiOrderId instead of order.id',
+      () async {
+        String? capturedPath;
+        final api = ApiClient(baseUrl: 'https://example.test');
+        api.dio.interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              capturedPath = options.path;
+              return handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: _laravelOrderDetailsPayload(),
+                ),
+              );
+            },
+          ),
+        );
+
+        final ordersRepo = OrdersRepositoryImpl(apiClient: api);
+        final order = OrderModel(
+          id: 'RW-2026-0901',
+          orderId: 901,
+          orderCode: 'RW-2026-0901',
+          createdAt: DateTime(2026, 12, 3),
+          total: 15000,
+          itemsCount: 1,
+          status: 'order_placed',
+        );
+
+        await ordersRepo.getOrderDetails(order);
+        expect(capturedPath, '/api/v1/customer/orders/901');
+      },
+    );
+
+    test(
+      '6. CartRepositoryImpl rethrows ApiException and cancelled DioException without wrapping in 500 NetworkException',
+      () async {
+        final api = ApiClient(baseUrl: 'https://example.test');
+        var mode = '401';
+        api.dio.interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              if (mode == 'cancel') {
+                return handler.reject(
+                  DioException.requestCancelled(
+                    requestOptions: options,
+                    reason: 'User cancelled',
+                  ),
+                );
+              }
+              return handler.reject(
+                DioException(
+                  requestOptions: options,
+                  response: Response(
+                    requestOptions: options,
+                    statusCode: 401,
+                    data: {'message': 'Unauthenticated'},
+                  ),
+                  type: DioExceptionType.badResponse,
+                ),
+              );
+            },
+          ),
+        );
+
+        final cartRepo = CartRepositoryImpl(apiClient: api);
+
+        // requestCartQuote: 401 -> UnauthorizedException (not NetworkException(500))
+        mode = '401';
+        await expectLater(
+          () => cartRepo.requestCartQuote(
+            addressId: 1,
+            items: const [
+              {'product_variation_id': 1, 'qty': 1},
+            ],
+          ),
+          throwsA(isA<UnauthorizedException>()),
+        );
+
+        // validateCoupon: 401 -> UnauthorizedException (not NetworkException(500))
+        await expectLater(
+          () => cartRepo.validateCoupon(couponCode: 'SAVE10', subtotal: 100),
+          throwsA(isA<UnauthorizedException>()),
+        );
+
+        // requestCartQuote: cancelled -> DioException with CancelToken.isCancel == true
+        mode = 'cancel';
+        await expectLater(
+          () => cartRepo.requestCartQuote(
+            addressId: 1,
+            items: const [
+              {'product_variation_id': 1, 'qty': 1},
+            ],
+          ),
+          throwsA(
+            isA<DioException>().having(CancelToken.isCancel, 'isCancel', isTrue),
+          ),
+        );
+
+        // validateCoupon: cancelled -> DioException with CancelToken.isCancel == true
+        await expectLater(
+          () => cartRepo.validateCoupon(couponCode: 'SAVE10', subtotal: 100),
+          throwsA(
+            isA<DioException>().having(CancelToken.isCancel, 'isCancel', isTrue),
+          ),
+        );
       },
     );
   });

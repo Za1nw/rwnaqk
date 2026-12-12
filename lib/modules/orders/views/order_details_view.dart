@@ -11,14 +11,15 @@ import 'package:rwnaqk_frontend/core/utils/app_money_utils.dart';
 import 'package:rwnaqk_frontend/core/utils/app_order_utils.dart';
 import 'package:rwnaqk_frontend/core/widgets/app_button.dart';
 import 'package:rwnaqk_frontend/core/widgets/common/app_back_header.dart';
+import 'package:rwnaqk_frontend/core/widgets/common/app_error_state.dart';
 import 'package:rwnaqk_frontend/core/utils/app_notifier.dart';
 import 'package:rwnaqk_frontend/core/widgets/dialogs/review_dialog.dart';
-import 'package:rwnaqk_frontend/modules/orders/controllers/orders_service.dart';
 import 'package:rwnaqk_frontend/modules/orders/data/models/order_details_model.dart';
 import 'package:rwnaqk_frontend/modules/orders/data/models/order_model.dart';
 import 'package:rwnaqk_frontend/modules/orders/providers/orders_providers.dart';
 import 'package:rwnaqk_frontend/modules/orders/widgets/order_details_info_card.dart';
 import 'package:rwnaqk_frontend/modules/orders/widgets/order_details_items_card.dart';
+import 'package:rwnaqk_frontend/modules/orders/widgets/order_details_skeleton.dart';
 import 'package:rwnaqk_frontend/modules/orders/widgets/order_details_summary_card.dart';
 import 'package:rwnaqk_frontend/modules/orders/widgets/order_tracking_summary_card.dart';
 import 'package:rwnaqk_frontend/routes/app_routes.dart';
@@ -33,6 +34,7 @@ class OrderDetailsScreen extends ConsumerStatefulWidget {
 class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
   bool _requestedDetails = false;
   bool _isLoadingDetails = false;
+  String? _loadError;
   bool _isBusyAction = false;
 
   OrderModel? _getOrderFromArgs(BuildContext context) {
@@ -65,15 +67,35 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
               : null);
     if (target != null) {
       _requestedDetails = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) async {
-        if (!mounted) return;
-        setState(() => _isLoadingDetails = true);
-        await ref.read(ordersProvider.notifier).loadOrderDetails(target);
+      if (target.details == null) {
+        _isLoadingDetails = true;
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
-          setState(() => _isLoadingDetails = false);
+          _fetchOrderDetails(target);
         }
       });
     }
+  }
+
+  Future<void> _fetchOrderDetails(OrderModel target) async {
+    if (!mounted) return;
+    setState(() {
+      _isLoadingDetails = true;
+      _loadError = null;
+    });
+    final details = await ref
+        .read(ordersProvider.notifier)
+        .loadOrderDetails(target);
+    if (!mounted) return;
+    setState(() {
+      _isLoadingDetails = false;
+      if (details == null && target.details == null) {
+        _loadError =
+            ref.read(ordersProvider).errorMessage ??
+            'تعذر تحميل تفاصيل الطلب، يرجى المحاولة مرة أخرى.';
+      }
+    });
   }
 
   Future<void> _handleAcceptCustomDelivery(OrderModel order) async {
@@ -202,8 +224,7 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
       );
     }
 
-    final service = OrdersService();
-    final details = service.buildOrderDetails(order);
+    final details = order.details;
     final canTrackOrder = !const {
       'delivered',
       'cancelled',
@@ -221,176 +242,199 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
               title: Tk.ordersDetailsTitle.tr,
               onBack: AppNav.back,
               trailingIcon: Icons.local_shipping_outlined,
-              onTrailingTap: canTrackOrder
-                  ? () =>
-                        AppNav.toNamed(AppRoutes.orderTracking, arguments: order)
+              onTrailingTap: canTrackOrder && details != null
+                  ? () => AppNav.toNamed(
+                      AppRoutes.orderTracking,
+                      arguments: order,
+                    )
                   : null,
             ),
             const SizedBox(height: 12),
-            if (_isLoadingDetails)
-              const Padding(
-                padding: EdgeInsets.only(bottom: 12),
-                child: LinearProgressIndicator(minHeight: 2.5),
-              ),
-            if (details.isFeeProposed) ...[
-              _CustomDeliveryFeeCard(
-                details: details,
-                isBusy: _isBusyAction,
-                onAccept: () => _handleAcceptCustomDelivery(order),
-                onCancel: () => _handleCancelOrder(order),
-              ),
-              const SizedBox(height: 12),
-            ],
-            if (details.isReceiptRejected ||
-                details.isAwaitingReceiptUpload) ...[
-              _ReceiptActionCard(
-                details: details,
-                isBusy: _isBusyAction,
-                onReupload: () => _handleReuploadReceipt(order),
-              ),
-              const SizedBox(height: 12),
-            ],
-            OrderTrackingSummaryCard(
-              id: order.id,
-              status: order.status,
-              createdAt: order.createdAt,
-              itemsCount: order.itemsCount,
-              total: order.total,
-              addressLine: order.addressLine,
-              deliveryName: order.deliveryName,
-              deliveryPhone: order.deliveryPhone,
-            ),
-            const SizedBox(height: 12),
-            OrderDetailsItemsCard(
-              items: details.items,
-              onReviewItem: order.status.trim().toLowerCase() == 'delivered'
-                  ? (item) {
-                      final productId = item.productId;
-                      if (productId == null || productId.isEmpty) {
-                        AppNotifier.error('تعذر تحديد معرف المنتج للتقييم');
-                        return;
-                      }
-                      ReviewDialog.show(
-                        context,
-                        title: Tk.reviewsDialogTitle.tr,
-                        subtitle: item.title,
-                        orderId: order.id,
-                        onSubmit: (rating, comment) async {
-                          try {
-                            await ref
-                                .read(productsRepositoryProvider)
-                                .addProductReview(
-                                  productId: productId,
-                                  rating: rating.toDouble(),
-                                  comment: comment,
-                                );
-                            AppNotifier.success('تم إرسال تقييمك بنجاح');
-                          } catch (_) {
-                            AppNotifier.error('تعذر إرسال التقييم، حاول لاحقاً');
-                          }
-                        },
-                      );
-                    }
-                  : null,
-            ),
-            const SizedBox(height: 12),
-            OrderDetailsInfoCard(
-              title: Tk.ordersDetailsDeliveryInfo.tr,
-              rows: [
-                OrderDetailsInfoRow(
-                  icon: Icons.person_outline_rounded,
-                  label: Tk.addressesContactInformation.tr,
-                  value: '${details.deliveryName}\n${details.deliveryPhone}',
+            if (details == null && (_isLoadingDetails || _loadError == null))
+              const OrderDetailsSkeleton()
+            else if (details == null)
+              Padding(
+                padding: const EdgeInsets.only(top: 24),
+                child: AppErrorState(
+                  title: 'تعذر تحميل تفاصيل الطلب',
+                  subtitle: _loadError,
+                  buttonText: 'إعادة المحاولة',
+                  expanded: false,
+                  onRetry: () => _fetchOrderDetails(order),
                 ),
-                OrderDetailsInfoRow(
-                  icon: Icons.location_on_outlined,
-                  label: Tk.addressesShippingAddress.tr,
-                  value: details.addressLine,
+              )
+            else ...[
+              if (_isLoadingDetails)
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 12),
+                  child: LinearProgressIndicator(minHeight: 2.5),
                 ),
-                OrderDetailsInfoRow(
-                  icon: Icons.local_shipping_outlined,
-                  label: Tk.cartPaymentShipping.tr,
-                  value: details.shippingMethodKey.tr,
+              if (details.isFeeProposed) ...[
+                _CustomDeliveryFeeCard(
+                  details: details,
+                  isBusy: _isBusyAction,
+                  onAccept: () => _handleAcceptCustomDelivery(order),
+                  onCancel: () => _handleCancelOrder(order),
                 ),
-                OrderDetailsInfoRow(
-                  icon: Icons.calendar_month_outlined,
-                  label: Tk.ordersDetailsDate.tr,
-                  value: AppDateUtils.formatYmd(order.createdAt),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            OrderDetailsInfoCard(
-              title: Tk.ordersDetailsPaymentInfo.tr,
-              rows: [
-                OrderDetailsInfoRow(
-                  icon: Icons.payments_outlined,
-                  label: Tk.cartPaymentMethod.tr,
-                  value: details.paymentMethodKey.tr,
-                ),
-                if ((details.paymentStatus ?? '').trim().isNotEmpty)
-                  OrderDetailsInfoRow(
-                    icon: Icons.verified_outlined,
-                    label: Tk.ordersPaymentStatusLabel.tr,
-                    value: AppOrderUtils.paymentStatusLabel(
-                      details.paymentStatus!,
-                    ).tr,
-                  ),
-                OrderDetailsInfoRow(
-                  icon: Icons.receipt_long_outlined,
-                  label: Tk.ordersDetailsOrderId.tr,
-                  value: order.id,
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            OrderDetailsSummaryCard(
-              subtotal: details.subtotal,
-              discountAmount: details.discountAmount,
-              productDiscountAmount: details.productDiscountAmount,
-              shippingFee: details.shippingFee,
-              total: details.total,
-            ),
-            if (order.status.trim().toLowerCase() != 'delivered') ...[
-              if (AppOrderUtils.canCancel(order.status) &&
-                  !details.isFeeProposed) ...[
                 const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: _isBusyAction
-                        ? null
-                        : () => _handleCancelOrder(order),
-                    icon: const Icon(
-                      Icons.close_rounded,
-                      color: Color(0xFFDC2626),
+              ],
+              if (details.isReceiptRejected ||
+                  details.isAwaitingReceiptUpload) ...[
+                _ReceiptActionCard(
+                  details: details,
+                  isBusy: _isBusyAction,
+                  onReupload: () => _handleReuploadReceipt(order),
+                ),
+                const SizedBox(height: 12),
+              ],
+              OrderTrackingSummaryCard(
+                id: order.id,
+                status: order.status,
+                createdAt: order.createdAt,
+                itemsCount: order.itemsCount,
+                total: order.total,
+                addressLine: order.addressLine,
+                deliveryName: order.deliveryName,
+                deliveryPhone: order.deliveryPhone,
+              ),
+              const SizedBox(height: 12),
+              OrderDetailsItemsCard(
+                items: details.items,
+                onReviewItem: order.status.trim().toLowerCase() == 'delivered'
+                    ? (item) {
+                        final productId = item.productId;
+                        if (productId == null || productId.isEmpty) {
+                          AppNotifier.error('تعذر تحديد معرف المنتج للتقييم');
+                          return;
+                        }
+                        ReviewDialog.show(
+                          context,
+                          title: Tk.reviewsDialogTitle.tr,
+                          subtitle: item.title,
+                          orderId: order.id,
+                          onSubmit: (rating, comment) async {
+                            try {
+                              await ref
+                                  .read(productsRepositoryProvider)
+                                  .addProductReview(
+                                    productId: productId,
+                                    rating: rating.toDouble(),
+                                    comment: comment,
+                                  );
+                              AppNotifier.success('تم إرسال تقييمك بنجاح');
+                            } catch (_) {
+                              AppNotifier.error(
+                                'تعذر إرسال التقييم، حاول لاحقاً',
+                              );
+                            }
+                          },
+                        );
+                      }
+                    : null,
+              ),
+              const SizedBox(height: 12),
+              OrderDetailsInfoCard(
+                title: Tk.ordersDetailsDeliveryInfo.tr,
+                icon: Icons.local_shipping_outlined,
+                rows: [
+                  OrderDetailsInfoRow(
+                    icon: Icons.person_outline_rounded,
+                    label: Tk.addressesContactInformation.tr,
+                    value: '${details.deliveryName}\n${details.deliveryPhone}',
+                  ),
+                  OrderDetailsInfoRow(
+                    icon: Icons.location_on_outlined,
+                    label: Tk.addressesShippingAddress.tr,
+                    value: details.addressLine,
+                  ),
+                  OrderDetailsInfoRow(
+                    icon: Icons.local_shipping_outlined,
+                    label: Tk.cartPaymentShipping.tr,
+                    value: details.shippingMethodKey.tr,
+                  ),
+                  OrderDetailsInfoRow(
+                    icon: Icons.calendar_month_outlined,
+                    label: Tk.ordersDetailsDate.tr,
+                    value: AppDateUtils.formatYmd(order.createdAt),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              OrderDetailsInfoCard(
+                title: Tk.ordersDetailsPaymentInfo.tr,
+                icon: Icons.payments_outlined,
+                rows: [
+                  OrderDetailsInfoRow(
+                    icon: Icons.payments_outlined,
+                    label: Tk.cartPaymentMethod.tr,
+                    value: details.paymentMethodKey.tr,
+                  ),
+                  if ((details.paymentStatus ?? '').trim().isNotEmpty)
+                    OrderDetailsInfoRow(
+                      icon: Icons.verified_outlined,
+                      label: Tk.ordersPaymentStatusLabel.tr,
+                      value: AppOrderUtils.paymentStatusLabel(
+                        details.paymentStatus!,
+                      ).tr,
                     ),
-                    label: Text(
-                      Tk.ordersActionCancel.tr,
-                      style: const TextStyle(
+                  OrderDetailsInfoRow(
+                    icon: Icons.receipt_long_outlined,
+                    label: Tk.ordersDetailsOrderId.tr,
+                    value: order.id,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              OrderDetailsSummaryCard(
+                subtotal: details.subtotal,
+                discountAmount: details.discountAmount,
+                productDiscountAmount: details.productDiscountAmount,
+                shippingFee: details.shippingFee,
+                total: details.total,
+              ),
+              if (order.status.trim().toLowerCase() != 'delivered') ...[
+                if (AppOrderUtils.canCancel(order.status) &&
+                    !details.isFeeProposed) ...[
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: _isBusyAction
+                          ? null
+                          : () => _handleCancelOrder(order),
+                      icon: const Icon(
+                        Icons.close_rounded,
                         color: Color(0xFFDC2626),
-                        fontWeight: FontWeight.w800,
-                        fontFamily: 'Cairo',
                       ),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 13),
-                      side: const BorderSide(color: Color(0xFFDC2626)),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                      label: Text(
+                        Tk.ordersActionCancel.tr,
+                        style: const TextStyle(
+                          color: Color(0xFFDC2626),
+                          fontWeight: FontWeight.w800,
+                          fontFamily: 'Cairo',
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        side: const BorderSide(color: Color(0xFFDC2626)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
-              if (canTrackOrder) ...[
-                const SizedBox(height: 16),
-                AppButton(
-                  text: Tk.ordersDetailsTrackOrder.tr,
-                  icon: Icons.local_shipping_outlined,
-                  onPressed: () =>
-                      AppNav.toNamed(AppRoutes.orderTracking, arguments: order),
-                ),
+                ],
+                if (canTrackOrder) ...[
+                  const SizedBox(height: 16),
+                  AppButton(
+                    text: Tk.ordersDetailsTrackOrder.tr,
+                    icon: Icons.local_shipping_outlined,
+                    onPressed: () => AppNav.toNamed(
+                      AppRoutes.orderTracking,
+                      arguments: order,
+                    ),
+                  ),
+                ],
               ],
             ],
           ],
