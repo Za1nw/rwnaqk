@@ -1,1 +1,3 @@
 "CFBundleDisplayName" = "رونقك";
+"NSCameraUsageDescription" = "نستخدم الكاميرا لالتقاط صورة تختارها لصورة ملفك الشخصي.";
+"NSPhotoLibraryUsageDescription" = "نستخدم مكتبة الصور لاختيار صورة ملفك الشخصي أو صورة إيصال الدفع لإرفاقها بطلبك.";

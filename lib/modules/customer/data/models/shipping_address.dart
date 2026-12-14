@@ -83,6 +83,16 @@ class ShippingAddress {
   bool get isEmpty =>
       address.trim().isEmpty && city.trim().isEmpty && postcode.trim().isEmpty;
 
+  bool get hasDedicatedPhone => (phone ?? '').trim().isNotEmpty;
+
+  /// رقم الهاتف المعتمد للتواصل عند الوصول:
+  /// يعتمد رقم العنوان إذا كان مضافاً، وإلا يعتمد رقم العميل المسجل في الحساب.
+  String resolveDeliveryPhone(String? accountPhone) {
+    final addressPhone = (phone ?? '').trim();
+    if (addressPhone.isNotEmpty) return addressPhone;
+    return (accountPhone ?? '').trim();
+  }
+
   String get localizedCountry =>
       AppMockContentUtils.localizedCountryLabel(country);
 
@@ -118,29 +128,39 @@ class ShippingAddress {
     final bool isServ = rawServiceable is bool
         ? rawServiceable
         : rawServiceable is num
-            ? rawServiceable == 1
-            : true;
+        ? rawServiceable == 1
+        : true;
 
-    final rawDefault = json['is_primary'] ?? json['is_default'] ?? json['isDefault'];
+    final rawDefault =
+        json['is_primary'] ?? json['is_default'] ?? json['isDefault'];
     final bool isDef = rawDefault is bool
         ? rawDefault
         : rawDefault is num
-            ? rawDefault == 1
-            : false;
+        ? rawDefault == 1
+        : false;
 
     return ShippingAddress(
       id: (json['id'] ?? '').toString(),
-      country: (json['country'] ?? json['country_name'] ?? Mk.countryYemen).toString(),
+      country: (json['country'] ?? json['country_name'] ?? Mk.countryYemen)
+          .toString(),
       address: (json['address'] ?? json['description'] ?? '').toString(),
       city: (json['city'] ?? json['governorate_name'] ?? '').toString(),
       postcode: (json['postcode'] ?? json['district_name'] ?? '').toString(),
       isDefault: isDef,
       isServiceable: isServ,
       coverageStatus: (json['coverage_status'] ?? 'in_district').toString(),
-      governorateId: json['governorate_id'] != null ? int.tryParse(json['governorate_id'].toString()) : null,
-      districtId: json['district_id'] != null ? int.tryParse(json['district_id'].toString()) : null,
-      latitude: json['latitude'] != null ? double.tryParse(json['latitude'].toString()) : null,
-      longitude: json['longitude'] != null ? double.tryParse(json['longitude'].toString()) : null,
+      governorateId: json['governorate_id'] != null
+          ? int.tryParse(json['governorate_id'].toString())
+          : null,
+      districtId: json['district_id'] != null
+          ? int.tryParse(json['district_id'].toString())
+          : null,
+      latitude: json['latitude'] != null
+          ? double.tryParse(json['latitude'].toString())
+          : null,
+      longitude: json['longitude'] != null
+          ? double.tryParse(json['longitude'].toString())
+          : null,
       phone: (json['contact_phone'] ?? json['phone'])?.toString(),
       contactName: (json['contact_name'] ?? json['name'])?.toString(),
       label: json['label']?.toString(),
@@ -155,8 +175,11 @@ class ShippingAddress {
       'description': address,
       'address': address,
       if (label != null && label!.isNotEmpty) 'label': label,
-      if (phone != null && phone!.isNotEmpty) 'contact_phone': phone,
-      if (contactName != null && contactName!.isNotEmpty) 'contact_name': contactName,
+      'contact_phone': (phone != null && phone!.trim().isNotEmpty)
+          ? phone!.trim()
+          : null,
+      if (contactName != null && contactName!.isNotEmpty)
+        'contact_name': contactName,
       if (governorateId != null) 'governorate_id': governorateId,
       'district_id': districtId,
       if (latitude != null) 'latitude': latitude,

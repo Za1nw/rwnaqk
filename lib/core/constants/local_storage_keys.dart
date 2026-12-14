@@ -7,4 +7,9 @@ abstract class LocalStorageKeys {
   static const String guestMode = 'rwnaqk_guest_mode';
   static const String notificationPermissionPromptHandled =
       'rwnaqk_notification_permission_prompt_handled';
+  static const String fcmRegisteredToken = 'rwnaqk_fcm_registered_token';
+  static const String fcmRegisteredCustomerId =
+      'rwnaqk_fcm_registered_customer_id';
+  static const String fcmRegisteredAtMs = 'rwnaqk_fcm_registered_at_ms';
+  static const String fcmPublicTopicsToken = 'rwnaqk_fcm_public_topics_token';
 }

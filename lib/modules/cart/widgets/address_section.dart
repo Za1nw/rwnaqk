@@ -35,6 +35,15 @@ class AddressSection extends StatelessWidget {
   /// نص مساعد يظهر داخل AddInfoCard عند الفراغ
   final String emptyHint;
 
+  /// رقم الهاتف المعتمد للتواصل عند الوصول (اختياري)
+  final String? contactPhone;
+
+  /// مصدر رقم الهاتف (مثل: رقم العنوان / رقم الحساب)
+  final String? contactPhoneHint;
+
+  /// نص زر التغيير/التعديل الواضح (مثل: تغيير)
+  final String? actionLabel;
+
   const AddressSection({
     super.key,
     required this.title,
@@ -44,6 +53,9 @@ class AddressSection extends StatelessWidget {
     this.maxLines = 2,
     this.allowAddWhenEmpty = true,
     this.emptyHint = 'اضف عنوان الشحن',
+    this.contactPhone,
+    this.contactPhoneHint,
+    this.actionLabel,
   }) : assert(
          (address != null) ^ (lines != null),
          'لازم تمرر واحد فقط: address أو lines',
@@ -66,6 +78,9 @@ class AddressSection extends StatelessWidget {
         title: title,
         lines: normalizedLines,
         maxLines: maxLines,
+        contactPhone: contactPhone,
+        contactPhoneHint: contactPhoneHint,
+        actionLabel: actionLabel,
         onEdit: onEdit,
       );
     }
@@ -80,6 +95,9 @@ class AddressSection extends StatelessWidget {
       title: title,
       lines: const [],
       maxLines: maxLines,
+      contactPhone: contactPhone,
+      contactPhoneHint: contactPhoneHint,
+      actionLabel: actionLabel,
       onEdit: onEdit,
     );
   }

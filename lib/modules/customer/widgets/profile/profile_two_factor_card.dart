@@ -35,17 +35,17 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
       vsync: this,
       duration: const Duration(milliseconds: 460),
     );
-    _shakeAnim = TweenSequence<double>([
-      TweenSequenceItem(tween: Tween(begin: 0.0, end: -12.0), weight: 1),
-      TweenSequenceItem(tween: Tween(begin: -12.0, end: 12.0), weight: 2),
-      TweenSequenceItem(tween: Tween(begin: 12.0, end: -9.0), weight: 2),
-      TweenSequenceItem(tween: Tween(begin: -9.0, end: 9.0), weight: 2),
-      TweenSequenceItem(tween: Tween(begin: 9.0, end: -5.0), weight: 2),
-      TweenSequenceItem(tween: Tween(begin: -5.0, end: 0.0), weight: 1),
-    ]).animate(CurvedAnimation(
-      parent: _shakeController,
-      curve: Curves.easeInOut,
-    ));
+    _shakeAnim =
+        TweenSequence<double>([
+          TweenSequenceItem(tween: Tween(begin: 0.0, end: -12.0), weight: 1),
+          TweenSequenceItem(tween: Tween(begin: -12.0, end: 12.0), weight: 2),
+          TweenSequenceItem(tween: Tween(begin: 12.0, end: -9.0), weight: 2),
+          TweenSequenceItem(tween: Tween(begin: -9.0, end: 9.0), weight: 2),
+          TweenSequenceItem(tween: Tween(begin: 9.0, end: -5.0), weight: 2),
+          TweenSequenceItem(tween: Tween(begin: -5.0, end: 0.0), weight: 1),
+        ]).animate(
+          CurvedAnimation(parent: _shakeController, curve: Curves.easeInOut),
+        );
   }
 
   @override
@@ -60,7 +60,9 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
   }
 
   Future<void> _confirmDisable(
-      BuildContext context, VoidCallback onConfirm) async {
+    BuildContext context,
+    VoidCallback onConfirm,
+  ) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -82,8 +84,10 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
             color: context.mutedForeground,
           ),
         ),
-        actionsPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        actionsPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 12,
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -120,7 +124,9 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
   }
 
   Future<void> _confirmRegenerateRecoveryCodes(
-      BuildContext context, VoidCallback onConfirm) async {
+    BuildContext context,
+    VoidCallback onConfirm,
+  ) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -142,8 +148,10 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
             color: context.mutedForeground,
           ),
         ),
-        actionsPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        actionsPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 12,
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -181,8 +189,10 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
 
   @override
   Widget build(BuildContext context) {
-    ref.listen<TwoFactorState>(twoFactorSettingsNotifierProvider,
-        (previous, next) {
+    ref.listen<TwoFactorState>(twoFactorSettingsNotifierProvider, (
+      previous,
+      next,
+    ) {
       if (next.hasError &&
           (previous == null || previous.errorTicks != next.errorTicks)) {
         _triggerShake();
@@ -203,8 +213,8 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
     final qrData = state.qrCodeUrl.isNotEmpty
         ? state.qrCodeUrl
         : (setupKey.isNotEmpty
-            ? 'otpauth://totp/Rawnaquk:${customer?.email ?? 'Customer'}?secret=$setupKey&issuer=Rawnaquk'
-            : '');
+              ? 'otpauth://totp/Rawnaquk:${customer?.email ?? 'Customer'}?secret=$setupKey&issuer=Rawnaquk'
+              : '');
 
     return Container(
       padding: const EdgeInsets.all(18),
@@ -215,8 +225,8 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
           color: enabled
               ? context.success.withValues(alpha: 0.35)
               : (canShowSetup
-                  ? context.accent.withValues(alpha: 0.35)
-                  : context.border),
+                    ? context.accent.withValues(alpha: 0.35)
+                    : context.border),
           width: 1.2,
         ),
         boxShadow: [
@@ -242,15 +252,15 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                   color: enabled
                       ? context.success.withValues(alpha: 0.12)
                       : (canShowSetup
-                          ? context.accent.withValues(alpha: 0.14)
-                          : context.primary.withValues(alpha: 0.10)),
+                            ? context.accent.withValues(alpha: 0.14)
+                            : context.primary.withValues(alpha: 0.10)),
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
                     color: enabled
                         ? context.success.withValues(alpha: 0.25)
                         : (canShowSetup
-                            ? context.accent.withValues(alpha: 0.25)
-                            : context.primary.withValues(alpha: 0.18)),
+                              ? context.accent.withValues(alpha: 0.25)
+                              : context.primary.withValues(alpha: 0.18)),
                     width: 1,
                   ),
                 ),
@@ -258,8 +268,8 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                   enabled
                       ? Icons.verified_user_rounded
                       : (canShowSetup
-                          ? Icons.qr_code_2_rounded
-                          : Icons.lock_outline_rounded),
+                            ? Icons.qr_code_2_rounded
+                            : Icons.lock_outline_rounded),
                   color: enabled
                       ? context.success
                       : (canShowSetup ? context.accent : context.primary),
@@ -290,8 +300,8 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                             color: enabled
                                 ? context.success
                                 : (canShowSetup
-                                    ? context.accent
-                                    : context.mutedForeground),
+                                      ? context.accent
+                                      : context.mutedForeground),
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -299,16 +309,16 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                           enabled
                               ? 'المصادقة الثنائية مفعلة بحسابك 🛡️'
                               : (canShowSetup
-                                  ? 'بانتظار ربط التطبيق وتأكيد الرمز ⏳'
-                                  : 'غير مفعلة'),
+                                    ? 'بانتظار ربط التطبيق وتأكيد الرمز ⏳'
+                                    : 'غير مفعلة'),
                           style: AppTextTheme.cairo(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w800,
                             color: enabled
                                 ? context.success
                                 : (canShowSetup
-                                    ? context.accent
-                                    : context.mutedForeground),
+                                      ? context.accent
+                                      : context.mutedForeground),
                           ),
                         ),
                       ],
@@ -335,8 +345,8 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
             enabled
                 ? 'حسابك محمي بنجاح. سيُطلب منك إدخال رمز التحقق المؤقت من تطبيق المصادقة لديك عند كل تسجيل دخول.'
                 : (canShowSetup
-                    ? 'يرجى إكمال خطوتَي الربط والتأكيد التاليتين لتفعيل الحماية لحسابك:'
-                    : 'أضف طبقة حماية إضافية لحسابك تتطلب إدخال رمز أمان مؤقت من تطبيق المصادقة (مثل Google Authenticator أو Microsoft Authenticator) عند تسجيل الدخول.'),
+                      ? 'يرجى إكمال خطوتَي الربط والتأكيد التاليتين لتفعيل الحماية لحسابك:'
+                      : 'أضف طبقة حماية إضافية لحسابك تتطلب إدخال رمز أمان مؤقت من تطبيق المصادقة (مثل Google Authenticator أو Microsoft Authenticator) عند تسجيل الدخول.'),
             style: AppTextTheme.cairo(
               fontSize: 12,
               fontWeight: FontWeight.w500,
@@ -357,10 +367,7 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                     ? Colors.white.withValues(alpha: 0.03)
                     : context.primary.withValues(alpha: 0.025),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: context.border,
-                  width: 1,
-                ),
+                border: Border.all(color: context.border, width: 1),
               ),
               child: Column(
                 children: [
@@ -368,24 +375,21 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                     context,
                     icon: Icons.shield_outlined,
                     title: 'حماية قوية من الاختراق',
-                    subtitle:
-                        'حتى لو تسربت كلمة مرورك، لن يتمكن أحد من الدخول بدون الرمز.',
+                    subtitle: 'حتى لو تسربت كلمة مرورك، لن يتمكن أحد من الدخول بدون الرمز.',
                   ),
                   const Divider(height: 16, thickness: 0.8),
                   _buildBenefitRow(
                     context,
                     icon: Icons.offline_bolt_outlined,
                     title: 'يعمل دون اتصال بالإنترنت',
-                    subtitle:
-                        'تطبيق المصادقة ينشئ الرموز محلياً على هاتفك في أي وقت.',
+                    subtitle: 'تطبيق المصادقة ينشئ الرموز محلياً على هاتفك في أي وقت.',
                   ),
                   const Divider(height: 16, thickness: 0.8),
                   _buildBenefitRow(
                     context,
                     icon: Icons.apps_rounded,
                     title: 'متوافق مع التطبيقات العالمية',
-                    subtitle:
-                        'Google Authenticator، Microsoft Authenticator، 1Password.',
+                    subtitle: 'Google Authenticator، Microsoft Authenticator، 1Password.',
                   ),
                 ],
               ),
@@ -404,10 +408,7 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                     ? Colors.white.withValues(alpha: 0.03)
                     : context.primary.withValues(alpha: 0.025),
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: context.border,
-                  width: 1.2,
-                ),
+                border: Border.all(color: context.border, width: 1.2),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -483,10 +484,7 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                               offset: const Offset(0, 4),
                             ),
                           ],
-                          border: Border.all(
-                            color: context.border,
-                            width: 1,
-                          ),
+                          border: Border.all(color: context.border, width: 1),
                         ),
                         child: QrImageView(
                           data: qrData,
@@ -536,10 +534,7 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                     Row(
                       children: [
                         Expanded(
-                          child: Divider(
-                            color: context.border,
-                            thickness: 1,
-                          ),
+                          child: Divider(color: context.border, thickness: 1),
                         ),
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -553,10 +548,7 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                           ),
                         ),
                         Expanded(
-                          child: Divider(
-                            color: context.border,
-                            thickness: 1,
-                          ),
+                          child: Divider(color: context.border, thickness: 1),
                         ),
                       ],
                     ),
@@ -572,10 +564,7 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                     decoration: BoxDecoration(
                       color: isDark ? const Color(0xFF1B0A16) : Colors.white,
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: context.border,
-                        width: 1,
-                      ),
+                      border: Border.all(color: context.border, width: 1),
                     ),
                     child: Row(
                       children: [
@@ -590,7 +579,7 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                                 fontFamily: 'monospace',
                                 fontSize: 13,
                                 fontWeight: FontWeight.w800,
-                                letterSpacing: 1.6,
+                                letterSpacing: setupKey.isNotEmpty ? 1.6 : 0,
                                 color: context.foreground,
                               ),
                             ),
@@ -771,8 +760,9 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                       style: ElevatedButton.styleFrom(
                         backgroundColor: context.primary,
                         foregroundColor: context.primaryForeground,
-                        disabledBackgroundColor:
-                            context.primary.withValues(alpha: 0.35),
+                        disabledBackgroundColor: context.primary.withValues(
+                          alpha: 0.35,
+                        ),
                         elevation: 0,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
@@ -840,10 +830,7 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                     ? Colors.white.withValues(alpha: 0.04)
                     : context.primary.withValues(alpha: 0.03),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: context.border,
-                  width: 1.2,
-                ),
+                border: Border.all(color: context.border, width: 1.2),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -926,10 +913,7 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                                 ? const Color(0xFF1E0D1A)
                                 : Colors.white,
                             borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: context.border,
-                              width: 1,
-                            ),
+                            border: Border.all(color: context.border, width: 1),
                           ),
                           child: Text(
                             code,
@@ -955,7 +939,8 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                               : () {
                                   Clipboard.setData(
                                     ClipboardData(
-                                        text: recoveryCodes.join('\n')),
+                                      text: recoveryCodes.join('\n'),
+                                    ),
                                   );
                                   HapticFeedback.lightImpact();
                                   AppNotifier.copied(
@@ -993,9 +978,9 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                           onPressed: busy
                               ? null
                               : () => _confirmRegenerateRecoveryCodes(
-                                    context,
-                                    notifier.regenerateRecoveryCodes,
-                                  ),
+                                  context,
+                                  notifier.regenerateRecoveryCodes,
+                                ),
                           icon: Icon(
                             Icons.refresh_rounded,
                             size: 15,
@@ -1011,9 +996,7 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                           ),
                           style: OutlinedButton.styleFrom(
                             padding: const EdgeInsets.symmetric(vertical: 8),
-                            side: BorderSide(
-                              color: context.border,
-                            ),
+                            side: BorderSide(color: context.border),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(10),
                             ),
@@ -1040,9 +1023,9 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                       onPressed: busy
                           ? null
                           : () => _confirmDisable(
-                                context,
-                                () => notifier.disable(''),
-                              ),
+                              context,
+                              () => notifier.disable(''),
+                            ),
                       icon: Icon(
                         Icons.shield_outlined,
                         size: 18,
@@ -1068,10 +1051,7 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
                     )
                   : ElevatedButton.icon(
                       onPressed: busy ? null : notifier.enable,
-                      icon: const Icon(
-                        Icons.shield_rounded,
-                        size: 18,
-                      ),
+                      icon: const Icon(Icons.shield_rounded, size: 18),
                       label: Text(
                         'بدء إعداد وتفعيل المصادقة الثنائية',
                         style: AppTextTheme.cairo(
@@ -1111,11 +1091,7 @@ class _ProfileTwoFactorCardState extends ConsumerState<ProfileTwoFactorCard>
             color: context.primary.withValues(alpha: 0.08),
             borderRadius: BorderRadius.circular(8),
           ),
-          child: Icon(
-            icon,
-            size: 17,
-            color: context.primary,
-          ),
+          child: Icon(icon, size: 17, color: context.primary),
         ),
         const SizedBox(width: 10),
         Expanded(
@@ -1172,8 +1148,10 @@ class _TwoFactorSplitOtpGridState extends State<_TwoFactorSplitOtpGrid>
   static const String _arabicIndicDigits = '٠١٢٣٤٥٦٧٨٩';
   static const String _easternArabicDigits = '۰۱۲۳۴۵۶۷۸۹';
 
-  final List<TextEditingController> _controllers =
-      List.generate(_cellCount, (_) => TextEditingController());
+  final List<TextEditingController> _controllers = List.generate(
+    _cellCount,
+    (_) => TextEditingController(),
+  );
   final List<FocusNode> _focusNodes = [];
   final List<int> _pulseTicks = List.filled(_cellCount, 0);
 
@@ -1366,20 +1344,20 @@ class _TwoFactorSplitOtpGridState extends State<_TwoFactorSplitOtpGrid>
     final Color borderColor = hasError
         ? context.destructive
         : (isFocused
-            ? context.primary
-            : (hasValue
-                ? context.primary.withValues(alpha: 0.6)
-                : context.border));
+              ? context.primary
+              : (hasValue
+                    ? context.primary.withValues(alpha: 0.6)
+                    : context.border));
 
     final Color bgColor = hasError
         ? (isDark ? const Color(0xFF2E0D12) : const Color(0xFFFFF0F2))
         : (isFocused
-            ? (isDark ? const Color(0xFF2E1225) : const Color(0xFFFFF7FB))
-            : (hasValue
-                ? (isDark ? context.card : Colors.white)
-                : (isDark
-                    ? const Color(0xFF1B0A16)
-                    : const Color(0xFFFCF8FA))));
+              ? (isDark ? const Color(0xFF2E1225) : const Color(0xFFFFF7FB))
+              : (hasValue
+                    ? (isDark ? context.card : Colors.white)
+                    : (isDark
+                          ? const Color(0xFF1B0A16)
+                          : const Color(0xFFFCF8FA))));
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 180),
@@ -1402,24 +1380,24 @@ class _TwoFactorSplitOtpGridState extends State<_TwoFactorSplitOtpGrid>
                 ),
               ]
             : (isFocused
-                ? [
-                    BoxShadow(
-                      color: context.primary.withValues(alpha: 0.22),
-                      blurRadius: 14,
-                      offset: const Offset(0, 3),
-                    ),
-                  ]
-                : (hasValue
-                    ? [
-                        BoxShadow(
-                          color: Colors.black.withValues(
-                            alpha: isDark ? 0.25 : 0.04,
-                          ),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ]
-                    : null)),
+                  ? [
+                      BoxShadow(
+                        color: context.primary.withValues(alpha: 0.22),
+                        blurRadius: 14,
+                        offset: const Offset(0, 3),
+                      ),
+                    ]
+                  : (hasValue
+                        ? [
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: isDark ? 0.25 : 0.04,
+                              ),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
+                            ),
+                          ]
+                        : null)),
       ),
       child: Stack(
         alignment: Alignment.center,

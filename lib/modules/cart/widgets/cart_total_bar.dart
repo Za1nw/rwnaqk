@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
+import 'package:rwnaqk_frontend/core/constants/app_dimensions.dart';
 import 'package:rwnaqk_frontend/core/utils/app_money_utils.dart';
 import 'package:rwnaqk_frontend/core/widgets/app_button.dart';
 
@@ -39,12 +40,14 @@ class CartTotalBar extends StatelessWidget {
     final primaryColor = isDark ? BrandColors.gold : BrandColors.burgundy;
     final defaultBtnBg = buttonBg ?? primaryColor;
     final defaultBtnFg =
-        buttonFg ?? (isDark ? const Color(0xFF1E0A17) : Colors.white);
+        buttonFg ?? (isDark ? AppColors.deepNight : Colors.white);
 
     return Container(
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF24111F) : Colors.white,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+        color: isDark ? AppColors.surfaceDark : Colors.white,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(AppDimensions.radius24),
+        ),
         border: Border(
           top: BorderSide(
             color: isDark
@@ -55,8 +58,9 @@ class CartTotalBar extends StatelessWidget {
         ),
         boxShadow: [
           BoxShadow(
-            color: (isDark ? Colors.black : BrandColors.burgundy)
-                .withValues(alpha: isDark ? 0.38 : 0.08),
+            color: (isDark ? Colors.black : BrandColors.burgundy).withValues(
+              alpha: isDark ? 0.38 : 0.08,
+            ),
             blurRadius: 20,
             offset: const Offset(0, -6),
           ),
@@ -67,79 +71,88 @@ class CartTotalBar extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 14),
           child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          // Total Details
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  totalLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: isDark ? Colors.white60 : const Color(0xFF7E6674),
-                    fontFamily: 'Cairo',
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  AppMoneyUtils.riyal(total),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 19,
-                    fontWeight: FontWeight.w900,
-                    color: primaryColor,
-                    fontFamily: 'Cairo',
-                    height: 1.1,
-                  ),
-                ),
-                if (helperText != null && helperText!.trim().isNotEmpty) ...[
-                  const SizedBox(height: 3),
-                  Text(
-                    helperText!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: isDark ? Colors.white54 : const Color(0xFF8E7684),
-                      fontFamily: 'Cairo',
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              // Total Details
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      totalLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: isDark
+                            ? Colors.white60
+                            : AppColors.textSecondaryLight,
+                        fontFamily: 'Cairo',
+                      ),
                     ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-
-          const SizedBox(width: 12),
-
-          // Primary Checkout Button
-          Flexible(
-            flex: 0,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: buttonWidth, minWidth: 140),
-              child: Opacity(
-                opacity: enabled ? 1.0 : 0.6,
-                child: AppButton(
-                  text: checkoutText,
-                  icon: checkoutIcon,
-                  height: 48,
-                  outlined: outlinedButton,
-                  backgroundColor: defaultBtnBg,
-                  foregroundColor: defaultBtnFg,
-                  onPressed: onCheckout,
+                    const SizedBox(height: 2),
+                    Text(
+                      AppMoneyUtils.riyal(total),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w900,
+                        color: primaryColor,
+                        fontFamily: 'Cairo',
+                        height: 1.1,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    if (helperText != null &&
+                        helperText!.trim().isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        helperText!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: isDark
+                              ? Colors.white54
+                              : const Color(0xFF8E7684),
+                          fontFamily: 'Cairo',
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-            ),
+
+              const SizedBox(width: 12),
+
+              // Primary Checkout Button
+              Flexible(
+                flex: 0,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: buttonWidth,
+                    minWidth: 140,
+                  ),
+                  child: Opacity(
+                    opacity: enabled ? 1.0 : 0.6,
+                    child: AppButton(
+                      text: checkoutText,
+                      icon: checkoutIcon,
+                      height: 48,
+                      outlined: outlinedButton,
+                      backgroundColor: defaultBtnBg,
+                      foregroundColor: defaultBtnFg,
+                      onPressed: onCheckout,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
         ),
       ),
     );

@@ -120,7 +120,6 @@ class _AppCheckErrorScreenState extends ConsumerState<AppCheckErrorScreen>
                         fontSize: 24,
                         fontWeight: FontWeight.w900,
                         color: context.foreground,
-                        letterSpacing: -0.3,
                       ),
                     ),
 

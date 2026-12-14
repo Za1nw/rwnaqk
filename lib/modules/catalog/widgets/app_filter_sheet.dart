@@ -106,24 +106,21 @@ class AppFilterResult {
 
   @override
   int get hashCode => Object.hash(
-        Object.hashAll(selectedCategories),
-        Object.hashAll(selectedBrandIds),
-        priceRange,
-        sort,
-        inStockOnly,
-        discountOnly,
-        Object.hashAll(categoryNavigationPath),
-        selectedCategoryNames.length,
-        selectedBrandNames.length,
-        selectedSizeIndex,
-        segment,
-        selectedColorIndex,
-      );
+    Object.hashAll(selectedCategories),
+    Object.hashAll(selectedBrandIds),
+    priceRange,
+    sort,
+    inStockOnly,
+    discountOnly,
+    Object.hashAll(categoryNavigationPath),
+    selectedCategoryNames.length,
+    selectedBrandNames.length,
+    selectedSizeIndex,
+    segment,
+    selectedColorIndex,
+  );
 
-  static bool _mapOfSetsEquals(
-    Map<int, Set<int>> a,
-    Map<int, Set<int>> b,
-  ) {
+  static bool _mapOfSetsEquals(Map<int, Set<int>> a, Map<int, Set<int>> b) {
     if (a.length != b.length) return false;
     for (final key in a.keys) {
       if (!b.containsKey(key)) return false;
@@ -134,12 +131,14 @@ class AppFilterResult {
 }
 
 /// دالة تحميل التصنيفات تدريجياً حسب المعرّف الأب (null = التصنيفات الجذرية)
-typedef CategoryChildrenLoader =
-    Future<List<CategoryFacetItem>> Function(int? parentId);
+typedef CategoryChildrenLoader = Future<List<CategoryFacetItem>> Function(
+  int? parentId,
+);
 
 /// دالة استرجاع سلسلة الأسلاف للتصنيف [Root, ..., Target] عند فقدان المسار في الذاكرة
-typedef CategoryAncestorsLoader =
-    Future<List<CategoryFacetItem>> Function(int categoryId);
+typedef CategoryAncestorsLoader = Future<List<CategoryFacetItem>> Function(
+  int categoryId,
+);
 
 /// دالة تحميل العلامات التجارية عند عدم توفرها في استجابة الفاسيتس الأولية
 typedef BrandsLoader = Future<List<BrandFacetItem>> Function(String? search);
@@ -218,9 +217,7 @@ class _AppFilterSheetState extends State<AppFilterSheet> {
     if (widget.initial != null) {
       state = widget.initial!;
     } else {
-      state = AppFilterResult(
-        priceRange: RangeValues(_minBound, _maxBound),
-      );
+      state = AppFilterResult(priceRange: RangeValues(_minBound, _maxBound));
     }
 
     if ((widget.facets?.brands.isEmpty ?? true) &&
@@ -338,8 +335,9 @@ class _AppFilterSheetState extends State<AppFilterSheet> {
       state = state.copyWith(
         selectedCategories: next,
         selectedCategoryNames: nextNames,
-        categoryNavigationPath:
-            next.isEmpty ? const <CategoryFacetItem>[] : null,
+        categoryNavigationPath: next.isEmpty
+            ? const <CategoryFacetItem>[]
+            : null,
       );
     });
   }
@@ -348,7 +346,8 @@ class _AppFilterSheetState extends State<AppFilterSheet> {
     final pills = <_ActiveFilterPill>[];
 
     for (final id in state.selectedCategories) {
-      final label = _knownCategoryNames[id] ??
+      final label =
+          _knownCategoryNames[id] ??
           state.selectedCategoryNames[id] ??
           (isArabic ? 'تصنيف #$id' : 'Category #$id');
       pills.add(
@@ -432,9 +431,8 @@ class _AppFilterSheetState extends State<AppFilterSheet> {
       pills.add(
         _ActiveFilterPill(
           label: isArabic ? 'متوفر فقط' : 'In stock',
-          onRemove: () => setState(
-            () => state = state.copyWith(inStockOnly: false),
-          ),
+          onRemove: () =>
+              setState(() => state = state.copyWith(inStockOnly: false)),
         ),
       );
     }
@@ -443,9 +441,8 @@ class _AppFilterSheetState extends State<AppFilterSheet> {
       pills.add(
         _ActiveFilterPill(
           label: isArabic ? 'عروض وتخفيضات' : 'On sale',
-          onRemove: () => setState(
-            () => state = state.copyWith(discountOnly: false),
-          ),
+          onRemove: () =>
+              setState(() => state = state.copyWith(discountOnly: false)),
         ),
       );
     }
@@ -454,9 +451,8 @@ class _AppFilterSheetState extends State<AppFilterSheet> {
       pills.add(
         _ActiveFilterPill(
           label: _sortLabel(state.sort),
-          onRemove: () => setState(
-            () => state = state.copyWith(sort: FilterSort.popular),
-          ),
+          onRemove: () =>
+              setState(() => state = state.copyWith(sort: FilterSort.popular)),
         ),
       );
     }
@@ -491,14 +487,18 @@ class _AppFilterSheetState extends State<AppFilterSheet> {
     final currentSliderValues = RangeValues(clampedStart, clampedEnd);
 
     final brands = _effectiveBrands;
-    final showCategoriesSection = widget.onLoadCategories != null ||
+    final showCategoriesSection =
+        widget.onLoadCategories != null ||
         (hasDynamicFacets && widget.facets!.categories.isNotEmpty);
     final showBrandsSection = _loadingLazyBrands || brands.isNotEmpty;
-    final showAttributesSection = hasDynamicFacets &&
+    final showAttributesSection =
+        hasDynamicFacets &&
         widget.facets!.attributes.any((a) => a.values.isNotEmpty);
 
-    final selectedAttrsCount = state.selectedAttributes.values
-        .fold<int>(0, (sum, set) => sum + set.length);
+    final selectedAttrsCount = state.selectedAttributes.values.fold<int>(
+      0,
+      (sum, set) => sum + set.length,
+    );
 
     return AnimatedPadding(
       duration: const Duration(milliseconds: 180),
@@ -511,7 +511,9 @@ class _AppFilterSheetState extends State<AppFilterSheet> {
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: context.isDark ? 0.45 : 0.16),
+              color: Colors.black.withValues(
+                alpha: context.isDark ? 0.45 : 0.16,
+              ),
               blurRadius: 28,
               offset: const Offset(0, -10),
             ),
@@ -566,7 +568,6 @@ class _AppFilterSheetState extends State<AppFilterSheet> {
                                 color: context.foreground,
                                 fontSize: 20,
                                 fontWeight: FontWeight.w900,
-                                letterSpacing: -0.2,
                               ),
                             ),
                             if (activeCount > 0) ...[
@@ -670,7 +671,8 @@ class _AppFilterSheetState extends State<AppFilterSheet> {
                   _QuickJumpPill(
                     icon: Icons.swap_vert_rounded,
                     label: isArabic ? 'التوفر والترتيب' : 'Stock & Sort',
-                    badgeCount: (state.inStockOnly ? 1 : 0) +
+                    badgeCount:
+                        (state.inStockOnly ? 1 : 0) +
                         (state.discountOnly ? 1 : 0) +
                         (state.sort != FilterSort.popular ? 1 : 0),
                     onTap: () => _scrollToSection(_availabilitySortKey),
@@ -808,8 +810,9 @@ class _AppFilterSheetState extends State<AppFilterSheet> {
                             selected.contains(i)
                                 ? selected.remove(i)
                                 : selected.add(i);
-                            state =
-                                state.copyWith(selectedCategories: selected);
+                            state = state.copyWith(
+                              selectedCategories: selected,
+                            );
                           });
                         },
                       ),
@@ -824,8 +827,7 @@ class _AppFilterSheetState extends State<AppFilterSheet> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             _FlatSectionHeader(
-                              title:
-                                  isArabic ? 'العلامات التجارية' : 'Brands',
+                              title: isArabic ? 'العلامات التجارية' : 'Brands',
                               subtitle: isArabic
                                   ? 'الماركات المتوفرة لها نتائج تظهر أولاً'
                                   : 'Brands with matching products appear first',
@@ -885,27 +887,37 @@ class _AppFilterSheetState extends State<AppFilterSheet> {
                               activeCount: selectedAttrsCount,
                             ),
                             const SizedBox(height: 12),
-                            for (int idx = 0;
-                                idx < widget.facets!.attributes.length;
-                                idx++) ...[
-                              if (widget.facets!.attributes[idx].values
+                            for (
+                              int idx = 0;
+                              idx < widget.facets!.attributes.length;
+                              idx++
+                            ) ...[
+                              if (widget
+                                  .facets!
+                                  .attributes[idx]
+                                  .values
                                   .isNotEmpty) ...[
                                 if (idx > 0) const SizedBox(height: 14),
                                 _AttributeSubheader(
                                   title: widget.facets!.attributes[idx].name,
-                                  selectedCount: (state.selectedAttributes[
-                                              widget.facets!.attributes[idx]
+                                  selectedCount:
+                                      (state.selectedAttributes[widget
+                                                  .facets!
+                                                  .attributes[idx]
                                                   .id] ??
-                                          const <int>{})
-                                      .length,
+                                              const <int>{})
+                                          .length,
                                 ),
                                 const SizedBox(height: 8),
                                 if (widget.facets!.attributes[idx].isColor)
                                   _DynamicColorWrap(
                                     values:
                                         widget.facets!.attributes[idx].values,
-                                    selected: state.selectedAttributes[widget
-                                            .facets!.attributes[idx].id] ??
+                                    selected:
+                                        state.selectedAttributes[widget
+                                            .facets!
+                                            .attributes[idx]
+                                            .id] ??
                                         const <int>{},
                                     onToggle: (valId) => _toggleAttribute(
                                       widget.facets!.attributes[idx].id,
@@ -916,8 +928,11 @@ class _AppFilterSheetState extends State<AppFilterSheet> {
                                   _DynamicChoiceWrap(
                                     values:
                                         widget.facets!.attributes[idx].values,
-                                    selected: state.selectedAttributes[widget
-                                            .facets!.attributes[idx].id] ??
+                                    selected:
+                                        state.selectedAttributes[widget
+                                            .facets!
+                                            .attributes[idx]
+                                            .id] ??
                                         const <int>{},
                                     onToggle: (valId) => _toggleAttribute(
                                       widget.facets!.attributes[idx].id,
@@ -938,8 +953,9 @@ class _AppFilterSheetState extends State<AppFilterSheet> {
                           _SegmentedControl(
                             left: Tk.filterClothes,
                             right: Tk.filterShoes,
-                            index:
-                                state.segment == FilterSegment.clothes ? 0 : 1,
+                            index: state.segment == FilterSegment.clothes
+                                ? 0
+                                : 1,
                             onChanged: (v) {
                               setState(() {
                                 state = state.copyWith(
@@ -994,7 +1010,9 @@ class _AppFilterSheetState extends State<AppFilterSheet> {
                                   vertical: 5,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: context.primary.withValues(alpha: 0.08),
+                                  color: context.primary.withValues(
+                                    alpha: 0.08,
+                                  ),
                                   borderRadius: BorderRadius.circular(10),
                                 ),
                                 child: Text(
@@ -1019,8 +1037,9 @@ class _AppFilterSheetState extends State<AppFilterSheet> {
                                 (_maxBound - _minBound).toInt(),
                               ),
                               activeColor: context.primary,
-                              inactiveColor:
-                                  context.border.withValues(alpha: 0.45),
+                              inactiveColor: context.border.withValues(
+                                alpha: 0.45,
+                              ),
                               labels: RangeLabels(
                                 '\u2066\$${currentSliderValues.start.toInt()}\u2069',
                                 '\u2066\$${currentSliderValues.end.toInt()}\u2069',
@@ -1036,8 +1055,8 @@ class _AppFilterSheetState extends State<AppFilterSheet> {
                                 current: currentSliderValues,
                                 isArabic: isArabic,
                                 onSelect: (range) => setState(
-                                  () => state =
-                                      state.copyWith(priceRange: range),
+                                  () =>
+                                      state = state.copyWith(priceRange: range),
                                 ),
                               ),
                           ],
@@ -1056,7 +1075,8 @@ class _AppFilterSheetState extends State<AppFilterSheet> {
                             title: isArabic
                                 ? 'حالة التوفر والعروض'
                                 : 'Availability & Deals',
-                            activeCount: (state.inStockOnly ? 1 : 0) +
+                            activeCount:
+                                (state.inStockOnly ? 1 : 0) +
                                 (state.discountOnly ? 1 : 0),
                           ),
                           const SizedBox(height: 10),
@@ -1247,10 +1267,7 @@ class _FlatSectionHeader extends StatelessWidget {
             if (activeCount > 0) ...[
               const SizedBox(width: 7),
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 7,
-                  vertical: 2,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                 decoration: BoxDecoration(
                   color: context.primary.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(99),
@@ -1300,9 +1317,7 @@ class _QuickJumpPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final active = badgeCount > 0;
     return Material(
-      color: active
-          ? context.primary.withValues(alpha: 0.12)
-          : context.card,
+      color: active ? context.primary.withValues(alpha: 0.12) : context.card,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(99),
         side: BorderSide(
@@ -1356,10 +1371,7 @@ class _AttributeSubheader extends StatelessWidget {
   final String title;
   final int selectedCount;
 
-  const _AttributeSubheader({
-    required this.title,
-    this.selectedCount = 0,
-  });
+  const _AttributeSubheader({required this.title, this.selectedCount = 0});
 
   @override
   Widget build(BuildContext context) {
@@ -1491,7 +1503,8 @@ class _PriceQuickPresets extends StatelessWidget {
         spacing: 8,
         runSpacing: 8,
         children: presets.map((p) {
-          final isSelected = (current.start - p.range.start).abs() < 1 &&
+          final isSelected =
+              (current.start - p.range.start).abs() < 1 &&
               (current.end - p.range.end).abs() < 1;
           return Material(
             color: isSelected
@@ -1518,8 +1531,9 @@ class _PriceQuickPresets extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                    color:
-                        isSelected ? context.primary : context.mutedForeground,
+                    color: isSelected
+                        ? context.primary
+                        : context.mutedForeground,
                   ),
                 ),
               ),
@@ -1634,11 +1648,7 @@ class _SkeletonBox extends StatelessWidget {
   final double height;
   final double radius;
 
-  const _SkeletonBox({
-    this.width,
-    required this.height,
-    required this.radius,
-  });
+  const _SkeletonBox({this.width, required this.height, required this.radius});
 
   @override
   Widget build(BuildContext context) {
@@ -1742,8 +1752,8 @@ class _HierarchicalCategoriesSectionState
           final restored = (target.hasChildren == true)
               ? ancestors
               : (ancestors.length > 1
-                  ? ancestors.sublist(0, ancestors.length - 1)
-                  : <CategoryFacetItem>[]);
+                    ? ancestors.sublist(0, ancestors.length - 1)
+                    : <CategoryFacetItem>[]);
           if (restored.isNotEmpty) {
             setState(() {
               _history
@@ -1779,8 +1789,8 @@ class _HierarchicalCategoriesSectionState
         final restored = hasKids
             ? ancestors
             : (ancestors.length > 1
-                ? ancestors.sublist(0, ancestors.length - 1)
-                : <CategoryFacetItem>[]);
+                  ? ancestors.sublist(0, ancestors.length - 1)
+                  : <CategoryFacetItem>[]);
         if (restored.isNotEmpty) {
           _history
             ..clear()
@@ -1860,7 +1870,9 @@ class _HierarchicalCategoriesSectionState
     }
     if (_currentParent == null) {
       return widget.categories
-          .where((c) => c.parentId == null || !_allKnownIds.contains(c.parentId))
+          .where(
+            (c) => c.parentId == null || !_allKnownIds.contains(c.parentId),
+          )
           .toList();
     }
     return widget.categories
@@ -2091,7 +2103,8 @@ class _HierarchicalCategoriesSectionState
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
-                              color: widget.selected.contains(_currentParent!.id)
+                              color:
+                                  widget.selected.contains(_currentParent!.id)
                                   ? context.primary
                                   : context.foreground,
                             ),
@@ -2116,7 +2129,9 @@ class _HierarchicalCategoriesSectionState
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 180),
               child: KeyedSubtree(
-                key: ValueKey('cat_level_${_currentParentId ?? 'root'}_$_isLoading'),
+                key: ValueKey(
+                  'cat_level_${_currentParentId ?? 'root'}_$_isLoading',
+                ),
                 child: _buildLevelContent(
                   context,
                   isArabic: isArabic,
@@ -2194,10 +2209,7 @@ class _HierarchicalCategoriesSectionState
         child: Center(
           child: Text(
             isArabic ? 'لا توجد تصنيفات فرعية' : 'No subcategories',
-            style: TextStyle(
-              fontSize: 12.5,
-              color: context.mutedForeground,
-            ),
+            style: TextStyle(fontSize: 12.5, color: context.mutedForeground),
           ),
         ),
       );
@@ -2289,11 +2301,7 @@ class _CategoryListRow extends StatelessWidget {
                 ),
               ),
               if (hasChildren)
-                Icon(
-                  forwardIcon,
-                  size: 20,
-                  color: context.mutedForeground,
-                ),
+                Icon(forwardIcon, size: 20, color: context.mutedForeground),
             ],
           ),
         ),
@@ -2370,9 +2378,7 @@ class _DynamicBrandGridSectionState extends State<_DynamicBrandGridSection> {
             decoration: BoxDecoration(
               color: context.card,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: context.border.withValues(alpha: 0.7),
-              ),
+              border: Border.all(color: context.border.withValues(alpha: 0.7)),
             ),
             child: TextField(
               controller: _searchController,
@@ -2380,8 +2386,9 @@ class _DynamicBrandGridSectionState extends State<_DynamicBrandGridSection> {
               style: TextStyle(fontSize: 13, color: context.foreground),
               decoration: InputDecoration(
                 isDense: true,
-                hintText:
-                    isArabic ? 'ابحث عن علامة تجارية...' : 'Search brand...',
+                hintText: isArabic
+                    ? 'ابحث عن علامة تجارية...'
+                    : 'Search brand...',
                 hintStyle: TextStyle(
                   fontSize: 12.5,
                   color: context.mutedForeground,
@@ -2416,10 +2423,7 @@ class _DynamicBrandGridSectionState extends State<_DynamicBrandGridSection> {
                 isArabic
                     ? 'لا توجد علامات تجارية تطابق "$_searchQuery"'
                     : 'No brands matching "$_searchQuery"',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: context.mutedForeground,
-                ),
+                style: TextStyle(fontSize: 12, color: context.mutedForeground),
               ),
             ),
           )
@@ -2466,8 +2470,8 @@ class _DynamicBrandGridSectionState extends State<_DynamicBrandGridSection> {
                           _expanded
                               ? (isArabic ? 'عرض أقل' : 'Show less')
                               : (isArabic
-                                  ? 'عرض باقي العلامات (+${filtered.length - _collapsedLimit})'
-                                  : 'Show +${filtered.length - _collapsedLimit} more'),
+                                    ? 'عرض باقي العلامات (+${filtered.length - _collapsedLimit})'
+                                    : 'Show +${filtered.length - _collapsedLimit} more'),
                           style: TextStyle(
                             color: context.primary,
                             fontSize: 12,
@@ -2510,8 +2514,9 @@ class _BrandChipTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label =
-        brand.docCount > 0 ? '${brand.name} (${brand.docCount})' : brand.name;
+    final label = brand.docCount > 0
+        ? '${brand.name} (${brand.docCount})'
+        : brand.name;
 
     return Material(
       color: selected ? context.primary : context.card,
@@ -2551,28 +2556,28 @@ class _BrandChipTile extends StatelessWidget {
                         color: context.primaryForeground,
                       )
                     : (brand.logoUrl != null && brand.logoUrl!.isNotEmpty)
-                        ? Image.network(
-                            brand.logoUrl!,
-                            width: 28,
-                            height: 28,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => Text(
-                              _monogram(brand.name),
-                              style: TextStyle(
-                                color: context.primary,
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          )
-                        : Text(
-                            _monogram(brand.name),
-                            style: TextStyle(
-                              color: context.primary,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w900,
-                            ),
+                    ? Image.network(
+                        brand.logoUrl!,
+                        width: 28,
+                        height: 28,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => Text(
+                          _monogram(brand.name),
+                          style: TextStyle(
+                            color: context.primary,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w900,
                           ),
+                        ),
+                      )
+                    : Text(
+                        _monogram(brand.name),
+                        style: TextStyle(
+                          color: context.primary,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
               ),
               const SizedBox(width: 8),
               Flexible(
@@ -2615,8 +2620,9 @@ class _DynamicChoiceWrap extends StatelessWidget {
       runSpacing: 8,
       children: values.map((val) {
         final isSelected = selected.contains(val.id);
-        final label =
-            val.docCount > 0 ? '${val.name} (${val.docCount})' : val.name;
+        final label = val.docCount > 0
+            ? '${val.name} (${val.docCount})'
+            : val.name;
         return Material(
           color: isSelected ? context.primary : context.card,
           shape: RoundedRectangleBorder(
@@ -2631,10 +2637,7 @@ class _DynamicChoiceWrap extends StatelessWidget {
           child: InkWell(
             onTap: () => onToggle(val.id),
             child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 8,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Text(
                 label,
                 style: TextStyle(
@@ -2685,13 +2688,12 @@ class _DynamicColorWrap extends StatelessWidget {
       children: values.map((val) {
         final on = selected.contains(val.id);
         final col = _parseColor(val);
-        final label =
-            val.docCount > 0 ? '${val.name} (${val.docCount})' : val.name;
+        final label = val.docCount > 0
+            ? '${val.name} (${val.docCount})'
+            : val.name;
 
         return Material(
-          color: on
-              ? context.primary.withValues(alpha: 0.10)
-              : context.card,
+          color: on ? context.primary.withValues(alpha: 0.10) : context.card,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(99),
             side: BorderSide(

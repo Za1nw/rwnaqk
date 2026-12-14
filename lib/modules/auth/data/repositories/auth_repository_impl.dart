@@ -236,10 +236,7 @@ class AuthRepositoryImpl implements IAuthRepository {
   }) async {
     final response = await _api.post<dynamic>(
       AuthEndpoints.resendRegistrationOtp,
-      data: <String, dynamic>{
-        'phone': phone.trim(),
-        'customer_id': customerId,
-      },
+      data: <String, dynamic>{'phone': phone.trim(), 'customer_id': customerId},
     );
     final data = response.data;
     if (data is! Map<String, dynamic> || data['challenge_id'] == null) {
@@ -347,6 +344,7 @@ class AuthRepositoryImpl implements IAuthRepository {
     String? email,
     String? mobile,
     String? gender,
+    String? dateOfBirth,
     String? avatarFilePath,
   }) async {
     final Map<String, dynamic> fields = <String, dynamic>{
@@ -358,6 +356,8 @@ class AuthRepositoryImpl implements IAuthRepository {
       if (email != null && email.trim().isNotEmpty)
         'email': email.trim().toLowerCase(),
       if (gender != null && gender.trim().isNotEmpty) 'gender': gender.trim(),
+      if (dateOfBirth != null && dateOfBirth.trim().isNotEmpty)
+        'date_of_birth': dateOfBirth.trim(),
     };
 
     dynamic postData;

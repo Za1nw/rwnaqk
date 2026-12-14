@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
+import 'package:rwnaqk_frontend/core/constants/app_dimensions.dart';
 import 'package:rwnaqk_frontend/core/widgets/common/app_action_icon_button.dart';
 
 class ShopTopBar extends StatelessWidget {
@@ -60,11 +61,11 @@ class ShopTopBar extends StatelessWidget {
                 Material(
                   color: context.card,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(AppDimensions.radius12),
                     side: BorderSide(color: context.border),
                   ),
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(AppDimensions.radius12),
                     onTap: onBack ?? () => Navigator.of(context).maybePop(),
                     child: SizedBox(
                       width: 46,
@@ -87,10 +88,9 @@ class ShopTopBar extends StatelessWidget {
                   style: TextStyle(
                     color: context.foreground,
                     fontSize: 20,
-                    fontWeight: FontWeight.w900,
+                    fontWeight: FontWeight.w800,
                     fontFamily: 'Cairo',
                     height: 1.0,
-                    letterSpacing: -0.3,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -146,7 +146,9 @@ class ShopTopBar extends StatelessWidget {
                       const SizedBox(height: 4),
                       InkWell(
                         onTap: onLocationTap,
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(
+                          AppDimensions.radius8,
+                        ),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 2),
                           child: Row(
@@ -253,7 +255,7 @@ class _HeaderBadgeIconButton extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 4),
               decoration: BoxDecoration(
                 color: context.primary,
-                borderRadius: BorderRadius.circular(99),
+                borderRadius: BorderRadius.circular(AppDimensions.radiusFull),
               ),
               alignment: Alignment.center,
               child: Text(
@@ -261,7 +263,7 @@ class _HeaderBadgeIconButton extends StatelessWidget {
                 style: TextStyle(
                   color: context.primaryForeground,
                   fontSize: 9.5,
-                  fontWeight: FontWeight.w900,
+                  fontWeight: FontWeight.w700,
                   height: 1.1,
                 ),
               ),
@@ -336,7 +338,7 @@ class _SearchPillState extends State<_SearchPill> {
       height: 48,
       decoration: BoxDecoration(
         color: surfaceColor,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppDimensions.radius12),
         border: Border.all(color: borderColor, width: activeBorder ? 1.5 : 1.0),
         boxShadow: activeBorder
             ? [
@@ -367,7 +369,7 @@ class _SearchPillState extends State<_SearchPill> {
               color: activeBorder
                   ? context.primary.withValues(alpha: 0.12)
                   : context.primary.withValues(alpha: isDark ? 0.12 : 0.07),
-              borderRadius: BorderRadius.circular(9),
+              borderRadius: BorderRadius.circular(AppDimensions.radius8),
             ),
             child: Icon(Icons.search_rounded, size: 18, color: context.primary),
           ),
@@ -426,7 +428,9 @@ class _SearchPillState extends State<_SearchPill> {
                     Material(
                       color: Colors.transparent,
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(999),
+                        borderRadius: BorderRadius.circular(
+                          AppDimensions.radiusFull,
+                        ),
                         onTap: () {
                           widget.controller.clear();
                           widget.onChanged?.call('');
@@ -445,9 +449,13 @@ class _SearchPillState extends State<_SearchPill> {
                       const SizedBox(width: 2),
                       Material(
                         color: context.primary,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(
+                          AppDimensions.radius8,
+                        ),
                         child: InkWell(
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(
+                            AppDimensions.radius8,
+                          ),
                           onTap: () =>
                               widget.onSubmitted?.call(widget.controller.text),
                           child: SizedBox(

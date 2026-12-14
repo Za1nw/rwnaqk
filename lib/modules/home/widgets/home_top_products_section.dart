@@ -28,9 +28,13 @@ class HomeTopProductsSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final topProducts = ref.watch(homeContentProvider.select((s) => s.topProducts));
+    final topProducts = ref.watch(
+      homeContentProvider.select((s) => s.topProducts),
+    );
     final isLoading = ref.watch(
-      homeContentProvider.select((s) => s.isSectionLoading(HomeSection.topProducts)),
+      homeContentProvider.select(
+        (s) => s.isSectionLoading(HomeSection.topProducts),
+      ),
     );
     final notifier = ref.read(homeContentProvider.notifier);
 
@@ -40,14 +44,13 @@ class HomeTopProductsSection extends ConsumerWidget {
         AppSectionHeader(
           title: Tk.homeTopProducts.tr,
           actionText: topProducts.isNotEmpty ? Tk.homeSeeAll.tr : null,
-          onActionTap: topProducts.isNotEmpty ? notifier.onSeeAllTopProducts : null,
+          onActionTap: topProducts.isNotEmpty
+              ? notifier.onSeeAllTopProducts
+              : null,
         ),
         const SizedBox(height: 12),
         if (isLoading && topProducts.isEmpty)
-          HomeTopProductsSkeleton(
-            itemWidth: itemWidth,
-            height: height,
-          )
+          HomeTopProductsSkeleton(itemWidth: itemWidth, height: height)
         else if (topProducts.isNotEmpty)
           SizedBox(
             height: height,
@@ -200,7 +203,6 @@ class _RankedProductCard extends ConsumerWidget {
                     fontWeight: FontWeight.w700,
                     color: context.primary,
                     fontFamily: 'Cairo',
-                    letterSpacing: 0.2,
                     height: 1.1,
                   ),
                 ),

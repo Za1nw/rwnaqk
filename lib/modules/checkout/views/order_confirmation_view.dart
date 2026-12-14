@@ -163,6 +163,10 @@ class OrderConfirmationScreen extends ConsumerWidget {
 
                     _ReviewSummaryCard(
                       address: address.formatted,
+                      contactPhone: address.resolveDeliveryPhone(contact.phone),
+                      contactPhoneHint: address.hasDedicatedPhone
+                          ? 'رقم العنوان'
+                          : 'رقم التواصل',
                       shipping: shippingTitle,
                       duration: durationText,
                       shippingFee: isCustomCoord ? null : quote.shippingFee,
@@ -597,6 +601,8 @@ class OrderConfirmationScreen extends ConsumerWidget {
 class _ReviewSummaryCard extends StatelessWidget {
   const _ReviewSummaryCard({
     required this.address,
+    required this.contactPhone,
+    required this.contactPhoneHint,
     required this.shipping,
     required this.duration,
     required this.shippingFee,
@@ -606,6 +612,8 @@ class _ReviewSummaryCard extends StatelessWidget {
     required this.onEditPayment,
   });
   final String address;
+  final String contactPhone;
+  final String contactPhoneHint;
   final String shipping;
   final String duration;
   final double? shippingFee;
@@ -631,9 +639,12 @@ class _ReviewSummaryCard extends StatelessWidget {
           icon: Icons.local_shipping_outlined,
           title: shipping,
           subtitle: '$address${duration.isEmpty ? '' : ' • $duration'}',
+          phoneNumber: contactPhone.trim(),
+          phoneLabel: contactPhoneHint,
           trailing: shippingFee == null
               ? 'بعد التنسيق'
               : AppMoneyUtils.riyal(shippingFee!),
+          actionLabel: 'تغيير',
           onEdit: onEditShipping,
         ),
         Divider(color: context.border.withValues(alpha: .35)),
@@ -642,7 +653,8 @@ class _ReviewSummaryCard extends StatelessWidget {
           icon: Icons.payment_rounded,
           title: payment,
           subtitle: receiptAttached ? 'تم إرفاق سند التحويل' : '',
-          trailing: 'تعديل',
+          trailing: '',
+          actionLabel: 'تعديل',
           onEdit: onEditPayment,
         ),
       ],
@@ -654,14 +666,21 @@ class _ReviewSummaryCard extends StatelessWidget {
     required IconData icon,
     required String title,
     required String subtitle,
+    String phoneNumber = '',
+    String phoneLabel = '',
     required String trailing,
+    String actionLabel = 'تعديل',
     required VoidCallback onEdit,
   }) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Icon(
-        icon,
-        color: context.isDark ? BrandColors.gold : BrandColors.burgundy,
-        size: 20,
+      Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: Icon(
+          icon,
+          color: context.isDark ? BrandColors.gold : BrandColors.burgundy,
+          size: 20,
+        ),
       ),
       const SizedBox(width: 9),
       Expanded(
@@ -678,34 +697,98 @@ class _ReviewSummaryCard extends StatelessWidget {
                 fontFamily: 'Cairo',
               ),
             ),
-            if (subtitle.isNotEmpty)
+            if (subtitle.isNotEmpty) ...[
+              const SizedBox(height: 2),
               Text(
                 subtitle,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: context.mutedForeground,
-                  fontSize: 11,
+                  fontSize: 11.5,
                   fontFamily: 'Cairo',
                 ),
               ),
+            ],
+            if (phoneNumber.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.phone_outlined,
+                    size: 14,
+                    color: context.isDark
+                        ? BrandColors.gold
+                        : BrandColors.burgundy,
+                  ),
+                  const SizedBox(width: 5),
+                  if (phoneLabel.isNotEmpty) ...[
+                    Text(
+                      '$phoneLabel:',
+                      style: TextStyle(
+                        color: context.mutedForeground,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        fontFamily: 'Cairo',
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                  ],
+                  Flexible(
+                    child: Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Text(
+                        phoneNumber,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: context.foreground,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          fontFamily: 'Cairo',
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
+      const SizedBox(width: 8),
       Column(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          if (trailing.isNotEmpty)
+          if (trailing.isNotEmpty) ...[
             Text(
               trailing,
               style: TextStyle(
                 color: context.foreground,
-                fontSize: 11,
+                fontSize: 11.5,
                 fontWeight: FontWeight.w800,
                 fontFamily: 'Cairo',
               ),
             ),
-          TextButton(onPressed: onEdit, child: const Text('تعديل')),
+            const SizedBox(height: 4),
+          ],
+          TextButton(
+            onPressed: onEdit,
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text(
+              actionLabel,
+              style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 12,
+                fontFamily: 'Cairo',
+              ),
+            ),
+          ),
         ],
       ),
     ],

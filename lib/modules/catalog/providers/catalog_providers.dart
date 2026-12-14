@@ -233,12 +233,16 @@ class ProductsListingNotifier extends Notifier<ProductsListingState> {
         page: 1,
       );
     } catch (_) {
+      final hasItems = state.items.isNotEmpty;
       state = state.copyWith(
         isLoading: false,
-        errorMessage: state.items.isEmpty
-            ? () => 'Something went wrong'
-            : () => null,
+        errorMessage: hasItems
+            ? () => null
+            : () => Tk.commonSomethingWentWrong.tr,
       );
+      if (hasItems) {
+        AppToast.error(Tk.commonSomethingWentWrong.tr);
+      }
     }
   }
 
@@ -410,18 +414,25 @@ class ProductDetailsNotifier extends Notifier<ProductDetailsState> {
 
     final reviews = _service.resolveReviews(map['reviews']);
     final mostPopular = _service.resolveItems(map['mostPopular']);
-    final recommended = _service.resolveItems(map['recommended']);
+    final fallbackSimilar = _service.excludeCurrentProduct(
+      _service.resolveItems(map['recommended']),
+      arg,
+    );
 
     // 2. جلب كامل تفاصيل المنتج الحقيقية (المعرض، المتغيرات والأسعار، الوصف والمحتوى) من خادم Laravel API
     try {
       final product = await _repo.getProductById(arg);
       if (product == null) {
         if (initialItem != null) {
+          final similar = await _loadSimilarProducts(
+            categoryId: initialItem.categoryId,
+            fallback: fallbackSimilar,
+          );
           _initFromProduct(
             item: initialItem,
             reviews: reviews,
             mostPopular: mostPopular,
-            recommended: recommended,
+            recommended: similar,
             incomingColor: map['selectedColorId'] ?? map['selectedColor'],
             incomingSize: map['selectedSize'],
             rawGroups: map['attributeGroups'],
@@ -436,12 +447,16 @@ class ProductDetailsNotifier extends Notifier<ProductDetailsState> {
       }
 
       final fetchedReviews = await _repo.getProductReviews(arg);
+      final similar = await _loadSimilarProducts(
+        categoryId: product.categoryId ?? initialItem?.categoryId,
+        fallback: fallbackSimilar,
+      );
 
       _initFromProduct(
         item: product,
         reviews: fetchedReviews,
         mostPopular: mostPopular,
-        recommended: recommended,
+        recommended: similar,
         incomingColor: state.selectedColorId.isNotEmpty
             ? state.selectedColorId
             : (map['selectedColorId'] ?? map['selectedColor']),
@@ -452,11 +467,15 @@ class ProductDetailsNotifier extends Notifier<ProductDetailsState> {
       );
     } catch (_) {
       if (initialItem != null) {
+        final similar = await _loadSimilarProducts(
+          categoryId: initialItem.categoryId,
+          fallback: fallbackSimilar,
+        );
         _initFromProduct(
           item: initialItem,
           reviews: reviews,
           mostPopular: mostPopular,
-          recommended: recommended,
+          recommended: similar,
           incomingColor: map['selectedColorId'] ?? map['selectedColor'],
           incomingSize: map['selectedSize'],
           rawGroups: map['attributeGroups'],
@@ -468,6 +487,33 @@ class ProductDetailsNotifier extends Notifier<ProductDetailsState> {
         );
       }
     }
+  }
+
+  Future<List<HomeProductItem>> _loadSimilarProducts({
+    required String? categoryId,
+    required List<HomeProductItem> fallback,
+  }) async {
+    try {
+      final fetched = await _repo.getProducts(
+        limit: 8,
+        sort: ListingSort.popular,
+        categoryId: categoryId,
+      );
+      final filtered = _service.excludeCurrentProduct(fetched, arg);
+      if (filtered.isNotEmpty) return filtered;
+
+      if (categoryId != null && categoryId.isNotEmpty) {
+        final general = await _repo.getProducts(
+          limit: 8,
+          sort: ListingSort.popular,
+        );
+        final generalFiltered = _service.excludeCurrentProduct(general, arg);
+        if (generalFiltered.isNotEmpty) return generalFiltered;
+      }
+    } catch (_) {
+      // نبقي على القائمة الاحتياطية إذا تعذر جلب المنتجات المشابهة
+    }
+    return fallback;
   }
 
   void _initFromProduct({

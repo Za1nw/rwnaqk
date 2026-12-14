@@ -9,10 +9,7 @@ import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 class ProductSpecificationsCard extends StatefulWidget {
   final String description;
 
-  const ProductSpecificationsCard({
-    super.key,
-    required this.description,
-  });
+  const ProductSpecificationsCard({super.key, required this.description});
 
   @override
   State<ProductSpecificationsCard> createState() =>
@@ -62,7 +59,9 @@ class _ProductSpecificationsCardState extends State<ProductSpecificationsCard> {
       final line = rawLine.trim();
       if (line.isEmpty) continue;
 
-      if (line.startsWith('•') || line.startsWith('-') || line.startsWith('*')) {
+      if (line.startsWith('•') ||
+          line.startsWith('-') ||
+          line.startsWith('*')) {
         final content = line.substring(1).trim();
         if (content.isNotEmpty) {
           items.add(_SpecLineItem(type: _SpecLineType.bullet, text: content));
@@ -70,18 +69,15 @@ class _ProductSpecificationsCardState extends State<ProductSpecificationsCard> {
         }
       }
 
-      final colonIndex =
-          line.contains(':') ? line.indexOf(':') : line.indexOf('：');
+      final colonIndex = line.contains(':')
+          ? line.indexOf(':')
+          : line.indexOf('：');
       if (colonIndex > 0 && colonIndex < line.length - 1) {
         final key = line.substring(0, colonIndex).trim();
         final value = line.substring(colonIndex + 1).trim();
         if (key.length <= 35 && !key.contains('http') && value.isNotEmpty) {
           items.add(
-            _SpecLineItem(
-              type: _SpecLineType.keyValue,
-              key: key,
-              value: value,
-            ),
+            _SpecLineItem(type: _SpecLineType.keyValue, key: key, value: value),
           );
           continue;
         }
@@ -97,8 +93,12 @@ class _ProductSpecificationsCardState extends State<ProductSpecificationsCard> {
   Widget build(BuildContext context) {
     final isHtml = _hasHtml;
     final cleanDesc = _cleanPlainText(widget.description);
-    final specItems = isHtml ? const <_SpecLineItem>[] : _parseSpecificationLines(cleanDesc);
-    final htmlBlocks = isHtml ? _HtmlBlockParser.parse(widget.description, _decodeEntities) : const <_HtmlBlock>[];
+    final specItems = isHtml
+        ? const <_SpecLineItem>[]
+        : _parseSpecificationLines(cleanDesc);
+    final htmlBlocks = isHtml
+        ? _HtmlBlockParser.parse(widget.description, _decodeEntities)
+        : const <_HtmlBlock>[];
 
     final isEmpty = isHtml ? htmlBlocks.isEmpty : specItems.isEmpty;
     final canCollapseLong = isHtml
@@ -149,7 +149,7 @@ class _ProductSpecificationsCardState extends State<ProductSpecificationsCard> {
                       Tk.productDetailsSpecifications.tr,
                       style: TextStyle(
                         color: context.foreground,
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w800,
                         fontSize: 15.5,
                       ),
                     ),
@@ -216,7 +216,7 @@ class _ProductSpecificationsCardState extends State<ProductSpecificationsCard> {
                                         : Tk.productDetailsReadMore.tr,
                                     style: TextStyle(
                                       color: context.primary,
-                                      fontWeight: FontWeight.w900,
+                                      fontWeight: FontWeight.w700,
                                       fontSize: 13,
                                     ),
                                   ),
@@ -259,8 +259,10 @@ class _ProductSpecificationsCardState extends State<ProductSpecificationsCard> {
             return Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: index.isEven ? context.background : context.card,
                   borderRadius: BorderRadius.circular(8),
@@ -356,12 +358,7 @@ class _SpecLineItem {
   final String? value;
   final String? text;
 
-  const _SpecLineItem({
-    required this.type,
-    this.key,
-    this.value,
-    this.text,
-  });
+  const _SpecLineItem({required this.type, this.key, this.value, this.text});
 }
 
 // =============================================================================
@@ -445,10 +442,7 @@ class _HtmlBlockParser {
         final trailing = rawHtml.substring(lastEnd, match.start).trim();
         if (trailing.isNotEmpty) {
           blocks.add(
-            _HtmlBlock(
-              kind: _HtmlBlockKind.paragraph,
-              html: decode(trailing),
-            ),
+            _HtmlBlock(kind: _HtmlBlockKind.paragraph, html: decode(trailing)),
           );
         }
       }
@@ -509,9 +503,7 @@ class _HtmlBlockParser {
           if (cells.isNotEmpty) rows.add(cells);
         }
         if (rows.isNotEmpty) {
-          blocks.add(
-            _HtmlBlock(kind: _HtmlBlockKind.table, tableRows: rows),
-          );
+          blocks.add(_HtmlBlock(kind: _HtmlBlockKind.table, tableRows: rows));
         }
       } else {
         // <p> or <div>
@@ -531,10 +523,7 @@ class _HtmlBlockParser {
       final tail = rawHtml.substring(lastEnd).trim();
       if (tail.isNotEmpty) {
         blocks.add(
-          _HtmlBlock(
-            kind: _HtmlBlockKind.paragraph,
-            html: decode(tail),
-          ),
+          _HtmlBlock(kind: _HtmlBlockKind.paragraph, html: decode(tail)),
         );
       }
     }
@@ -587,7 +576,7 @@ class _HtmlBlocksRenderer extends StatelessWidget {
               block.html,
               baseStyle.copyWith(
                 fontSize: fontSize,
-                fontWeight: FontWeight.w900,
+                fontWeight: FontWeight.w800,
                 color: context.foreground,
                 height: 1.35,
               ),
@@ -610,7 +599,7 @@ class _HtmlBlocksRenderer extends StatelessWidget {
                     '${block.level}.',
                     style: TextStyle(
                       color: context.primary,
-                      fontWeight: FontWeight.w900,
+                      fontWeight: FontWeight.w700,
                       fontSize: 13,
                     ),
                   ),
@@ -694,7 +683,7 @@ class _HtmlBlocksRenderer extends StatelessWidget {
                           baseStyle.copyWith(
                             fontSize: 12.5,
                             fontWeight: cell.isHeader
-                                ? FontWeight.w900
+                                ? FontWeight.w700
                                 : FontWeight.w600,
                           ),
                           context.primary,
@@ -762,7 +751,7 @@ class _InlineHtmlParser {
       switch (tag) {
         case 'b':
         case 'strong':
-          nextStyle = nextStyle.copyWith(fontWeight: FontWeight.w900);
+          nextStyle = nextStyle.copyWith(fontWeight: FontWeight.w700);
         case 'i':
         case 'em':
           nextStyle = nextStyle.copyWith(fontStyle: FontStyle.italic);
@@ -814,7 +803,7 @@ class _InlineHtmlParser {
         lower.contains('font-weight: bold') ||
         lower.contains('font-weight:700') ||
         lower.contains('font-weight: 700')) {
-      updated = updated.copyWith(fontWeight: FontWeight.w900);
+      updated = updated.copyWith(fontWeight: FontWeight.w700);
     }
     if (lower.contains('font-style:italic') ||
         lower.contains('font-style: italic')) {

@@ -4,6 +4,7 @@ import 'package:rwnaqk_frontend/core/theme/app_text_theme.dart';
 
 class AppInputField extends StatelessWidget {
   final TextEditingController? controller;
+  final FocusNode? focusNode;
   final String label;
   final String? hint;
   final IconData? prefixIcon;
@@ -19,6 +20,7 @@ class AppInputField extends StatelessWidget {
   const AppInputField({
     super.key,
     this.controller,
+    this.focusNode,
     required this.label,
     this.hint,
     this.prefixIcon,
@@ -68,6 +70,7 @@ class AppInputField extends StatelessWidget {
       ),
       child: TextFormField(
         controller: controller,
+        focusNode: focusNode,
         keyboardType: keyboardType,
         textInputAction: textInputAction,
         enabled: enabled,

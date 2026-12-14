@@ -1,4 +1,5 @@
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
+import 'package:rwnaqk_frontend/core/utils/app_order_utils.dart';
 import 'package:rwnaqk_frontend/modules/orders/data/models/order_details_model.dart';
 import 'package:rwnaqk_frontend/modules/orders/data/models/order_model.dart';
 import 'package:rwnaqk_frontend/modules/orders/models/orders_state.dart';
@@ -145,12 +146,18 @@ class OrdersService {
         return orders;
       case OrdersFilter.active:
         return orders
-            .where((o) => !['delivered', 'canceled'].contains(o.status))
+            .where(
+              (o) =>
+                  o.status != 'delivered' &&
+                  !AppOrderUtils.isCancelled(o.status),
+            )
             .toList();
       case OrdersFilter.delivered:
         return orders.where((e) => e.status == 'delivered').toList();
       case OrdersFilter.canceled:
-        return orders.where((e) => e.status == 'canceled').toList();
+        return orders
+            .where((e) => AppOrderUtils.isCancelled(e.status))
+            .toList();
     }
   }
 

@@ -142,7 +142,6 @@ class ProductVariantsSheet extends ConsumerWidget {
                             color: context.mutedForeground,
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
-                            letterSpacing: 0.3,
                           ),
                         ),
                       const SizedBox(height: 2),

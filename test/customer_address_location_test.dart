@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rwnaqk_frontend/core/utils/app_validators.dart';
 import 'package:rwnaqk_frontend/modules/customer/data/models/shipping_address.dart';
 import 'package:rwnaqk_frontend/modules/customer/widgets/addresses/location_picker_screen.dart';
 
@@ -21,7 +22,11 @@ void main() {
         isDefault: true,
         isServiceable: true,
         coverageStatus: 'in_district',
-        deliveryTier: const {'tier': 1, 'name': 'نطاق الأمانة الداخلي', 'price': 1000},
+        deliveryTier: const {
+          'tier': 1,
+          'name': 'نطاق الأمانة الداخلي',
+          'price': 1000,
+        },
       );
 
       final json = address.toJson();
@@ -54,7 +59,11 @@ void main() {
         'is_primary': 1,
         'is_serviceable': 1,
         'coverage_status': 'in_district',
-        'delivery_tier': {'tier': 1, 'name': 'نطاق الأمانة الداخلي', 'price': 1000},
+        'delivery_tier': {
+          'tier': 1,
+          'name': 'نطاق الأمانة الداخلي',
+          'price': 1000,
+        },
       });
 
       expect(parsed.id, '42');
@@ -86,7 +95,8 @@ void main() {
         longitude: null,
       );
 
-      final hasValidCoordinates = addressWithoutCoords.latitude != null &&
+      final hasValidCoordinates =
+          addressWithoutCoords.latitude != null &&
           addressWithoutCoords.longitude != null;
 
       expect(hasValidCoordinates, isFalse);
@@ -103,7 +113,8 @@ void main() {
         longitude: 44.1850,
       );
 
-      final hasValidCoordinates = addressWithCoords.latitude != null &&
+      final hasValidCoordinates =
+          addressWithCoords.latitude != null &&
           addressWithCoords.longitude != null &&
           addressWithCoords.latitude! >= -90 &&
           addressWithCoords.latitude! <= 90 &&
@@ -170,134 +181,237 @@ void main() {
       expect(updated.postcode, 'المعلا');
     });
 
-    test('6. Form error simulation: preserves input data upon API failure', () async {
-      final inputAddress = ShippingAddress(
-        id: '',
-        country: 'اليمن',
-        city: 'صنعاء',
-        postcode: 'حدة',
-        address: 'حي السبعين، عمارة 5',
-        phone: '777111222',
-        contactName: 'علي العميل',
-        latitude: 15.3200,
-        longitude: 44.2000,
-        label: 'العمل',
-        isDefault: true,
-      );
+    test(
+      '6. Form error simulation: preserves input data upon API failure',
+      () async {
+        final inputAddress = ShippingAddress(
+          id: '',
+          country: 'اليمن',
+          city: 'صنعاء',
+          postcode: 'حدة',
+          address: 'حي السبعين، عمارة 5',
+          phone: '777111222',
+          contactName: 'علي العميل',
+          latitude: 15.3200,
+          longitude: 44.2000,
+          label: 'العمل',
+          isDefault: true,
+        );
 
-      // محاكاة استدعاء فشل في الحفظ
-      Future<bool> mockSave(ShippingAddress addr) async {
-        throw Exception('422 Validation Error: District mismatch');
-      }
+        // محاكاة استدعاء فشل في الحفظ
+        Future<bool> mockSave(ShippingAddress addr) async {
+          throw Exception('422 Validation Error: District mismatch');
+        }
 
-      bool wasSaved = false;
-      ShippingAddress? preservedAddress;
+        bool wasSaved = false;
+        ShippingAddress? preservedAddress;
 
-      try {
-        wasSaved = await mockSave(inputAddress);
-      } catch (_) {
-        // عند حدوث خطأ، يتم الاحتفاظ بالبيانات المدخلة دون تفريغها
-        preservedAddress = inputAddress;
-        wasSaved = false;
-      }
+        try {
+          wasSaved = await mockSave(inputAddress);
+        } catch (_) {
+          // عند حدوث خطأ، يتم الاحتفاظ بالبيانات المدخلة دون تفريغها
+          preservedAddress = inputAddress;
+          wasSaved = false;
+        }
 
-      expect(wasSaved, isFalse);
-      expect(preservedAddress, isNotNull);
-      expect(preservedAddress!.address, 'حي السبعين، عمارة 5');
-      expect(preservedAddress.phone, '777111222');
-      expect(preservedAddress.latitude, 15.3200);
-    });
+        expect(wasSaved, isFalse);
+        expect(preservedAddress, isNotNull);
+        expect(preservedAddress!.address, 'حي السبعين، عمارة 5');
+        expect(preservedAddress.phone, '777111222');
+        expect(preservedAddress.latitude, 15.3200);
+      },
+    );
 
     test('7. Cart / Checkout rejects unserviceable or missing-coordinate addresses', () {
       bool canProceedToCheckout(ShippingAddress? addr) {
         if (addr == null || addr.isEmpty) return false;
         if (addr.latitude == null || addr.longitude == null) return false;
-        if (!addr.isServiceable || addr.coverageStatus == 'out_of_coverage') return false;
+        if (!addr.isServiceable || addr.coverageStatus == 'out_of_coverage') {
+          return false;
+        }
         return true;
       }
 
       // أ) عنوان بدون إحداثيات -> مرفوض
       expect(
-        canProceedToCheckout(const ShippingAddress(
-          id: '1',
-          country: 'اليمن',
-          city: 'صنعاء',
-          postcode: 'حدة',
-          address: 'شارع حدة',
-          latitude: null,
-          longitude: null,
-          isServiceable: true,
-        )),
+        canProceedToCheckout(
+          const ShippingAddress(
+            id: '1',
+            country: 'اليمن',
+            city: 'صنعاء',
+            postcode: 'حدة',
+            address: 'شارع حدة',
+            latitude: null,
+            longitude: null,
+            isServiceable: true,
+          ),
+        ),
         isFalse,
       );
 
       // ب) عنوان خارج التغطية -> مرفوض
       expect(
-        canProceedToCheckout(const ShippingAddress(
-          id: '2',
-          country: 'اليمن',
-          city: 'محافظة نائية',
-          postcode: 'قرية',
-          address: 'جبل بعيد',
-          latitude: 16.5000,
-          longitude: 45.5000,
-          isServiceable: false,
-          coverageStatus: 'out_of_coverage',
-        )),
+        canProceedToCheckout(
+          const ShippingAddress(
+            id: '2',
+            country: 'اليمن',
+            city: 'محافظة نائية',
+            postcode: 'قرية',
+            address: 'جبل بعيد',
+            latitude: 16.5000,
+            longitude: 45.5000,
+            isServiceable: false,
+            coverageStatus: 'out_of_coverage',
+          ),
+        ),
         isFalse,
       );
 
       // ج) عنوان مكتمل ومخدوم -> مقبول
       expect(
-        canProceedToCheckout(const ShippingAddress(
-          id: '3',
-          country: 'اليمن',
-          city: 'صنعاء',
-          postcode: 'الوحدة',
-          address: 'شارع حدة، أمام مركز الكميم',
-          latitude: 15.3450,
-          longitude: 44.1850,
-          isServiceable: true,
-          coverageStatus: 'in_district',
-        )),
+        canProceedToCheckout(
+          const ShippingAddress(
+            id: '3',
+            country: 'اليمن',
+            city: 'صنعاء',
+            postcode: 'الوحدة',
+            address: 'شارع حدة، أمام مركز الكميم',
+            latitude: 15.3450,
+            longitude: 44.1850,
+            isServiceable: true,
+            coverageStatus: 'in_district',
+          ),
+        ),
         isTrue,
       );
     });
 
-    test('8. Order creation payload correctly passes address_id to Laravel', () {
-      final selectedAddress = ShippingAddress.fromJson(const {
-        'id': '99',
-        'address': 'صنعاء، شارع الزبيري',
-        'latitude': 15.3500,
-        'longitude': 44.1900,
-        'is_serviceable': true,
-      });
+    test(
+      '8. Order creation payload correctly passes address_id to Laravel',
+      () {
+        final selectedAddress = ShippingAddress.fromJson(const {
+          'id': '99',
+          'address': 'صنعاء، شارع الزبيري',
+          'latitude': 15.3500,
+          'longitude': 44.1900,
+          'is_serviceable': true,
+        });
 
-      final addressId = int.tryParse(selectedAddress.id);
-      expect(addressId, 99);
+        final addressId = int.tryParse(selectedAddress.id);
+        expect(addressId, 99);
 
-      final orderPayload = <String, dynamic>{
-        'address_id': addressId,
-        'items': [
-          {'product_id': 1, 'quantity': 2},
-        ],
-        'payment_method': 'cash_on_delivery',
-      };
+        final orderPayload = <String, dynamic>{
+          'address_id': addressId,
+          'items': [
+            {'product_id': 1, 'quantity': 2},
+          ],
+          'payment_method': 'cash_on_delivery',
+        };
 
-      expect(orderPayload['address_id'], 99);
-      expect(orderPayload['payment_method'], 'cash_on_delivery');
+        expect(orderPayload['address_id'], 99);
+        expect(orderPayload['payment_method'], 'cash_on_delivery');
+      },
+    );
+
+    test(
+      '9. LocationPickerResult holds coordinates and optional address hint',
+      () {
+        const result = LocationPickerResult(
+          latitude: 15.369445,
+          longitude: 44.191006,
+          addressHint: 'صنعاء، اليمن',
+        );
+
+        expect(result.latitude, 15.369445);
+        expect(result.longitude, 44.191006);
+        expect(result.addressHint, 'صنعاء، اليمن');
+      },
+    );
+
+    test('10. Optional contact phone serializes as null when empty and trims when provided', () {
+      const addressWithoutPhone = ShippingAddress(
+        id: '30',
+        country: 'اليمن',
+        city: 'صنعاء',
+        postcode: 'الوحدة',
+        address: 'شارع حدة',
+        latitude: 15.3450,
+        longitude: 44.1850,
+      );
+      expect(addressWithoutPhone.toJson().containsKey('contact_phone'), isTrue);
+      expect(addressWithoutPhone.toJson()['contact_phone'], isNull);
+
+      const addressWithBlankPhone = ShippingAddress(
+        id: '31',
+        country: 'اليمن',
+        city: 'صنعاء',
+        postcode: 'الوحدة',
+        address: 'شارع حدة',
+        phone: '   ',
+        latitude: 15.3450,
+        longitude: 44.1850,
+      );
+      expect(addressWithBlankPhone.toJson()['contact_phone'], isNull);
+
+      const addressWithPhone = ShippingAddress(
+        id: '32',
+        country: 'اليمن',
+        city: 'صنعاء',
+        postcode: 'الوحدة',
+        address: 'شارع حدة',
+        phone: ' 777123456 ',
+        latitude: 15.3450,
+        longitude: 44.1850,
+      );
+      expect(addressWithPhone.toJson()['contact_phone'], '777123456');
     });
 
-    test('9. LocationPickerResult holds coordinates and optional address hint', () {
-      const result = LocationPickerResult(
-        latitude: 15.369445,
-        longitude: 44.191006,
-        addressHint: 'صنعاء، اليمن',
-      );
+    test('11. Optional contact phone validation allows empty and rejects invalid non-empty numbers', () {
+      String? validateOptionalPhone(String? value) {
+        final trimmed = (value ?? '').trim();
+        if (trimmed.isEmpty) return null;
+        return AppValidators.yemenPhone(trimmed);
+      }
 
-      expect(result.latitude, 15.369445);
-      expect(result.longitude, 44.191006);
-      expect(result.addressHint, 'صنعاء، اليمن');
+      expect(validateOptionalPhone(''), isNull);
+      expect(validateOptionalPhone('   '), isNull);
+      expect(validateOptionalPhone(null), isNull);
+      expect(validateOptionalPhone('777123456'), isNull);
+      expect(validateOptionalPhone('+967731234567'), isNull);
+      expect(validateOptionalPhone('12345'), isNotNull);
+      expect(validateOptionalPhone('0512345678'), isNotNull);
+    });
+
+    test('12. resolveDeliveryPhone uses address phone first and falls back to account phone', () {
+      const withAddressPhone = ShippingAddress(
+        id: '40',
+        country: 'اليمن',
+        city: 'صنعاء',
+        postcode: 'حدة',
+        address: 'شارع حدة',
+        phone: ' 777111222 ',
+        latitude: 15.3450,
+        longitude: 44.1850,
+      );
+      expect(withAddressPhone.hasDedicatedPhone, isTrue);
+      expect(withAddressPhone.resolveDeliveryPhone('733000111'), '777111222');
+
+      const withoutAddressPhone = ShippingAddress(
+        id: '41',
+        country: 'اليمن',
+        city: 'صنعاء',
+        postcode: 'حدة',
+        address: 'شارع حدة',
+        phone: null,
+        latitude: 15.3450,
+        longitude: 44.1850,
+      );
+      expect(withoutAddressPhone.hasDedicatedPhone, isFalse);
+      expect(
+        withoutAddressPhone.resolveDeliveryPhone(' 733000111 '),
+        '733000111',
+      );
+      expect(withoutAddressPhone.resolveDeliveryPhone(null), '');
     });
   });
 }

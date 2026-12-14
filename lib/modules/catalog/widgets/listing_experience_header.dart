@@ -78,7 +78,10 @@ class ListingExperienceHeader extends StatelessWidget {
                 top: -2,
                 end: -2,
                 child: Container(
-                  constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                  constraints: const BoxConstraints(
+                    minWidth: 16,
+                    minHeight: 16,
+                  ),
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   decoration: BoxDecoration(
                     color: BrandColors.gold,
@@ -146,10 +149,7 @@ class _ExperienceHeroBackground extends StatelessWidget {
   final ProductsListingState state;
   final _ExperienceStyle style;
 
-  const _ExperienceHeroBackground({
-    required this.state,
-    required this.style,
-  });
+  const _ExperienceHeroBackground({required this.state, required this.style});
 
   @override
   Widget build(BuildContext context) {
@@ -240,7 +240,6 @@ class _ExperienceHeroBackground extends StatelessWidget {
                               color: style.pillForeground,
                               fontSize: 10.5,
                               fontWeight: FontWeight.w900,
-                              letterSpacing: 0.2,
                             ),
                           ),
                         ],
@@ -251,11 +250,31 @@ class _ExperienceHeroBackground extends StatelessWidget {
                       const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.star_rounded, size: 14, color: BrandColors.gold),
-                          Icon(Icons.star_rounded, size: 14, color: BrandColors.gold),
-                          Icon(Icons.star_rounded, size: 14, color: BrandColors.gold),
-                          Icon(Icons.star_rounded, size: 14, color: BrandColors.gold),
-                          Icon(Icons.star_rounded, size: 14, color: BrandColors.gold),
+                          Icon(
+                            Icons.star_rounded,
+                            size: 14,
+                            color: BrandColors.gold,
+                          ),
+                          Icon(
+                            Icons.star_rounded,
+                            size: 14,
+                            color: BrandColors.gold,
+                          ),
+                          Icon(
+                            Icons.star_rounded,
+                            size: 14,
+                            color: BrandColors.gold,
+                          ),
+                          Icon(
+                            Icons.star_rounded,
+                            size: 14,
+                            color: BrandColors.gold,
+                          ),
+                          Icon(
+                            Icons.star_rounded,
+                            size: 14,
+                            color: BrandColors.gold,
+                          ),
                         ],
                       ),
                     ],
@@ -380,7 +399,9 @@ class _ExperienceStyle {
                 ? const [Color(0xFF24111F), Color(0xFF33091F)]
                 : const [Color(0xFFFCF2F7), Color(0xFFF8E3ED)],
           ),
-          pinnedBackground: isDark ? const Color(0xFF24111F) : const Color(0xFFFCF2F7),
+          pinnedBackground: isDark
+              ? const Color(0xFF24111F)
+              : const Color(0xFFFCF2F7),
           foreground: isDark ? Colors.white : BrandColors.lightText,
           glowColor: BrandColors.burgundy,
           pillBackground: BrandColors.burgundy,

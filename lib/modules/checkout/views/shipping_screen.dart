@@ -3,11 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
+import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
 import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/core/services/auth/providers/auth_session_providers.dart';
+import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:rwnaqk_frontend/core/utils/app_money_utils.dart';
 import 'package:rwnaqk_frontend/modules/cart/data/models/cart_quote_model.dart';
 import 'package:rwnaqk_frontend/modules/cart/providers/cart_providers.dart';
+import 'package:rwnaqk_frontend/modules/cart/widgets/address_picker_sheet.dart';
 import 'package:rwnaqk_frontend/modules/cart/widgets/address_section.dart';
 import 'package:rwnaqk_frontend/modules/cart/widgets/cart_checkout_stepper.dart';
 import 'package:rwnaqk_frontend/modules/cart/widgets/cart_total_bar.dart';
@@ -52,6 +55,7 @@ class _ShippingScreenState extends ConsumerState<ShippingScreen> {
     final quote = ref.watch(cartQuoteProvider);
     final addresses = ref.watch(addressesProvider);
     final checkout = ref.watch(checkoutFlowProvider);
+    final accountPhone = ref.watch(customerContactInfoProvider).phone;
     final address =
         ref.watch(selectedAddressProvider) ?? ref.watch(defaultAddressProvider);
     final addressId = int.tryParse(address?.id.trim() ?? '');
@@ -81,21 +85,21 @@ class _ShippingScreenState extends ConsumerState<ShippingScreen> {
         : (netProducts - couponDiscount).clamp(0.0, double.infinity);
 
     return Scaffold(
-      backgroundColor: context.isDark
-          ? BrandColors.deepNight
-          : const Color(0xFFFBF8FA),
+      backgroundColor: context.background,
       bottomNavigationBar: CartTotalBar(
         total: estimate,
         enabled: canContinue && !quote.isLoading,
         totalLabel: quote.isCustomCoordination
-            ? 'صافي المنتجات مؤقتاً'
-            : (quote.isValid ? 'الإجمالي التقديري' : 'صافي المنتجات'),
-        helperText: quote.isCustomCoordination
-            ? 'رسوم التوصيل غير مضافة؛ ستتواصل الإدارة معك بشأنها'
+            ? Tk.cartShippingTempNetSubtotal.tr
             : (quote.isValid
-                  ? 'معاينة من الأسعار المحمّلة؛ يعتمد الخادم السعر عند التأكيد'
-                  : 'اختر العنوان لعرض الأسعار المتاحة'),
-        checkoutText: 'متابعة للدفع',
+                  ? Tk.cartShippingEstimatedTotal.tr
+                  : Tk.cartShippingNetSubtotal.tr),
+        helperText: quote.isCustomCoordination
+            ? Tk.cartShippingCustomCoordHelper.tr
+            : (quote.isValid
+                  ? Tk.cartShippingQuotePreviewHelper.tr
+                  : Tk.cartShippingSelectAddressHelper.tr),
+        checkoutText: Tk.cartShippingContinueToPayment.tr,
         checkoutIcon: Icons.arrow_forward_rounded,
         onCheckout: () {
           if (canContinue) AppNav.toNamed(AppRoutes.payment);
@@ -121,7 +125,20 @@ class _ShippingScreenState extends ConsumerState<ShippingScreen> {
                         AddressSection(
                           title: 'عنوان التوصيل',
                           address: address?.formatted ?? '',
-                          onEdit: () => _showAddressPicker(context, ref),
+                          contactPhone: address?.resolveDeliveryPhone(
+                            accountPhone,
+                          ),
+                          contactPhoneHint: address == null
+                              ? null
+                              : (address.hasDedicatedPhone
+                                    ? 'رقم العنوان'
+                                    : 'رقم التواصل'),
+                          actionLabel: 'تغيير',
+                          onEdit: () => AddressPickerSheet.show(
+                            context,
+                            ref,
+                            accountPhone: accountPhone,
+                          ),
                           allowAddWhenEmpty: true,
                           emptyHint: 'اختر عنوان التوصيل أو أضف عنواناً',
                         ),
@@ -153,6 +170,7 @@ class _ShippingScreenState extends ConsumerState<ShippingScreen> {
                             _CarrierGroupedList(
                               options: options,
                               selected: selected,
+                              netSubtotal: netProducts,
                               onSelect: (option) => ref
                                   .read(cartQuoteProvider.notifier)
                                   .selectDeliveryType(
@@ -179,6 +197,7 @@ class _ShippingScreenState extends ConsumerState<ShippingScreen> {
                           _CarrierGroupedList(
                             options: options,
                             selected: selected,
+                            netSubtotal: netProducts,
                             onSelect: (option) => ref
                                 .read(cartQuoteProvider.notifier)
                                 .selectDeliveryTypeLocally(option),
@@ -210,112 +229,19 @@ class _ShippingScreenState extends ConsumerState<ShippingScreen> {
       ),
     );
   }
-
-  Future<void> _showAddressPicker(BuildContext context, WidgetRef ref) async {
-    final notifier = ref.read(addressesProvider.notifier);
-    final state = ref.read(addressesProvider);
-    var addressList = state.addresses;
-    if (addressList.isEmpty) {
-      try {
-        addressList = await notifier.loadAddresses();
-      } catch (_) {
-        // The screen remains usable through the address management route.
-      }
-    }
-    if (!context.mounted) return;
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) => Container(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(sheetContext).height * .72,
-        ),
-        decoration: BoxDecoration(
-          color: sheetContext.card,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.all(16),
-            children: [
-              Text(
-                'اختر عنوان التوصيل',
-                style: TextStyle(
-                  color: sheetContext.foreground,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w900,
-                  fontFamily: 'Cairo',
-                ),
-              ),
-              const SizedBox(height: 12),
-              for (final item in addressList)
-                Material(
-                  color: sheetContext.card,
-                  child: ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      item.id ==
-                              (ref.read(selectedAddressProvider)?.id ??
-                                  ref.read(defaultAddressProvider)?.id)
-                          ? Icons.check_circle
-                          : Icons.location_on_outlined,
-                      color:
-                          item.id ==
-                              (ref.read(selectedAddressProvider)?.id ??
-                                  ref.read(defaultAddressProvider)?.id)
-                          ? (sheetContext.isDark
-                                ? BrandColors.gold
-                                : BrandColors.burgundy)
-                          : sheetContext.mutedForeground,
-                    ),
-                    title: Text(
-                      item.label?.trim().isNotEmpty == true
-                          ? item.label!.trim()
-                          : (item.city.isEmpty ? 'عنوان محفوظ' : item.city),
-                    ),
-                    subtitle: Text(
-                      item.formatted,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    onTap: () {
-                      ref
-                          .read(checkoutFlowProvider.notifier)
-                          .setCustomCoordinationAccepted(false);
-                      notifier.selectAddress(item.id);
-                      Navigator.of(sheetContext).pop();
-                    },
-                  ),
-                ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: () {
-                  Navigator.of(sheetContext).pop();
-                  AppNav.toNamed(AppRoutes.addresses);
-                },
-                icon: const Icon(Icons.add_location_alt_outlined),
-                label: const Text('إدارة العناوين / إضافة عنوان'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _CarrierGroupedList extends StatelessWidget {
   const _CarrierGroupedList({
     required this.options,
     required this.selected,
+    required this.netSubtotal,
     required this.onSelect,
   });
 
   final List<CartDeliveryOptionModel> options;
   final CartDeliveryOptionModel? selected;
+  final double netSubtotal;
   final ValueChanged<CartDeliveryOptionModel> onSelect;
 
   @override
@@ -364,16 +290,63 @@ class _CarrierGroupedList extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  entry.key,
-                  style: TextStyle(
-                    color: context.foreground,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 15,
-                    fontFamily: 'Cairo',
-                  ),
+                Row(
+                  children: [
+                    Container(
+                      width: 30,
+                      height: 30,
+                      decoration: BoxDecoration(
+                        color:
+                            (context.isDark
+                                    ? BrandColors.gold
+                                    : BrandColors.burgundy)
+                                .withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: Icon(
+                        Icons.local_shipping_outlined,
+                        size: 16,
+                        color: context.isDark
+                            ? BrandColors.gold
+                            : BrandColors.burgundy,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        entry.key,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: context.foreground,
+                          fontWeight: FontWeight.w900,
+                          fontSize: 15,
+                          fontFamily: 'Cairo',
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: context.border.withValues(alpha: 0.25),
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Text(
+                        '${entry.value.length}',
+                        style: TextStyle(
+                          color: context.mutedForeground,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 11,
+                          fontFamily: 'Cairo',
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 if (entry.value.length <= 3)
                   for (final option in entry.value)
                     _DeliveryOptionTile(
@@ -381,6 +354,7 @@ class _CarrierGroupedList extends StatelessWidget {
                       selected: selected?.code == option.code,
                       cheapest: cheapest?.code == option.code,
                       fastest: fastest?.code == option.code,
+                      netSubtotal: netSubtotal,
                       onTap: () => onSelect(option),
                     )
                 else ...[
@@ -391,6 +365,7 @@ class _CarrierGroupedList extends StatelessWidget {
                       selected: true,
                       cheapest: cheapest?.code == selected!.code,
                       fastest: fastest?.code == selected!.code,
+                      netSubtotal: netSubtotal,
                       onTap: () => _showOptions(context, entry.value),
                     ),
                   Align(
@@ -433,6 +408,7 @@ class _CarrierGroupedList extends StatelessWidget {
                   selected: selected?.code == item.code,
                   cheapest: false,
                   fastest: false,
+                  netSubtotal: netSubtotal,
                   onTap: () {
                     onSelect(item);
                     Navigator.of(ctx).pop();
@@ -452,104 +428,279 @@ class _DeliveryOptionTile extends StatelessWidget {
     required this.selected,
     required this.cheapest,
     required this.fastest,
+    required this.netSubtotal,
     required this.onTap,
   });
   final CartDeliveryOptionModel option;
   final bool selected;
   final bool cheapest;
   final bool fastest;
+  final double netSubtotal;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final accent = context.isDark ? BrandColors.gold : BrandColors.burgundy;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 7),
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: selected
-              ? (context.isDark
-                    ? const Color(0xFF2F1729)
-                    : const Color(0xFFFCF2F7))
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
+    final isDark = context.isDark;
+    final accent = isDark ? BrandColors.gold : BrandColors.burgundy;
+    final isFree = option.shippingFeeFinal <= 0;
+    const emerald = Color(0xFF10B981);
+
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: option.displayName,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
             color: selected
-                ? accent
-                : (context.isDark
-                      ? AppColors.borderDark
-                      : const Color(0xFFEDE3EA)),
-            width: selected ? 1.5 : 1,
-          ),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              selected ? Icons.radio_button_checked : Icons.radio_button_off,
-              color: selected ? accent : context.mutedForeground,
-              size: 20,
+                ? (isDark ? const Color(0xFF2F1729) : const Color(0xFFFCF2F7))
+                : (isDark
+                      ? Colors.white.withValues(alpha: 0.02)
+                      : const Color(0xFFFFFCFE)),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: selected
+                  ? accent
+                  : (isDark ? AppColors.borderDark : const Color(0xFFEDE3EA)),
+              width: selected ? 1.6 : 1,
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
+            boxShadow: selected && !isDark
+                ? [
+                    BoxShadow(
+                      color: accent.withValues(alpha: 0.10),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ]
+                : const [],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    option.displayName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: context.foreground,
-                      fontWeight: FontWeight.w800,
-                      fontFamily: 'Cairo',
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Icon(
+                      selected
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_off,
+                      color: selected ? accent : context.mutedForeground,
+                      size: 20,
                     ),
                   ),
-                  Text(
-                    option.formattedDuration,
-                    style: TextStyle(
-                      color: context.mutedForeground,
-                      fontSize: 11,
-                      fontFamily: 'Cairo',
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              option.displayName,
+                              style: TextStyle(
+                                color: context.foreground,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 13.5,
+                                fontFamily: 'Cairo',
+                                height: 1.2,
+                              ),
+                            ),
+                            if (cheapest) const _Badge(text: 'الأوفر'),
+                            if (fastest) const _Badge(text: 'الأسرع'),
+                          ],
+                        ),
+                        if (option.formattedDuration.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.schedule_rounded,
+                                size: 13,
+                                color: context.mutedForeground,
+                              ),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  option.formattedDuration,
+                                  style: TextStyle(
+                                    color: context.mutedForeground,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    fontFamily: 'Cairo',
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
                     ),
+                  ),
+                  const SizedBox(width: 8),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Container(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: isFree ? 8 : 0,
+                          vertical: isFree ? 2 : 0,
+                        ),
+                        decoration: isFree
+                            ? BoxDecoration(
+                                color: emerald.withValues(
+                                  alpha: isDark ? 0.20 : 0.12,
+                                ),
+                                borderRadius: BorderRadius.circular(8),
+                              )
+                            : null,
+                        child: Text(
+                          isFree
+                              ? 'مجاناً'
+                              : AppMoneyUtils.riyal(option.shippingFeeFinal),
+                          style: TextStyle(
+                            color: isFree
+                                ? (isDark
+                                      ? const Color(0xFF34D399)
+                                      : const Color(0xFF065F46))
+                                : context.foreground,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 13,
+                            fontFamily: 'Cairo',
+                          ),
+                        ),
+                      ),
+                      if (option.shippingFeeOriginal > option.shippingFeeFinal)
+                        Text(
+                          AppMoneyUtils.riyal(option.shippingFeeOriginal),
+                          style: TextStyle(
+                            color: context.mutedForeground,
+                            fontSize: 10.5,
+                            decoration: TextDecoration.lineThrough,
+                            fontFamily: 'Cairo',
+                          ),
+                        ),
+                    ],
                   ),
                 ],
               ),
-            ),
-            const SizedBox(width: 6),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
+              _DeliveryOfferStatusPill(
+                option: option,
+                netSubtotal: netSubtotal,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DeliveryOfferStatusPill extends StatelessWidget {
+  const _DeliveryOfferStatusPill({
+    required this.option,
+    required this.netSubtotal,
+  });
+
+  final CartDeliveryOptionModel option;
+  final double netSubtotal;
+
+  @override
+  Widget build(BuildContext context) {
+    final threshold = option.offerMinGrossSubtotal ?? 0;
+    if (!option.isOfferEligible || threshold <= 0) {
+      return const SizedBox.shrink();
+    }
+
+    final isDark = context.isDark;
+    final unlocked = option.offerApplied || netSubtotal >= threshold;
+    final remaining = (threshold - netSubtotal).clamp(0.0, threshold);
+    final progress = (netSubtotal / threshold).clamp(0.0, 1.0);
+    final customMessage = option.offerMessage?.trim();
+
+    final text = unlocked
+        ? ((customMessage != null && customMessage.isNotEmpty)
+              ? customMessage
+              : (option.shippingFeeFinal <= 0
+                    ? 'توصيل مجاني مفعّل'
+                    : 'تم تفعيل خصم التوصيل'))
+        : 'أضف بـ ${AppMoneyUtils.riyal(remaining)} للحصول على خصم التوصيل';
+
+    const emerald = Color(0xFF10B981);
+    final color = unlocked
+        ? emerald
+        : (isDark ? BrandColors.gold : const Color(0xFFB45309));
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: isDark ? 0.14 : 0.08),
+          borderRadius: BorderRadius.circular(11),
+          border: Border.all(
+            color: color.withValues(alpha: unlocked ? 0.35 : 0.22),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                Text(
-                  AppMoneyUtils.riyal(option.shippingFeeFinal),
-                  style: TextStyle(
-                    color: context.foreground,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 12,
-                    fontFamily: 'Cairo',
-                  ),
+                Icon(
+                  unlocked
+                      ? Icons.verified_rounded
+                      : Icons.local_offer_outlined,
+                  size: 14,
+                  color: unlocked
+                      ? (isDark
+                            ? const Color(0xFF34D399)
+                            : const Color(0xFF065F46))
+                      : color,
                 ),
-                if (option.shippingFeeOriginal > option.shippingFeeFinal)
-                  Text(
-                    AppMoneyUtils.riyal(option.shippingFeeOriginal),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    text,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: context.mutedForeground,
-                      fontSize: 10,
-                      decoration: TextDecoration.lineThrough,
+                      color: unlocked
+                          ? (isDark
+                                ? const Color(0xFF34D399)
+                                : const Color(0xFF065F46))
+                          : color,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
                       fontFamily: 'Cairo',
+                      height: 1.25,
                     ),
                   ),
+                ),
               ],
             ),
-            if (cheapest || fastest) ...[
-              const SizedBox(width: 6),
-              Column(
-                children: [
-                  if (cheapest) const _Badge(text: 'الأوفر'),
-                  if (fastest) const _Badge(text: 'الأسرع'),
-                ],
+            if (!unlocked) ...[
+              const SizedBox(height: 6),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(99),
+                child: LinearProgressIndicator(
+                  value: progress,
+                  minHeight: 4.5,
+                  backgroundColor: color.withValues(alpha: 0.16),
+                  valueColor: AlwaysStoppedAnimation<Color>(color),
+                ),
               ),
             ],
           ],

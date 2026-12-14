@@ -354,6 +354,9 @@ class CartQuoteNotifier extends Notifier<CartQuoteState> {
         .join('|');
   }
 
+  static const String _cachedDeliveryOptionsKey =
+      'cart_cached_delivery_options_v1';
+
   @override
   CartQuoteState build() {
     _disposed = false;
@@ -389,7 +392,43 @@ class CartQuoteNotifier extends Notifier<CartQuoteState> {
       _generation++;
     });
 
+    unawaited(_restoreCachedDeliveryOptions());
+
     return const CartQuoteState();
+  }
+
+  Future<void> _restoreCachedDeliveryOptions() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_cachedDeliveryOptionsKey);
+      if (raw == null || raw.trim().isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return;
+      final options = decoded
+          .whereType<Map<String, dynamic>>()
+          .map(CartDeliveryOptionModel.fromJson)
+          .toList(growable: false);
+      if (_disposed ||
+          options.isEmpty ||
+          state.cachedDeliveryOptions.isNotEmpty) {
+        return;
+      }
+      state = state.copyWith(cachedDeliveryOptions: () => options);
+    } catch (_) {
+      // Ignore storage failures in tests or restricted environments.
+    }
+  }
+
+  Future<void> _persistCachedDeliveryOptions(
+    List<CartDeliveryOptionModel> options,
+  ) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final encoded = jsonEncode(options.map((e) => e.toJson()).toList());
+      await prefs.setString(_cachedDeliveryOptionsKey, encoded);
+    } catch (_) {
+      // Ignore storage failures in tests or restricted environments.
+    }
   }
 
   void _onContextMutated({bool clearDeliverySelection = false}) {
@@ -526,7 +565,7 @@ class CartQuoteNotifier extends Notifier<CartQuoteState> {
     _cancelToken?.cancel('Reset cart quote');
     _cancelToken = null;
     _generation++;
-    state = const CartQuoteState();
+    state = CartQuoteState(cachedDeliveryOptions: state.cachedDeliveryOptions);
   }
 
   /// يغير خيار التوصيل محلياً باستخدام الأسعار التي أعادها الخادم مسبقاً.
@@ -636,8 +675,10 @@ class CartQuoteNotifier extends Notifier<CartQuoteState> {
               ((resolvedDelivery != null && resolvedDelivery.deliveryTypeId > 0)
                   ? resolvedDelivery.deliveryTypeId.toString()
                   : null),
+          cachedDeliveryOptions: () => quote.deliveryOptions,
           errorMessage: () => null,
         );
+        unawaited(_persistCachedDeliveryOptions(quote.deliveryOptions));
         return true;
       } else {
         state = state.copyWith(

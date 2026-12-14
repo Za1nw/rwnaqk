@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
+import 'package:rwnaqk_frontend/core/constants/app_dimensions.dart';
 import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
 import 'package:rwnaqk_frontend/core/theme/app_text_theme.dart';
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
@@ -46,6 +47,7 @@ class AppBottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     final items = <_NavItemSpec>[
       _NavItemSpec(
@@ -86,11 +88,11 @@ class AppBottomNav extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 2),
         child: Container(
-          height: 68,
+          constraints: const BoxConstraints(minHeight: 68),
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
           decoration: BoxDecoration(
             color: isDark ? const Color(0xFF1E0A17) : Colors.white,
-            borderRadius: BorderRadius.circular(28),
+            borderRadius: BorderRadius.circular(AppDimensions.radius24),
             border: Border.all(
               color: isDark
                   ? BrandColors.gold.withValues(alpha: 0.22)
@@ -116,10 +118,8 @@ class AppBottomNav extends StatelessWidget {
               final totalWidth = constraints.maxWidth;
               final tabCount = items.length;
               final tabWidth = totalWidth / tabCount;
-              // عرض وارتفاع كبسولة المؤشر المنزلق
+              // عرض كبسولة المؤشر المنزلق
               final pillWidth = (tabWidth * 0.88).clamp(46.0, 58.0);
-              const pillHeight = 52.0;
-              final pillTop = (constraints.maxHeight - pillHeight) / 2;
               final pillStart =
                   currentIndex * tabWidth + (tabWidth - pillWidth) / 2;
 
@@ -128,15 +128,19 @@ class AppBottomNav extends StatelessWidget {
                 children: [
                   // 1. مؤشر التبويب الانسيابي المنزلق (Gliding Indicator Pill)
                   AnimatedPositionedDirectional(
-                    duration: const Duration(milliseconds: 320),
+                    duration: reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 320),
                     curve: Curves.easeOutBack,
                     start: pillStart,
-                    top: pillTop,
+                    top: 4,
+                    bottom: 4,
                     width: pillWidth,
-                    height: pillHeight,
                     child: Container(
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(18),
+                        borderRadius: BorderRadius.circular(
+                          AppDimensions.radius16,
+                        ),
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
@@ -238,194 +242,235 @@ class _NavTabButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final primaryColor = isDark ? BrandColors.gold : BrandColors.burgundy;
     final inactiveColor = isDark
         ? AppColors.textSecondaryDark.withValues(alpha: 0.70)
         : const Color(0xFF8C7584);
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
-        splashColor: primaryColor.withValues(alpha: 0.12),
-        highlightColor: Colors.transparent,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // 1. حاوية الأيقونة مع حركة النبض والارتفاع المرن
-              TweenAnimationBuilder<double>(
-                key: ValueKey<bool>(isSelected),
-                duration: const Duration(milliseconds: 300),
-                curve: Curves.easeOutBack,
-                tween: Tween<double>(begin: isSelected ? 0.76 : 1.0, end: 1.0),
-                builder: (context, scale, child) {
-                  return Transform.scale(scale: scale, child: child);
-                },
-                child: AnimatedSlide(
-                  duration: const Duration(milliseconds: 240),
-                  curve: Curves.easeOutCubic,
-                  offset: Offset(0, isSelected ? -0.07 : 0.0),
-                  child: Stack(
-                    alignment: Alignment.center,
-                    clipBehavior: Clip.none,
-                    children: [
-                      // الصورة الشخصية لحسابي أو الأيقونة
-                      if (spec.useAvatar)
-                        AnimatedContainer(
-                          duration: const Duration(milliseconds: 260),
-                          curve: Curves.easeOutCubic,
-                          width: isSelected ? 26 : 24,
-                          height: isSelected ? 26 : 24,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: isSelected
-                                  ? primaryColor
-                                  : (isDark ? Colors.white24 : Colors.black12),
-                              width: isSelected ? 2.0 : 1.0,
-                            ),
-                            boxShadow: isSelected
-                                ? [
-                                    BoxShadow(
-                                      color: primaryColor.withValues(
-                                        alpha: isDark ? 0.35 : 0.20,
-                                      ),
-                                      blurRadius: 8,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ]
-                                : null,
-                          ),
-                          child: ProfileAvatar(
-                            name: profileName.isEmpty
-                                ? spec.label
-                                : profileName,
-                            imagePath: profileAvatarPath,
-                            imageUrl: profileAvatarUrl,
-                            size: isSelected ? 26 : 24,
-                            fontSize: 10.5,
-                            backgroundColor: isDark
-                                ? const Color(0xFF2E091E)
-                                : const Color(0xFFFFF7FA),
-                            textColor: isDark
-                                ? BrandColors.gold
-                                : BrandColors.burgundy,
-                            showBorder: false,
-                          ),
-                        )
-                      else
-                        AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 220),
-                          transitionBuilder: (child, animation) {
-                            return FadeTransition(
-                              opacity: animation,
-                              child: ScaleTransition(
-                                scale: animation,
-                                child: child,
-                              ),
-                            );
-                          },
-                          child: Icon(
-                            isSelected ? spec.activeIcon : spec.inactiveIcon,
-                            key: ValueKey<bool>(isSelected),
-                            size: 22,
-                            color: isSelected ? primaryColor : inactiveColor,
-                          ),
-                        ),
+    final semanticLabel = spec.badgeCount > 0
+        ? '${spec.label} (${spec.badgeCount})'
+        : spec.label;
 
-                      // شارة عدد العناصر التفاعلية ذات النبض
-                      if (spec.badgeCount > 0)
-                        PositionedDirectional(
-                          top: -4,
-                          end: -6,
-                          child: AnimatedScale(
-                            scale: spec.badgeCount > 0 ? 1.0 : 0.0,
-                            duration: const Duration(milliseconds: 250),
-                            curve: Curves.easeOutBack,
-                            child: TweenAnimationBuilder<double>(
-                              key: ValueKey<int>(spec.badgeCount),
-                              duration: const Duration(milliseconds: 320),
-                              curve: Curves.easeOutBack,
-                              tween: Tween<double>(begin: 0.6, end: 1.0),
-                              builder: (context, badgeScale, child) {
-                                return Transform.scale(
-                                  scale: badgeScale,
-                                  child: child,
+    return Semantics(
+      selected: isSelected,
+      button: true,
+      label: semanticLabel,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppDimensions.radius16),
+          splashColor: primaryColor.withValues(alpha: 0.12),
+          highlightColor: Colors.transparent,
+          child: ExcludeSemantics(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // 1. حاوية الأيقونة مع حركة النبض والارتفاع المرن
+                  TweenAnimationBuilder<double>(
+                    key: ValueKey<bool>(isSelected),
+                    duration: reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 300),
+                    curve: Curves.easeOutBack,
+                    tween: Tween<double>(
+                      begin: isSelected ? 0.76 : 1.0,
+                      end: 1.0,
+                    ),
+                    builder: (context, scale, child) {
+                      return Transform.scale(scale: scale, child: child);
+                    },
+                    child: AnimatedSlide(
+                      duration: reduceMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 240),
+                      curve: Curves.easeOutCubic,
+                      offset: Offset(0, isSelected ? -0.07 : 0.0),
+                      child: Stack(
+                        alignment: Alignment.center,
+                        clipBehavior: Clip.none,
+                        children: [
+                          // الصورة الشخصية لحسابي أو الأيقونة
+                          if (spec.useAvatar)
+                            AnimatedContainer(
+                              duration: reduceMotion
+                                  ? Duration.zero
+                                  : const Duration(milliseconds: 260),
+                              curve: Curves.easeOutCubic,
+                              width: isSelected ? 26 : 24,
+                              height: isSelected ? 26 : 24,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: isSelected
+                                      ? primaryColor
+                                      : (isDark
+                                            ? Colors.white24
+                                            : Colors.black12),
+                                  width: isSelected ? 2.0 : 1.0,
+                                ),
+                                boxShadow: isSelected
+                                    ? [
+                                        BoxShadow(
+                                          color: primaryColor.withValues(
+                                            alpha: isDark ? 0.35 : 0.20,
+                                          ),
+                                          blurRadius: 8,
+                                          offset: const Offset(0, 2),
+                                        ),
+                                      ]
+                                    : null,
+                              ),
+                              child: ProfileAvatar(
+                                name: profileName.isEmpty
+                                    ? spec.label
+                                    : profileName,
+                                imagePath: profileAvatarPath,
+                                imageUrl: profileAvatarUrl,
+                                size: isSelected ? 26 : 24,
+                                fontSize: 10.5,
+                                backgroundColor: isDark
+                                    ? const Color(0xFF2E091E)
+                                    : const Color(0xFFFFF7FA),
+                                textColor: isDark
+                                    ? BrandColors.gold
+                                    : BrandColors.burgundy,
+                                showBorder: false,
+                              ),
+                            )
+                          else
+                            AnimatedSwitcher(
+                              duration: reduceMotion
+                                  ? Duration.zero
+                                  : const Duration(milliseconds: 220),
+                              transitionBuilder: (child, animation) {
+                                return FadeTransition(
+                                  opacity: animation,
+                                  child: ScaleTransition(
+                                    scale: animation,
+                                    child: child,
+                                  ),
                                 );
                               },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 4.5,
-                                  vertical: 1.5,
-                                ),
-                                constraints: const BoxConstraints(
-                                  minWidth: 16,
-                                  minHeight: 16,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFE11D48),
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(
-                                    color: isDark
-                                        ? const Color(0xFF1E0A17)
-                                        : Colors.white,
-                                    width: 1.5,
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: const Color(0xFFE11D48)
-                                          .withValues(alpha: 0.45),
-                                      blurRadius: 4,
-                                      offset: const Offset(0, 1),
+                              child: Icon(
+                                isSelected
+                                    ? spec.activeIcon
+                                    : spec.inactiveIcon,
+                                key: ValueKey<bool>(isSelected),
+                                size: 22,
+                                color: isSelected
+                                    ? primaryColor
+                                    : inactiveColor,
+                              ),
+                            ),
+
+                          // شارة عدد العناصر التفاعلية ذات النبض
+                          if (spec.badgeCount > 0)
+                            PositionedDirectional(
+                              top: -4,
+                              end: -6,
+                              child: AnimatedScale(
+                                scale: spec.badgeCount > 0 ? 1.0 : 0.0,
+                                duration: reduceMotion
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 250),
+                                curve: Curves.easeOutBack,
+                                child: TweenAnimationBuilder<double>(
+                                  key: ValueKey<int>(spec.badgeCount),
+                                  duration: reduceMotion
+                                      ? Duration.zero
+                                      : const Duration(milliseconds: 320),
+                                  curve: Curves.easeOutBack,
+                                  tween: Tween<double>(begin: 0.6, end: 1.0),
+                                  builder: (context, badgeScale, child) {
+                                    return Transform.scale(
+                                      scale: badgeScale,
+                                      child: child,
+                                    );
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4.5,
+                                      vertical: 1.5,
                                     ),
-                                  ],
-                                ),
-                                child: Text(
-                                  spec.badgeCount > 99
-                                      ? '99+'
-                                      : '${spec.badgeCount}',
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    fontSize: 8.5,
-                                    fontWeight: FontWeight.w900,
-                                    color: Colors.white,
-                                    fontFamily: 'Cairo',
-                                    height: 1.1,
+                                    constraints: const BoxConstraints(
+                                      minWidth: 16,
+                                      minHeight: 16,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFE11D48),
+                                      borderRadius: BorderRadius.circular(
+                                        AppDimensions.radiusFull,
+                                      ),
+                                      border: Border.all(
+                                        color: isDark
+                                            ? const Color(0xFF1E0A17)
+                                            : Colors.white,
+                                        width: 1.5,
+                                      ),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: const Color(0xFFE11D48)
+                                              .withValues(alpha: 0.45),
+                                          blurRadius: 4,
+                                          offset: const Offset(0, 1),
+                                        ),
+                                      ],
+                                    ),
+                                    child: Text(
+                                      spec.badgeCount > 99
+                                          ? '99+'
+                                          : '${spec.badgeCount}',
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        fontSize: 8.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: Colors.white,
+                                        fontFamily: 'Cairo',
+                                        height: 1.1,
+                                        fontFeatures: [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                        ),
-                    ],
+                        ],
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              const SizedBox(height: 2),
+                  const SizedBox(height: 2),
 
-              // 2. اسم التبويب الواضح مع انتقال الخط واللون
-              AnimatedDefaultTextStyle(
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
-                style: AppTextTheme.cairo(
-                  fontSize: isSelected ? 10.5 : 10.0,
-                  fontWeight: isSelected ? FontWeight.w900 : FontWeight.w600,
-                  color: isSelected ? primaryColor : inactiveColor,
-                  letterSpacing: isSelected ? -0.1 : -0.2,
-                  height: 1.15,
-                ),
-                child: Text(
-                  spec.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                ),
+                  // 2. اسم التبويب الواضح مع انتقال الخط واللون
+                  AnimatedDefaultTextStyle(
+                    duration: reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    style: AppTextTheme.cairo(
+                      fontSize: isSelected ? 10.5 : 10.0,
+                      fontWeight: isSelected
+                          ? FontWeight.w700
+                          : FontWeight.w600,
+                      color: isSelected ? primaryColor : inactiveColor,
+                      height: 1.15,
+                    ),
+                    child: Text(
+                      spec.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),

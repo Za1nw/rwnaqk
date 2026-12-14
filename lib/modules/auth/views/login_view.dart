@@ -188,7 +188,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                         fontSize: 27,
                         fontWeight: FontWeight.w900,
                         color: context.foreground,
-                        letterSpacing: -0.4,
                       ),
                     ),
                     const SizedBox(height: 6),

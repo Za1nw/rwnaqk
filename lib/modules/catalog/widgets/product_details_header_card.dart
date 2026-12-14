@@ -264,7 +264,7 @@ class _ProductSelectionAndQuantitySection extends StatelessWidget {
                     'الخصائص',
                     style: TextStyle(
                       color: context.foreground,
-                      fontWeight: FontWeight.w900,
+                      fontWeight: FontWeight.w700,
                       fontSize: 13,
                     ),
                   ),
@@ -328,7 +328,7 @@ class _ProductSelectionAndQuantitySection extends StatelessWidget {
                       'الكمية:',
                       style: TextStyle(
                         color: context.foreground,
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w700,
                         fontSize: 13,
                       ),
                     ),
@@ -357,7 +357,7 @@ class _ProductSelectionAndQuantitySection extends StatelessWidget {
                               '$quantity',
                               style: TextStyle(
                                 color: context.foreground,
-                                fontWeight: FontWeight.w900,
+                                fontWeight: FontWeight.w700,
                                 fontSize: 14,
                               ),
                             ),
@@ -393,7 +393,7 @@ class _ProductSelectionAndQuantitySection extends StatelessWidget {
                       totalPriceText ?? priceText,
                       style: TextStyle(
                         color: context.primary,
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w800,
                         fontSize: 15.5,
                       ),
                     ),

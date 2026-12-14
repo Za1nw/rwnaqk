@@ -45,13 +45,10 @@ class _BannedScreenState extends ConsumerState<BannedScreen>
       curve: Curves.easeOutCubic,
     );
 
-    _slideAnim = Tween<Offset>(
-      begin: const Offset(0, 0.08),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(
-      parent: _animController,
-      curve: Curves.easeOutCubic,
-    ));
+    _slideAnim = Tween<Offset>(begin: const Offset(0, 0.08), end: Offset.zero)
+        .animate(
+          CurvedAnimation(parent: _animController, curve: Curves.easeOutCubic),
+        );
 
     _animController.forward();
   }
@@ -109,7 +106,9 @@ class _BannedScreenState extends ConsumerState<BannedScreen>
     try {
       await ref.read(authSessionProvider.notifier).clearSession();
     } catch (e, st) {
-      debugPrint('[BannedView] Error in clearSession during switch account: $e\n$st');
+      debugPrint(
+        '[BannedView] Error in clearSession during switch account: $e\n$st',
+      );
     } finally {
       AppNav.offAllNamed(AppRoutes.login);
     }
@@ -125,8 +124,9 @@ class _BannedScreenState extends ConsumerState<BannedScreen>
     return PopScope(
       canPop: false,
       child: Scaffold(
-        backgroundColor:
-            isDark ? BrandColors.darkBackground : const Color(0xFFFBF8F9),
+        backgroundColor: isDark
+            ? BrandColors.darkBackground
+            : const Color(0xFFFBF8F9),
         body: AuthBlobBackground(
           child: SafeArea(
             child: Center(
@@ -159,7 +159,6 @@ class _BannedScreenState extends ConsumerState<BannedScreen>
                               fontSize: 26,
                               fontWeight: FontWeight.w800,
                               color: const Color(0xFFD32F2F),
-                              letterSpacing: -0.3,
                             ),
                           ),
                           const SizedBox(height: 10),
@@ -178,10 +177,12 @@ class _BannedScreenState extends ConsumerState<BannedScreen>
 
                           // Account Details Capsule
                           _buildAccountDetailsPod(
-                            customerName: customer?.displayName ??
+                            customerName:
+                                customer?.displayName ??
                                 customer?.fullName ??
                                 'عميل رَوْنَقُك',
-                            emailOrPhone: customer?.email ??
+                            emailOrPhone:
+                                customer?.email ??
                                 customer?.mobile ??
                                 'حساب مسجل',
                             reason: reasonMessage,
@@ -211,7 +212,6 @@ class _BannedScreenState extends ConsumerState<BannedScreen>
                               color: isDark
                                   ? Colors.white30
                                   : const Color(0xFFB5A6AD),
-                              letterSpacing: 0.2,
                             ),
                           ),
                           const SizedBox(height: 12),
@@ -346,8 +346,9 @@ class _BannedScreenState extends ConsumerState<BannedScreen>
                       style: AppTextTheme.cairo(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
-                        color:
-                            isDark ? BrandColors.darkText : BrandColors.lightText,
+                        color: isDark
+                            ? BrandColors.darkText
+                            : BrandColors.lightText,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -357,7 +358,9 @@ class _BannedScreenState extends ConsumerState<BannedScreen>
                       emailOrPhone,
                       style: AppTextTheme.cairo(
                         fontSize: 12.5,
-                        color: isDark ? Colors.white60 : const Color(0xFF7A6A73),
+                        color: isDark
+                            ? Colors.white60
+                            : const Color(0xFF7A6A73),
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -366,7 +369,10 @@ class _BannedScreenState extends ConsumerState<BannedScreen>
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
                 decoration: BoxDecoration(
                   color: const Color(0xFFD32F2F).withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(10),
@@ -393,10 +399,7 @@ class _BannedScreenState extends ConsumerState<BannedScreen>
               decoration: BoxDecoration(
                 color: const Color(0xFFFFF3F3),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: const Color(0xFFFFCDD2),
-                  width: 1,
-                ),
+                border: Border.all(color: const Color(0xFFFFCDD2), width: 1),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -515,10 +518,7 @@ class _BannedScreenState extends ConsumerState<BannedScreen>
         decoration: BoxDecoration(
           color: color.withValues(alpha: 0.08),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: color.withValues(alpha: 0.25),
-            width: 1.2,
-          ),
+          border: Border.all(color: color.withValues(alpha: 0.25), width: 1.2),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,

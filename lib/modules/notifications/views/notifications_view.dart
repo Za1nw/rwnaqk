@@ -41,15 +41,16 @@ class _NotificationsViewState extends ConsumerState<NotificationsView> {
       _NotificationFilter.unread => items.where((e) => !e.isRead).toList(),
       _NotificationFilter.orders =>
         items.where((e) => e.type == 'order' || e.type == 'cart').toList(),
-      _NotificationFilter.offers => items
-          .where(
-            (e) =>
-                e.type == 'discount' ||
-                e.type == 'collection' ||
-                e.type == 'product' ||
-                e.type == 'general',
-          )
-          .toList(),
+      _NotificationFilter.offers =>
+        items
+            .where(
+              (e) =>
+                  e.type == 'discount' ||
+                  e.type == 'collection' ||
+                  e.type == 'product' ||
+                  e.type == 'general',
+            )
+            .toList(),
     };
   }
 
@@ -81,9 +82,8 @@ class _NotificationsViewState extends ConsumerState<NotificationsView> {
             Expanded(
               child: state.when(
                 loading: () => const _ModernLoadingView(),
-                error: (_, _) => _ModernErrorView(
-                  onRetry: () => _run(notifier.refresh),
-                ),
+                error: (_, _) =>
+                    _ModernErrorView(onRetry: () => _run(notifier.refresh)),
                 data: (page) {
                   final filtered = _applyFilter(page.items);
                   return RefreshIndicator(
@@ -93,23 +93,23 @@ class _NotificationsViewState extends ConsumerState<NotificationsView> {
                         ? LayoutBuilder(
                             builder: (context, constraints) =>
                                 SingleChildScrollView(
-                              physics: const AlwaysScrollableScrollPhysics(),
-                              child: ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  minHeight: constraints.maxHeight,
+                                  physics:
+                                      const AlwaysScrollableScrollPhysics(),
+                                  child: ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                      minHeight: constraints.maxHeight,
+                                    ),
+                                    child: const _ModernEmptyView(
+                                      title: 'لا توجد إشعارات بعد',
+                                      subtitle: 'عند وصول تحديثات طلباتك أو عروضنا الحصرية ستجدها هنا.',
+                                    ),
+                                  ),
                                 ),
-                                child: const _ModernEmptyView(
-                                  title: 'لا توجد إشعارات بعد',
-                                  subtitle:
-                                      'عند وصول تحديثات طلباتك أو عروضنا الحصرية ستجدها هنا.',
-                                ),
-                              ),
-                            ),
                           )
                         : filtered.isEmpty
-                            ? LayoutBuilder(
-                                builder: (context, constraints) =>
-                                    SingleChildScrollView(
+                        ? LayoutBuilder(
+                            builder: (context, constraints) =>
+                                SingleChildScrollView(
                                   physics:
                                       const AlwaysScrollableScrollPhysics(),
                                   child: ConstrainedBox(
@@ -118,23 +118,22 @@ class _NotificationsViewState extends ConsumerState<NotificationsView> {
                                     ),
                                     child: const _ModernEmptyView(
                                       title: 'لا توجد نتائج في هذا التصنيف',
-                                      subtitle:
-                                          'جرّب اختيار تصنيف آخر لعرض بقية الإشعارات.',
+                                      subtitle: 'جرّب اختيار تصنيف آخر لعرض بقية الإشعارات.',
                                     ),
                                   ),
                                 ),
-                              )
-                            : _GroupedNotificationsList(
-                                items: filtered,
-                                hasMore: page.page < page.lastPage,
-                                busy: _busy,
-                                onLoadMore: () => _run(notifier.loadMore),
-                                onTapItem: (item) => _run(
-                                  () => ref
-                                      .read(fcmNotificationServiceProvider)
-                                      .openItem(item, fromHistory: true),
-                                ),
-                              ),
+                          )
+                        : _GroupedNotificationsList(
+                            items: filtered,
+                            hasMore: page.page < page.lastPage,
+                            busy: _busy,
+                            onLoadMore: () => _run(notifier.loadMore),
+                            onTapItem: (item) => _run(
+                              () => ref
+                                  .read(fcmNotificationServiceProvider)
+                                  .openItem(item, fromHistory: true),
+                            ),
+                          ),
                   );
                 },
               ),
@@ -187,7 +186,6 @@ class _ModernNotificationsHeader extends StatelessWidget {
                     fontSize: 21,
                     fontWeight: FontWeight.w900,
                     color: context.foreground,
-                    letterSpacing: -0.3,
                   ),
                 ),
                 if (unreadCount > 0) ...[
@@ -218,8 +216,9 @@ class _ModernNotificationsHeader extends StatelessWidget {
             onPressed: busy || unreadCount == 0 ? null : onMarkAllRead,
             style: TextButton.styleFrom(
               foregroundColor: accent,
-              disabledForegroundColor:
-                  context.mutedForeground.withValues(alpha: 0.40),
+              disabledForegroundColor: context.mutedForeground.withValues(
+                alpha: 0.40,
+              ),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               minimumSize: const Size(48, 40),
               shape: RoundedRectangleBorder(
@@ -228,10 +227,7 @@ class _ModernNotificationsHeader extends StatelessWidget {
             ),
             child: const Text(
               'قراءة الكل',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-              ),
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
             ),
           ),
         ],
@@ -423,7 +419,9 @@ class _ModernNotificationTile extends StatelessWidget {
 
     final bgColor = isDark
         ? (isUnread ? const Color(0xFF281221) : const Color(0xFF1B0D17))
-        : (isUnread ? AppColors.burgundy50.withValues(alpha: 0.75) : Colors.white);
+        : (isUnread
+              ? AppColors.burgundy50.withValues(alpha: 0.75)
+              : Colors.white);
 
     return Semantics(
       button: true,
@@ -469,8 +467,9 @@ class _ModernNotificationTile extends StatelessWidget {
                               style: TextStyle(
                                 color: context.foreground,
                                 fontSize: 14.2,
-                                fontWeight:
-                                    isUnread ? FontWeight.w900 : FontWeight.w700,
+                                fontWeight: isUnread
+                                    ? FontWeight.w900
+                                    : FontWeight.w700,
                               ),
                             ),
                           ),
@@ -577,10 +576,7 @@ class _SquircleAvatar extends StatelessWidget {
               decoration: BoxDecoration(
                 color: accent,
                 shape: BoxShape.circle,
-                border: Border.all(
-                  color: context.background,
-                  width: 1.8,
-                ),
+                border: Border.all(color: context.background, width: 1.8),
               ),
             ),
           ),
@@ -593,10 +589,7 @@ class _ModernEmptyView extends StatelessWidget {
   final String title;
   final String subtitle;
 
-  const _ModernEmptyView({
-    required this.title,
-    required this.subtitle,
-  });
+  const _ModernEmptyView({required this.title, required this.subtitle});
 
   @override
   Widget build(BuildContext context) {
@@ -774,21 +767,21 @@ class _ModernLoadingView extends StatelessWidget {
   return switch (type) {
     'product' => (icon: Icons.shopping_bag_rounded, color: primary),
     'collection' => (
-        icon: Icons.auto_awesome_mosaic_rounded,
-        color: isDark ? const Color(0xFFE5A9FF) : const Color(0xFF7B1FA2),
-      ),
+      icon: Icons.auto_awesome_mosaic_rounded,
+      color: isDark ? const Color(0xFFE5A9FF) : const Color(0xFF7B1FA2),
+    ),
     'discount' => (
-        icon: Icons.local_offer_rounded,
-        color: isDark ? BrandColors.gold : const Color(0xFFB45309),
-      ),
+      icon: Icons.local_offer_rounded,
+      color: isDark ? BrandColors.gold : const Color(0xFFB45309),
+    ),
     'order' => (
-        icon: Icons.local_shipping_rounded,
-        color: isDark ? const Color(0xFF7DD3FC) : const Color(0xFF0369A1),
-      ),
+      icon: Icons.local_shipping_rounded,
+      color: isDark ? const Color(0xFF7DD3FC) : const Color(0xFF0369A1),
+    ),
     'cart' => (
-        icon: Icons.shopping_cart_rounded,
-        color: isDark ? const Color(0xFF86EFAC) : const Color(0xFF15803D),
-      ),
+      icon: Icons.shopping_cart_rounded,
+      color: isDark ? const Color(0xFF86EFAC) : const Color(0xFF15803D),
+    ),
     _ => (icon: Icons.campaign_rounded, color: primary),
   };
 }

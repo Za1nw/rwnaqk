@@ -10,7 +10,6 @@ import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:rwnaqk_frontend/core/utils/app_notifier.dart';
 import 'package:rwnaqk_frontend/modules/customer/controllers/two_factor_settings_service.dart';
 import 'package:rwnaqk_frontend/modules/orders/providers/orders_providers.dart';
-import 'package:rwnaqk_frontend/modules/wishlist/providers/wishlist_providers.dart';
 import 'package:rwnaqk_frontend/routes/app_routes.dart';
 
 // ==========================================
@@ -19,8 +18,9 @@ import 'package:rwnaqk_frontend/routes/app_routes.dart';
 
 const String kAppThemeModeStorageKey = 'app_theme_mode';
 
-final appThemeModeProvider =
-    NotifierProvider<AppThemeModeNotifier, ThemeMode>(AppThemeModeNotifier.new);
+final appThemeModeProvider = NotifierProvider<AppThemeModeNotifier, ThemeMode>(
+  AppThemeModeNotifier.new,
+);
 
 class AppThemeModeNotifier extends Notifier<ThemeMode> {
   @override
@@ -51,7 +51,6 @@ class AppThemeModeNotifier extends Notifier<ThemeMode> {
         await prefs.setString(kAppThemeModeStorageKey, val);
       }
     } catch (_) {}
-
   }
 }
 
@@ -86,8 +85,8 @@ class CustomerSettingsState {
 
 final customerSettingsProvider =
     NotifierProvider<CustomerSettingsNotifier, CustomerSettingsState>(
-  CustomerSettingsNotifier.new,
-);
+      CustomerSettingsNotifier.new,
+    );
 
 class CustomerSettingsNotifier extends Notifier<CustomerSettingsState> {
   @override
@@ -213,15 +212,17 @@ class CustomerProfileData {
 final customerProfileDataProvider = Provider<CustomerProfileData>((ref) {
   final customer = ref.watch(currentCustomerProvider);
   final ordersCount = ref.watch(ordersProvider).orders.length;
-  final wishlistCount = ref.watch(wishlistProvider).itemCount;
 
   final firstName = customer?.firstName?.trim();
   final fullName = customer?.fullName?.trim();
   final String displayName = (firstName != null && firstName.isNotEmpty)
       ? firstName
       : ((fullName != null && fullName.isNotEmpty)
-          ? fullName.split(RegExp(r'\s+')).first
-          : (customer != null ? 'مستخدم' : 'زائر'));
+            ? fullName.split(RegExp(r'\s+')).first
+            : (customer != null ? 'مستخدم' : 'زائر'));
+  final String fullDisplayName = (customer?.displayName.isNotEmpty == true)
+      ? customer!.displayName
+      : displayName;
 
   final phone = customer?.phone;
   final String displayPhone = (phone != null && phone.isNotEmpty)
@@ -229,9 +230,19 @@ final customerProfileDataProvider = Provider<CustomerProfileData>((ref) {
       : (customer != null ? 'لم يتم ربط رقم الهاتف' : '');
 
   final email = customer?.email;
-  final String displayEmail = (email != null && email.isNotEmpty)
-      ? email
-      : '';
+  final String displayEmail = (email != null && email.isNotEmpty) ? email : '';
+
+  final normalizedGender = customer?.gender?.trim().toLowerCase();
+  final String displayGender = switch (normalizedGender) {
+    'male' || 'ذكر' => 'ذكر',
+    'female' || 'أنثى' => 'أنثى',
+    _ => 'غير محدد',
+  };
+
+  final rawDob = customer?.dateOfBirth?.trim();
+  final String displayDateOfBirth = (rawDob != null && rawDob.isNotEmpty)
+      ? rawDob
+      : 'غير محدد';
 
   final stats = [
     ProfileStatsItem(
@@ -239,17 +250,6 @@ final customerProfileDataProvider = Provider<CustomerProfileData>((ref) {
       value: '$ordersCount',
       icon: Icons.local_shipping_outlined,
       onTap: () => AppNav.toNamed(AppRoutes.orders),
-    ),
-    ProfileStatsItem(
-      label: 'المفضلة',
-      value: '$wishlistCount',
-      icon: Icons.favorite_border_rounded,
-      onTap: () => AppNav.toNamed(AppRoutes.wishlist),
-    ),
-    ProfileStatsItem(
-      label: 'نقاط رونق',
-      value: '0 نقطة',
-      icon: Icons.diamond_outlined,
     ),
     ProfileStatsItem(
       label: 'القسائم',
@@ -261,7 +261,7 @@ final customerProfileDataProvider = Provider<CustomerProfileData>((ref) {
   final infoItems = [
     ProfileInfoItem(
       title: 'الاسم بالكامل',
-      value: displayName,
+      value: fullDisplayName,
       icon: Icons.person_outline_rounded,
     ),
     ProfileInfoItem(
@@ -275,10 +275,14 @@ final customerProfileDataProvider = Provider<CustomerProfileData>((ref) {
       icon: Icons.mail_outline_rounded,
     ),
     ProfileInfoItem(
-      title: 'العناوين المحفوظة',
-      value: 'إدارة عناوين التوصيل',
-      icon: Icons.location_on_outlined,
-      onTap: () => AppNav.toNamed(AppRoutes.addresses),
+      title: 'الجنس',
+      value: displayGender,
+      icon: Icons.wc_rounded,
+    ),
+    ProfileInfoItem(
+      title: 'تاريخ الميلاد',
+      value: displayDateOfBirth,
+      icon: Icons.cake_outlined,
     ),
   ];
 
@@ -359,8 +363,8 @@ class TwoFactorState {
 
 final twoFactorSettingsNotifierProvider =
     NotifierProvider<TwoFactorSettingsNotifier, TwoFactorState>(
-  TwoFactorSettingsNotifier.new,
-);
+      TwoFactorSettingsNotifier.new,
+    );
 
 class TwoFactorSettingsNotifier extends Notifier<TwoFactorState> {
   late final TwoFactorSettingsService _service;
@@ -401,7 +405,8 @@ class TwoFactorSettingsNotifier extends Notifier<TwoFactorState> {
         qrCodeUrl: res.qrCodeUrl ?? '',
         recoveryCodes: codes,
       );
-    } catch (_) {} finally {
+    } catch (_) {
+    } finally {
       state = state.copyWith(isLoading: false);
     }
   }
@@ -438,10 +443,7 @@ class TwoFactorSettingsNotifier extends Notifier<TwoFactorState> {
       await loadStatus();
     } catch (e) {
       AppNotifier.errorFrom(e);
-      state = state.copyWith(
-        hasError: true,
-        errorTicks: state.errorTicks + 1,
-      );
+      state = state.copyWith(hasError: true, errorTicks: state.errorTicks + 1);
     } finally {
       state = state.copyWith(isSubmitting: false);
     }

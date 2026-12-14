@@ -197,8 +197,8 @@ class OrdersNotifier extends Notifier<OrdersState> {
       final exists = state.orders.any((o) => o.id == order.id);
       final updatedList = exists
           ? state.orders
-              .map((o) => o.id == order.id ? updatedOrder : o)
-              .toList()
+                .map((o) => o.id == order.id ? updatedOrder : o)
+                .toList()
           : [updatedOrder, ...state.orders];
 
       state = state.copyWith(
@@ -209,9 +209,7 @@ class OrdersNotifier extends Notifier<OrdersState> {
       return details;
     } catch (e) {
       if (!ref.mounted) return null;
-      state = state.copyWith(
-        errorMessage: () => ApiErrorUtils.toMessage(e),
-      );
+      state = state.copyWith(errorMessage: () => ApiErrorUtils.toMessage(e));
       return null;
     }
   }
@@ -244,6 +242,8 @@ class OrdersNotifier extends Notifier<OrdersState> {
   Future<bool> reuploadReceipt(
     OrderModel order, {
     required String filePath,
+    void Function(int sent, int total)? onSendProgress,
+    VoidCallback? onSaving,
   }) async {
     final session = ref.read(authSessionProvider);
     if (!session.isAuthenticated || session.isGuest) return false;
@@ -252,7 +252,7 @@ class OrdersNotifier extends Notifier<OrdersState> {
     try {
       final uploadRes = await ref
           .read(paymentMethodsRepositoryProvider)
-          .uploadReceipt(filePath: filePath);
+          .uploadReceipt(filePath: filePath, onSendProgress: onSendProgress);
       if (!ref.mounted) return false;
       final currentSession = ref.read(authSessionProvider);
       if (!currentSession.isAuthenticated ||
@@ -261,27 +261,44 @@ class OrdersNotifier extends Notifier<OrdersState> {
         return false;
       }
 
+      onSaving?.call();
       final updated = await _repo.reuploadReceipt(
         order.apiOrderId,
         receiptUploadId: uploadRes.uploadId,
         receiptImageUrl: uploadRes.url,
       );
       if (!ref.mounted) return false;
+      final completedSession = ref.read(authSessionProvider);
+      if (!completedSession.isAuthenticated ||
+          completedSession.isGuest ||
+          completedSession.sessionGeneration != requestSessionGen) {
+        return false;
+      }
       _upsertOrder(order.id, updated);
       return true;
     } catch (e) {
       if (!ref.mounted) return false;
+      final current = ref.read(authSessionProvider);
+      if (!current.isAuthenticated ||
+          current.isGuest ||
+          current.sessionGeneration != requestSessionGen) {
+        return false;
+      }
       state = state.copyWith(errorMessage: () => ApiErrorUtils.toMessage(e));
       return false;
     }
   }
 
   void _upsertOrder(String existingId, OrderModel updated) {
-    final exists = state.orders.any((o) => o.id == existingId || o.id == updated.id);
+    final exists = state.orders.any(
+      (o) => o.id == existingId || o.id == updated.id,
+    );
     final updatedList = exists
         ? state.orders
-            .map((o) => (o.id == existingId || o.id == updated.id) ? updated : o)
-            .toList()
+              .map(
+                (o) => (o.id == existingId || o.id == updated.id) ? updated : o,
+              )
+              .toList()
         : [updated, ...state.orders];
 
     state = state.copyWith(
@@ -292,18 +309,12 @@ class OrdersNotifier extends Notifier<OrdersState> {
   }
 
   /// مزامنة حالة الطلبات مع حدود الجلسة (عزل تام لمنع تسريب طلبات مستخدم لآخر)
-  void syncWithSession({
-    required String? userId,
-    required int generation,
-  }) {
+  void syncWithSession({required String? userId, required int generation}) {
     _activeRequestId++;
     if (userId == null ||
         userId != state.activeUserId ||
         generation != state.sessionGeneration) {
-      state = OrdersState(
-        activeUserId: userId,
-        sessionGeneration: generation,
-      );
+      state = OrdersState(activeUserId: userId, sessionGeneration: generation);
       try {
         _repo.clearLocalCache();
       } catch (_) {}
@@ -321,8 +332,9 @@ class OrdersNotifier extends Notifier<OrdersState> {
 }
 
 /// موفر قائمة الطلبات المركزي المعتمد [ordersProvider]
-final ordersProvider =
-    NotifierProvider<OrdersNotifier, OrdersState>(OrdersNotifier.new);
+final ordersProvider = NotifierProvider<OrdersNotifier, OrdersState>(
+  OrdersNotifier.new,
+);
 
 /// موفر قائمة الطلبات المفلترة
 final filteredOrdersProvider = Provider<List<OrderModel>>((ref) {
@@ -333,4 +345,3 @@ final filteredOrdersProvider = Provider<List<OrderModel>>((ref) {
 final ordersCountProvider = Provider<int>((ref) {
   return ref.watch(ordersProvider).orders.length;
 });
-

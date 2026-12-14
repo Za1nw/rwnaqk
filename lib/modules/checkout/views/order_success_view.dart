@@ -74,7 +74,9 @@ class _OrderSuccessScreenState extends State<OrderSuccessScreen>
 
   void _goToHome() {
     try {
-      globalProviderContainer.read(mainNavigationProvider.notifier).changeTab(0);
+      globalProviderContainer
+          .read(mainNavigationProvider.notifier)
+          .changeTab(0);
     } catch (_) {}
     AppNav.offAllNamed(AppRoutes.main);
   }
@@ -146,10 +148,10 @@ class _OrderSuccessScreenState extends State<OrderSuccessScreen>
                         Icon(Icons.local_shipping_outlined, size: 20),
                         SizedBox(width: 8),
                         Text(
-                          'تتبع مسار الشحنة 📦',
+                          'تتبع مسار الشحنة',
                           style: TextStyle(
                             fontSize: 15,
-                            fontWeight: FontWeight.w900,
+                            fontWeight: FontWeight.w700,
                             fontFamily: 'Cairo',
                           ),
                         ),
@@ -186,10 +188,10 @@ class _OrderSuccessScreenState extends State<OrderSuccessScreen>
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          'متابعة التسوق والعودة للرئيسية 🛍️',
+                          'متابعة التسوق والعودة للرئيسية',
                           style: TextStyle(
                             fontSize: 13.5,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                             color: context.foreground,
                             fontFamily: 'Cairo',
                           ),
@@ -251,14 +253,13 @@ class _OrderSuccessScreenState extends State<OrderSuccessScreen>
                   child: Column(
                     children: [
                       Text(
-                        'تم استلام طلبك بنجاح! 🎉',
+                        'تم استلام طلبك بنجاح',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: context.foreground,
-                          fontWeight: FontWeight.w900,
+                          fontWeight: FontWeight.w800,
                           fontSize: 22,
                           fontFamily: 'Cairo',
-                          letterSpacing: -0.3,
                         ),
                       ),
                       const SizedBox(height: 6),
@@ -310,29 +311,35 @@ class _OrderSuccessScreenState extends State<OrderSuccessScreen>
                         ),
                       ),
                       const SizedBox(width: 6),
-                      Text(
+                      SelectableText(
                         orderId,
                         style: TextStyle(
                           color: isDark
                               ? BrandColors.gold
                               : BrandColors.burgundy,
                           fontSize: 14,
-                          fontWeight: FontWeight.w900,
+                          fontWeight: FontWeight.w800,
                           letterSpacing: 0.5,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                       const SizedBox(width: 8),
                       InkWell(
                         onTap: () => _copyOrderId(orderId),
                         borderRadius: BorderRadius.circular(6),
-                        child: Padding(
-                          padding: const EdgeInsets.all(4),
-                          child: Icon(
-                            Icons.copy_rounded,
-                            size: 15,
-                            color: isDark
-                                ? BrandColors.gold
-                                : BrandColors.burgundy,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            minWidth: 44,
+                            minHeight: 44,
+                          ),
+                          child: Center(
+                            child: Icon(
+                              Icons.copy_rounded,
+                              size: 15,
+                              color: isDark
+                                  ? BrandColors.gold
+                                  : BrandColors.burgundy,
+                            ),
                           ),
                         ),
                       ),
@@ -376,7 +383,7 @@ class _OrderSuccessScreenState extends State<OrderSuccessScreen>
                             'تفاصيل الفاتورة السريعة',
                             style: TextStyle(
                               color: context.foreground,
-                              fontWeight: FontWeight.w900,
+                              fontWeight: FontWeight.w800,
                               fontSize: 14,
                               fontFamily: 'Cairo',
                             ),
@@ -388,10 +395,11 @@ class _OrderSuccessScreenState extends State<OrderSuccessScreen>
                               vertical: 3,
                             ),
                             decoration: BoxDecoration(
-                              color: (isPendingCoordination
-                                      ? const Color(0xFFF59E0B)
-                                      : const Color(0xFF10B981))
-                                  .withValues(alpha: 0.15),
+                              color:
+                                  (isPendingCoordination
+                                          ? const Color(0xFFF59E0B)
+                                          : const Color(0xFF10B981))
+                                      .withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
@@ -477,7 +485,7 @@ class _OrderSuccessScreenState extends State<OrderSuccessScreen>
                         'ماذا يحدث بعد ذلك؟',
                         style: TextStyle(
                           color: context.foreground,
-                          fontWeight: FontWeight.w900,
+                          fontWeight: FontWeight.w800,
                           fontSize: 13.5,
                           fontFamily: 'Cairo',
                         ),
@@ -556,7 +564,7 @@ class _ReceiptRow extends StatelessWidget {
                   ? (isDark ? BrandColors.gold : BrandColors.burgundy)
                   : context.foreground,
               fontSize: isEmphasized ? 15 : 12.5,
-              fontWeight: isEmphasized ? FontWeight.w900 : FontWeight.w800,
+              fontWeight: isEmphasized ? FontWeight.w800 : FontWeight.w700,
               fontFamily: 'Cairo',
             ),
           ),
@@ -607,7 +615,7 @@ class _StepProgressTile extends StatelessWidget {
                 color: (isActive && isDark)
                     ? const Color(0xFF1E0A17)
                     : Colors.white,
-                fontWeight: FontWeight.w900,
+                fontWeight: FontWeight.w700,
                 fontSize: 11,
                 fontFamily: 'Cairo',
                 height: 1.0,

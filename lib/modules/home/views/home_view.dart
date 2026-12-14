@@ -91,7 +91,7 @@ class HomeScreen extends ConsumerWidget {
                     // 1. Prestigious Top Header (Brand, Location, Search, Actions)
                     ShopTopBar(
                       title: Tk.homeTitle.tr,
-                      searchHint: 'ابحث عن منتجات، ماركات، عطور...',
+                      searchHint: Tk.homeSearchProductsHint.tr,
                       controller: notifier.searchController,
                       onTapField: () {
                         ref.read(productSearchProvider.notifier).clearQuery();
@@ -103,13 +103,15 @@ class HomeScreen extends ConsumerWidget {
                             ref.watch(selectedAddressProvider) ??
                             ref.watch(defaultAddressProvider);
                         if (activeAddress == null || activeAddress.isEmpty) {
-                          return 'اختر عنوان التوصيل';
+                          return Tk.homeSelectDeliveryAddress.tr;
                         }
                         final addressSummary =
                             activeAddress.address.trim().isNotEmpty
                             ? activeAddress.address.trim()
                             : activeAddress.formatted.trim();
-                        return 'التوصيل إلى: $addressSummary';
+                        return Tk.homeDeliverTo.trParams({
+                          'address': addressSummary,
+                        });
                       }(),
                       onLocationTap: () => AppNav.toNamed(AppRoutes.addresses),
                       onNotifications: () =>

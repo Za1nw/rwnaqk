@@ -148,7 +148,6 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
             fontWeight: FontWeight.w900,
             fontSize: 22,
             fontFamily: 'Cairo',
-            letterSpacing: -0.2,
           ),
         ),
         const SizedBox(width: 8),

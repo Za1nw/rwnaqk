@@ -84,6 +84,7 @@ abstract class IAuthRepository {
     String? email,
     String? mobile,
     String? gender,
+    String? dateOfBirth,
     String? avatarFilePath,
   });
 

@@ -37,7 +37,7 @@ class AppEnv {
     return url;
   }
 
-   static String get baseUrl {
+  static String get baseUrl {
     final url = _safeGet('BASE_URL', 'http://192.168.8.138:8080');
     final uri = Uri.tryParse(url);
     final usesHttps =
@@ -76,6 +76,23 @@ class AppEnv {
 
   static int get defaultPageSize =>
       int.tryParse(_safeGet('DEFAULT_PAGE_SIZE', '15')) ?? 15;
+
+  static const int _defaultProductDetailsMaxStack = 5;
+
+  /// Maximum number of stacked Product Details screens allowed.
+  /// Falls back to [_defaultProductDetailsMaxStack] if missing or `< 1`.
+  static int get productDetailsMaxStack {
+    final parsed = int.tryParse(
+      _safeGet(
+        'PRODUCT_DETAILS_MAX_STACK',
+        '$_defaultProductDetailsMaxStack',
+      ).trim(),
+    );
+    if (parsed == null || parsed < 1) {
+      return _defaultProductDetailsMaxStack;
+    }
+    return parsed;
+  }
 
   // Support Contacts
   static String get supportWhatsapp =>

@@ -140,7 +140,10 @@ class MyApp extends ConsumerWidget {
       title: AppEnv.appName,
       debugShowCheckedModeBanner: false,
       initialRoute: initialRoute,
-      navigatorObservers: [FirebaseAnalyticsService.instance.observer],
+      navigatorObservers: [
+        FirebaseAnalyticsService.instance.observer,
+        AppNav.routeObserver,
+      ],
       onGenerateRoute: AppRouter.onGenerateRoute,
       theme: lightTheme,
       darkTheme: darkTheme,

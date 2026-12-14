@@ -6,6 +6,7 @@ import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
 import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:rwnaqk_frontend/core/utils/app_money_utils.dart';
+import 'package:rwnaqk_frontend/core/widgets/common/app_empty_state.dart';
 import 'package:rwnaqk_frontend/modules/cart/providers/cart_providers.dart';
 import 'package:rwnaqk_frontend/modules/catalog/providers/catalog_providers.dart';
 import 'package:rwnaqk_frontend/modules/catalog/widgets/product_details_header_card.dart';
@@ -42,50 +43,117 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
       _initialized = true;
       final args = ModalRoute.of(context)?.settings.arguments;
       HomeProductItem? item;
+      String extractedId = '';
       if (args is HomeProductItem) {
         item = args;
-        _productId = args.id;
+        extractedId = args.id.trim();
       } else if (args is Map) {
         if (args['item'] is HomeProductItem) {
           item = args['item'] as HomeProductItem;
-          _productId = item.id;
+          extractedId = item.id.trim();
         } else if (args['item'] is Map) {
           try {
             item = HomeProductItem.fromJson(
               Map<String, dynamic>.from(args['item'] as Map),
             );
-            _productId = item.id;
+            extractedId = item.id.trim();
           } catch (_) {
-            _productId = args['id']?.toString() ?? '1';
+            extractedId =
+                (args['id'] ?? args['productId'])?.toString().trim() ?? '';
           }
         } else if (args.containsKey('title') || args.containsKey('name')) {
           try {
             item = HomeProductItem.fromJson(Map<String, dynamic>.from(args));
-            _productId = item.id;
+            extractedId = item.id.trim();
           } catch (_) {
-            _productId = args['id']?.toString() ?? '1';
+            extractedId =
+                (args['id'] ?? args['productId'])?.toString().trim() ?? '';
           }
         } else {
-          _productId =
-              args['id']?.toString() ?? args['productId']?.toString() ?? '1';
+          extractedId =
+              (args['id'] ?? args['productId'])?.toString().trim() ?? '';
+        }
+        if (extractedId.isEmpty) {
+          extractedId =
+              (args['id'] ?? args['productId'])?.toString().trim() ?? '';
         }
       } else if (args is String) {
-        _productId = args;
-      } else {
-        _productId = '1';
+        extractedId = args.trim();
       }
-      _initialItem = item;
+      _productId = extractedId;
+      _initialItem = _productId.isNotEmpty ? item : null;
 
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        ref
-            .read(productDetailsFamily(_productId).notifier)
-            .loadProduct(initialItem: item, args: args);
-      });
+      if (_productId.isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          ref
+              .read(productDetailsFamily(_productId).notifier)
+              .loadProduct(initialItem: item, args: args);
+        });
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_productId.isEmpty) {
+      return Scaffold(
+        backgroundColor: context.background,
+        appBar: AppBar(
+          backgroundColor: context.background,
+          elevation: 0,
+          leading: IconButton(
+            icon: Icon(
+              Icons.arrow_back_ios_new_rounded,
+              size: 18,
+              color: context.foreground,
+            ),
+            onPressed: () => Navigator.maybePop(context),
+          ),
+          centerTitle: true,
+          title: Text(
+            Tk.commonNotFound.tr,
+            style: TextStyle(
+              color: context.foreground,
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const AppEmptyState(
+                  title: Tk.commonNotFound,
+                  subtitle: Tk.commonPleaseTryAgain,
+                  icon: Icons.inventory_2_outlined,
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: context.primary,
+                    foregroundColor: context.primaryForeground,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: () => Navigator.maybePop(context),
+                  icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                  label: Text(
+                    Tk.commonBack.tr,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     final state = ref.watch(productDetailsFamily(_productId));
     final notifier = ref.read(productDetailsFamily(_productId).notifier);
     final width = MediaQuery.of(context).size.width;
@@ -246,30 +314,30 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
 
                   const SizedBox(height: _sectionGap),
 
-                  // 5. Recommended Products (Just for you)
-                  Row(
-                    children: [
-                      Container(
-                        width: 4,
-                        height: 18,
-                        decoration: BoxDecoration(
-                          color: context.primary,
-                          borderRadius: BorderRadius.circular(4),
+                  // 5. Similar Products
+                  if (state.recommended.isNotEmpty) ...[
+                    Row(
+                      children: [
+                        Container(
+                          width: 4,
+                          height: 18,
+                          decoration: BoxDecoration(
+                            color: context.primary,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        Tk.homeJustForYou.tr,
-                        style: TextStyle(
-                          color: context.foreground,
-                          fontWeight: FontWeight.w900,
-                          fontSize: 16.5,
+                        const SizedBox(width: 8),
+                        Text(
+                          Tk.productDetailsSimilarProducts.tr,
+                          style: TextStyle(
+                            color: context.foreground,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 16.5,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: _innerGap),
-                  if (state.recommended.isNotEmpty)
+                      ],
+                    ),
+                    const SizedBox(height: _innerGap),
                     ProductGridSection(
                       items: state.recommended,
                       crossAxisCount: justCols,
@@ -286,7 +354,8 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                       ),
                       childAspectRatio: 1.0,
                     ),
-                  const SizedBox(height: _sectionGap),
+                    const SizedBox(height: _sectionGap),
+                  ],
                 ],
               ),
       ),
@@ -344,7 +413,7 @@ class _ProductDetailsAppBar extends ConsumerWidget
         style: TextStyle(
           color: context.foreground,
           fontSize: 16,
-          fontWeight: FontWeight.w900,
+          fontWeight: FontWeight.w800,
         ),
       ),
       actions: [
@@ -432,7 +501,7 @@ class _ProductDetailsAppBar extends ConsumerWidget
                       style: TextStyle(
                         color: context.primaryForeground,
                         fontSize: 9.5,
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w700,
                         height: 1.0,
                       ),
                     ),
@@ -559,7 +628,7 @@ class _BottomBar extends StatelessWidget {
                     color: isOutOfStock
                         ? context.mutedForeground
                         : context.primary,
-                    fontWeight: FontWeight.w900,
+                    fontWeight: FontWeight.w700,
                     fontSize: 13.5,
                   ),
                 ),
@@ -595,7 +664,7 @@ class _BottomBar extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontWeight: FontWeight.w900,
+                    fontWeight: FontWeight.w700,
                     fontSize: 14,
                   ),
                 ),

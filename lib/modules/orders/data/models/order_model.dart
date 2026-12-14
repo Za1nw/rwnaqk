@@ -13,6 +13,13 @@ class OrderModel {
   final String status;
   final String? paymentStatus;
   final String? paymentMethod;
+  final String? receiptStatus;
+  final String? receiptRejectionReason;
+
+  String? get effectiveReceiptStatus => details?.receiptStatus ?? receiptStatus;
+  String? get effectiveReceiptRejectionReason => details != null
+      ? details!.receiptRejectionReason
+      : receiptRejectionReason;
 
   /// Optional
   final String? addressLine;
@@ -31,6 +38,8 @@ class OrderModel {
     required this.status,
     this.paymentStatus,
     this.paymentMethod,
+    this.receiptStatus,
+    this.receiptRejectionReason,
     this.addressLine,
     this.deliveryName,
     this.deliveryPhone,
@@ -61,7 +70,9 @@ class OrderModel {
     }
 
     final hasDetailsPayload =
-        json['details'] is Map || json['items'] is List || json['timeline'] is List;
+        json['details'] is Map ||
+        json['items'] is List ||
+        json['timeline'] is List;
 
     return OrderModel(
       id: (json['id'] ?? json['order_code'] ?? '').toString(),
@@ -73,14 +84,17 @@ class OrderModel {
       itemsCount: json['items_count'] is int
           ? json['items_count'] as int
           : (json['order_items'] is List
-              ? (json['order_items'] as List).length
-              : 1),
+                ? (json['order_items'] as List).length
+                : 1),
       status: (json['delivery_status'] ?? json['status'] ?? 'order_placed')
           .toString(),
       paymentStatus: json['payment_status']?.toString(),
       paymentMethod: json['payment_method']?.toString(),
+      receiptStatus: json['receipt_status']?.toString(),
+      receiptRejectionReason: json['receipt_rejection_reason']?.toString(),
       addressLine:
-          json['address_line']?.toString() ?? json['shipping_address']?.toString(),
+          json['address_line']?.toString() ??
+          json['shipping_address']?.toString(),
       deliveryName: json['delivery_name']?.toString(),
       deliveryPhone: json['delivery_phone']?.toString(),
       details: hasDetailsPayload ? OrderDetailsModel.fromJson(json) : null,
@@ -99,6 +113,9 @@ class OrderModel {
       'status': status,
       if (paymentStatus != null) 'payment_status': paymentStatus,
       if (paymentMethod != null) 'payment_method': paymentMethod,
+      if (receiptStatus != null) 'receipt_status': receiptStatus,
+      if (receiptRejectionReason != null)
+        'receipt_rejection_reason': receiptRejectionReason,
       if (addressLine != null) 'address_line': addressLine,
       if (deliveryName != null) 'delivery_name': deliveryName,
       if (deliveryPhone != null) 'delivery_phone': deliveryPhone,
@@ -132,6 +149,10 @@ class OrderModel {
       status: status ?? this.status,
       paymentStatus: paymentStatus ?? this.paymentStatus,
       paymentMethod: paymentMethod ?? this.paymentMethod,
+      receiptStatus: details?.receiptStatus ?? receiptStatus,
+      receiptRejectionReason: details != null
+          ? details.receiptRejectionReason
+          : receiptRejectionReason,
       addressLine: addressLine ?? this.addressLine,
       deliveryName: deliveryName ?? this.deliveryName,
       deliveryPhone: deliveryPhone ?? this.deliveryPhone,

@@ -1,5 +1,8 @@
 const Map<String, String> enCommonUiTranslations = {
   'app.name': 'Rwnaqk',
+  'app.exit_confirm_title': 'Confirm Exit',
+  'app.exit_confirm_message': 'Are you sure you want to exit the app?',
+  'app.exit_confirm_action': 'Exit',
   'common.ok': 'OK',
   'common.done': 'Done',
   'common.saved': 'Saved',
@@ -21,7 +24,8 @@ const Map<String, String> enCommonUiTranslations = {
   'common.yes': 'Yes',
   'common.no': 'No',
   'common.mock_action': 'Demo action completed',
-  'common.something_went_wrong': 'Something went wrong',
+  'common.something_went_wrong':
+      'Unable to load data. Please check your connection and try again.',
   'common.please_try_again': 'Please try again.',
   'common.unexpected_error': 'An unexpected error happened. Please try again.',
   'common.network_error': 'No internet connection. Please check your network.',
@@ -42,6 +46,9 @@ const Map<String, String> enCommonUiTranslations = {
 
 const Map<String, String> arCommonUiTranslations = {
   'app.name': 'رونقك',
+  'app.exit_confirm_title': 'تأكيد الخروج',
+  'app.exit_confirm_message': 'هل أنت متأكد من أنك تريد الخروج من التطبيق؟',
+  'app.exit_confirm_action': 'خروج',
   'common.ok': 'تم',
   'common.done': 'تم',
   'common.saved': 'تم الحفظ',
@@ -63,7 +70,8 @@ const Map<String, String> arCommonUiTranslations = {
   'common.yes': 'نعم',
   'common.no': 'لا',
   'common.mock_action': 'تم تنفيذ العملية تجريبيًا',
-  'common.something_went_wrong': 'حدث خطأ ما',
+  'common.something_went_wrong':
+      'تعذر تحميل البيانات. يرجى التحقق من الاتصال والمحاولة مرة أخرى.',
   'common.please_try_again': 'يرجى المحاولة مرة أخرى.',
   'common.unexpected_error': 'حدث خطأ غير متوقع. حاول مرة أخرى.',
   'common.network_error': 'لا يوجد اتصال بالإنترنت. تحقق من الشبكة.',

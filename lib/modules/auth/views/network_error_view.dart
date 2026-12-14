@@ -91,10 +91,9 @@ class _NetworkErrorScreenState extends ConsumerState<NetworkErrorScreen>
     final sessionError = ref.watch(
       authSessionProvider.select((s) => s.errorMessage),
     );
-    final detailText =
-        (sessionError != null && sessionError.trim().isNotEmpty)
-            ? sessionError.trim()
-            : 'يبدو أن هناك مشكلة في الاتصال بالإنترنت أو أن خوادم رَوْنَقُك غير متاحة حالياً.\nيرجى التحقق من اتصالك والمحاولة مجدداً.';
+    final detailText = (sessionError != null && sessionError.trim().isNotEmpty)
+        ? sessionError.trim()
+        : 'يبدو أن هناك مشكلة في الاتصال بالإنترنت أو أن خوادم رَوْنَقُك غير متاحة حالياً.\nيرجى التحقق من اتصالك والمحاولة مجدداً.';
 
     return Scaffold(
       backgroundColor: context.background,
@@ -123,7 +122,6 @@ class _NetworkErrorScreenState extends ConsumerState<NetworkErrorScreen>
                         fontSize: 24,
                         fontWeight: FontWeight.w900,
                         color: context.foreground,
-                        letterSpacing: -0.3,
                       ),
                     ),
 

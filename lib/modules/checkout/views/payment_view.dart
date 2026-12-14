@@ -72,7 +72,10 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
             .setReceiptImage(File(picked.path));
       }
     } catch (e) {
-      AppToast.error('تعذر اختيار الصورة، يرجى المحاولة مجدداً.', title: 'خطأ');
+      AppToast.error(
+        Tk.cartPaymentPickReceiptError.tr,
+        title: Tk.commonError.tr,
+      );
     }
   }
 

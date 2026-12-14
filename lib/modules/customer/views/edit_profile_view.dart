@@ -27,11 +27,13 @@ class EditProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
-  late final TextEditingController _nameCtrl;
+  late final TextEditingController _firstNameCtrl;
+  late final TextEditingController _lastNameCtrl;
   late final TextEditingController _emailCtrl;
   late final TextEditingController _mobileCtrl;
 
   String? _selectedGender;
+  DateTime? _dateOfBirth;
   String _avatarPath = '';
   String _avatarUrl = '';
   bool _isUploadingAvatar = false;
@@ -40,28 +42,57 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
 
   final ImagePicker _picker = ImagePicker();
 
+  static String? _normalizeGender(String? raw) {
+    final value = raw?.trim().toLowerCase();
+    return switch (value) {
+      'male' || 'ذكر' => 'male',
+      'female' || 'أنثى' => 'female',
+      _ => null,
+    };
+  }
+
+  String? get _formattedDateOfBirth {
+    final dob = _dateOfBirth;
+    if (dob == null) return null;
+    final y = dob.year.toString().padLeft(4, '0');
+    final m = dob.month.toString().padLeft(2, '0');
+    final d = dob.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
   @override
   void initState() {
     super.initState();
     final customer = ref.read(currentCustomerProvider);
-    final initialName = (customer?.fullName?.isNotEmpty == true)
-        ? customer!.fullName!
-        : ((customer?.firstName?.isNotEmpty == true)
-              ? customer!.firstName!
-              : (customer?.displayName ?? ''));
+    var initialFirst = customer?.firstName?.trim() ?? '';
+    var initialLast = customer?.lastName?.trim() ?? '';
+    if (initialFirst.isEmpty &&
+        (customer?.fullName?.trim().isNotEmpty == true)) {
+      final parts = customer!.fullName!.trim().split(RegExp(r'\s+'));
+      initialFirst = parts.first;
+      if (initialLast.isEmpty && parts.length > 1) {
+        initialLast = parts.sublist(1).join(' ');
+      }
+    }
     final initialEmail = customer?.email ?? '';
     final initialMobile = customer?.mobile ?? '';
 
-    _nameCtrl = TextEditingController(text: initialName);
+    _firstNameCtrl = TextEditingController(text: initialFirst);
+    _lastNameCtrl = TextEditingController(text: initialLast);
     _emailCtrl = TextEditingController(text: initialEmail);
     _mobileCtrl = TextEditingController(text: initialMobile);
     _avatarUrl = customer?.avatarUrl ?? '';
-    _selectedGender = customer?.gender;
+    _selectedGender = _normalizeGender(customer?.gender);
+    final rawDob = customer?.dateOfBirth?.trim();
+    if (rawDob != null && rawDob.isNotEmpty) {
+      _dateOfBirth = DateTime.tryParse(rawDob);
+    }
   }
 
   @override
   void dispose() {
-    _nameCtrl.dispose();
+    _firstNameCtrl.dispose();
+    _lastNameCtrl.dispose();
     _emailCtrl.dispose();
     _mobileCtrl.dispose();
     super.dispose();
@@ -194,14 +225,41 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     }
   }
 
+  Future<void> _pickDateOfBirth() async {
+    if (_isBusy) return;
+    final now = DateTime.now();
+    final maxDate = DateTime(now.year, now.month, now.day - 1);
+    final initial = (_dateOfBirth != null && _dateOfBirth!.isBefore(maxDate))
+        ? _dateOfBirth!
+        : DateTime(now.year - 25, now.month, now.day);
+
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(1920, 1, 1),
+      lastDate: maxDate,
+      helpText: 'اختر تاريخ الميلاد',
+      cancelText: 'إلغاء',
+      confirmText: 'تأكيد',
+    );
+    if (picked != null && mounted) {
+      setState(() => _dateOfBirth = picked);
+    }
+  }
+
   Future<void> _save() async {
     if (_isBusy) return;
 
-    final name = _nameCtrl.text.trim();
+    final firstName = _firstNameCtrl.text.trim();
+    final lastName = _lastNameCtrl.text.trim();
+    final name = [
+      firstName,
+      lastName,
+    ].where((part) => part.isNotEmpty).join(' ');
     final email = _emailCtrl.text.trim();
     final mobile = _mobileCtrl.text.trim();
 
-    if (name.isEmpty || mobile.isEmpty) {
+    if (firstName.isEmpty || mobile.isEmpty) {
       AppToast.warning(Tk.profileEditFillAll.tr, title: Tk.commonError.tr);
       return;
     }
@@ -219,10 +277,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
           session.isAuthenticated && (session.token?.isNotEmpty == true);
 
       if (isRealAuth) {
-        final parts = name.split(' ');
-        final firstName = parts.first;
-        final lastName = parts.length > 1 ? parts.sublist(1).join(' ') : '';
-
         final authRepo = ref.read(authRepositoryProvider);
         final currentPhone =
             ref.read(currentCustomerProvider)?.phone ??
@@ -240,7 +294,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
           lastName: lastName,
           name: name,
           email: email,
-          gender: _selectedGender,
+          dateOfBirth: _formattedDateOfBirth,
           avatarFilePath: _avatarPath.isNotEmpty ? _avatarPath : null,
         );
         final refreshedCustomer = mobile == currentPhone
@@ -252,22 +306,22 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
           if (current == null) {
             return CustomerModel(
               id: 1,
-              firstName: name,
+              firstName: firstName,
+              lastName: lastName.isEmpty ? null : lastName,
               fullName: name,
               email: email,
               mobile: mobile,
               gender: _selectedGender,
+              dateOfBirth: _formattedDateOfBirth,
             );
           }
           return current.copyWith(
-            firstName: name.split(' ').first,
-            lastName: name.split(' ').length > 1
-                ? name.split(' ').sublist(1).join(' ')
-                : current.lastName,
+            firstName: firstName,
+            lastName: lastName.isEmpty ? current.lastName : lastName,
             fullName: name,
             email: email,
             mobile: mobile,
-            gender: _selectedGender ?? current.gender,
+            dateOfBirth: _formattedDateOfBirth ?? current.dateOfBirth,
           );
         });
       }
@@ -295,8 +349,12 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     }
   }
 
-  Widget _buildGenderSelector(BuildContext context, bool isDark) {
-    final selected = _selectedGender;
+  Widget _buildReadOnlyGender(BuildContext context, bool isDark) {
+    final label = switch (_selectedGender) {
+      'male' => 'ذكر',
+      'female' => 'أنثى',
+      _ => 'غير محدد',
+    };
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -316,154 +374,47 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
           ],
         ),
         const SizedBox(height: 8),
-        Row(
-          children: [
-            // ذكر
-            Expanded(
-              child: _buildGenderOptionTile(
-                context,
-                label: 'ذكر',
-                subtitle: 'Male',
-                icon: Icons.male_rounded,
-                isSelected: selected == 'male' || selected == 'ذكر',
-                isDark: isDark,
-                onTap: () {
-                  setState(() => _selectedGender = 'male');
-                },
-              ),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          decoration: BoxDecoration(
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.03)
+                : context.muted.withValues(alpha: 0.20),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: isDark ? AppColors.borderDark : AppColors.borderLight,
             ),
-            const SizedBox(width: 10),
-            // أنثى
-            Expanded(
-              child: _buildGenderOptionTile(
-                context,
-                label: 'أنثى',
-                subtitle: 'Female',
-                icon: Icons.female_rounded,
-                isSelected: selected == 'female' || selected == 'أنثى',
-                isDark: isDark,
-                onTap: () {
-                  setState(() => _selectedGender = 'female');
-                },
+          ),
+          child: Row(
+            children: [
+              Icon(
+                _selectedGender == 'female'
+                    ? Icons.female_rounded
+                    : Icons.male_rounded,
+                size: 18,
+                color: context.mutedForeground,
               ),
-            ),
-          ],
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  label,
+                  style: AppTextTheme.cairo(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: context.mutedForeground,
+                  ),
+                ),
+              ),
+              Icon(
+                Icons.lock_outline_rounded,
+                size: 16,
+                color: context.mutedForeground,
+              ),
+            ],
+          ),
         ),
       ],
-    );
-  }
-
-  Widget _buildGenderOptionTile(
-    BuildContext context, {
-    required String label,
-    required String subtitle,
-    required IconData icon,
-    required bool isSelected,
-    required bool isDark,
-    required VoidCallback onTap,
-  }) {
-    final activeColor = context.primary;
-    final borderColor = isSelected
-        ? activeColor
-        : (isDark ? AppColors.borderDark : AppColors.borderLight);
-
-    final bgColor = isSelected
-        ? activeColor.withValues(alpha: isDark ? 0.22 : 0.08)
-        : (isDark
-              ? Colors.white.withValues(alpha: 0.03)
-              : context.muted.withValues(alpha: 0.25));
-
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-        decoration: BoxDecoration(
-          color: bgColor,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: borderColor, width: isSelected ? 1.6 : 1.0),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: activeColor.withValues(alpha: isDark ? 0.35 : 0.12),
-                    blurRadius: 10,
-                    offset: const Offset(0, 3),
-                  ),
-                ]
-              : null,
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: isSelected
-                    ? activeColor.withValues(alpha: isDark ? 0.3 : 0.15)
-                    : (isDark
-                          ? Colors.white.withValues(alpha: 0.05)
-                          : Colors.white),
-                borderRadius: BorderRadius.circular(9),
-                border: Border.all(
-                  color: isSelected
-                      ? activeColor.withValues(alpha: 0.4)
-                      : (isDark ? AppColors.borderDark : AppColors.borderLight),
-                  width: 0.8,
-                ),
-              ),
-              child: Icon(
-                icon,
-                size: 19,
-                color: isSelected ? activeColor : context.mutedForeground,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    label,
-                    style: AppTextTheme.cairo(
-                      fontSize: 13,
-                      fontWeight: isSelected
-                          ? FontWeight.w800
-                          : FontWeight.w600,
-                      color: isSelected ? activeColor : context.foreground,
-                    ),
-                  ),
-                  Text(
-                    subtitle,
-                    style: AppTextTheme.cairo(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w500,
-                      color: isSelected
-                          ? activeColor.withValues(alpha: 0.8)
-                          : context.mutedForeground,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (isSelected)
-              Container(
-                width: 18,
-                height: 18,
-                decoration: BoxDecoration(
-                  color: activeColor,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.check_rounded,
-                  size: 12,
-                  color: context.primaryForeground,
-                ),
-              ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -606,7 +557,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                     // الصورة الشخصية القابلة للتعديل
                     const SizedBox(height: 10),
                     EditableAvatarBadge(
-                      name: _nameCtrl.text,
+                      name: '${_firstNameCtrl.text} ${_lastNameCtrl.text}'
+                          .trim(),
                       avatarPath: _avatarPath,
                       avatarUrl: _avatarUrl,
                       isUploading: _isUploadingAvatar,
@@ -619,11 +571,27 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                       title: 'البيانات الشخصية',
                       icon: Icons.person_outline_rounded,
                       children: [
-                        AppInputField(
-                          controller: _nameCtrl,
-                          label: Tk.profileEditName.tr,
-                          hint: Tk.profileEditNameHint.tr,
-                          textInputAction: TextInputAction.next,
+                        Row(
+                          children: [
+                            Expanded(
+                              child: AppInputField(
+                                controller: _firstNameCtrl,
+                                label: 'الاسم الأول',
+                                hint: 'مثال: أحمد',
+                                textInputAction: TextInputAction.next,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: AppInputField(
+                                controller: _lastNameCtrl,
+                                label: 'الاسم الأخير',
+                                hint: 'مثال: محمد',
+                                validator: (_) => null,
+                                textInputAction: TextInputAction.next,
+                              ),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 14),
                         AppInputField(
@@ -644,7 +612,12 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                           validator: AppValidators.yemenPhone,
                         ),
                         const SizedBox(height: 14),
-                        _buildGenderSelector(context, isDark),
+                        _DateOfBirthField(
+                          value: _formattedDateOfBirth,
+                          onTap: _pickDateOfBirth,
+                        ),
+                        const SizedBox(height: 14),
+                        _buildReadOnlyGender(context, isDark),
                       ],
                     ),
                   ],
@@ -718,6 +691,83 @@ class _FormCard extends StatelessWidget {
           ...children,
         ],
       ),
+    );
+  }
+}
+
+class _DateOfBirthField extends StatelessWidget {
+  final String? value;
+  final VoidCallback onTap;
+
+  const _DateOfBirthField({required this.value, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final hasValue = value != null && value!.isNotEmpty;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.cake_outlined, size: 16, color: context.mutedForeground),
+            const SizedBox(width: 6),
+            Text(
+              'تاريخ الميلاد',
+              style: AppTextTheme.cairo(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: context.foreground,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(14),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.03)
+                    : context.muted.withValues(alpha: 0.25),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: isDark ? AppColors.borderDark : AppColors.borderLight,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      hasValue ? value! : 'اختر تاريخ الميلاد',
+                      style: AppTextTheme.cairo(
+                        fontSize: 13.5,
+                        fontWeight: hasValue
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: hasValue
+                            ? context.foreground
+                            : context.mutedForeground,
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    Icons.calendar_today_outlined,
+                    size: 18,
+                    color: isDark ? BrandColors.gold : BrandColors.burgundy,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

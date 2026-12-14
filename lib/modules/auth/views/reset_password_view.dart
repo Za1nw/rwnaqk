@@ -149,7 +149,6 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen>
                           color: context.foreground,
                           fontSize: 25,
                           fontWeight: FontWeight.w900,
-                          letterSpacing: -0.5,
                         ),
                       ),
                       const SizedBox(height: 6),

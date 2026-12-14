@@ -95,7 +95,7 @@ class OrderCard extends StatelessWidget {
                               color: isDark
                                   ? Colors.white
                                   : const Color(0xFF1E0A17),
-                              fontWeight: FontWeight.w900,
+                              fontWeight: FontWeight.w800,
                               fontSize: 15,
                               fontFamily: 'Cairo',
                               letterSpacing: 0.2,
@@ -179,6 +179,58 @@ class OrderCard extends StatelessWidget {
                   const SizedBox(height: 10),
                 ],
 
+                if (order.effectiveReceiptStatus == 'rejected' ||
+                    order.effectiveReceiptStatus == 'awaiting_upload' ||
+                    order.effectiveReceiptStatus == 'pending_review') ...[
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color:
+                          (order.effectiveReceiptStatus == 'rejected'
+                                  ? Colors.red
+                                  : Colors.amber)
+                              .withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          order.effectiveReceiptStatus == 'rejected'
+                              ? Tk.ordersReceiptRejectedTitle.tr
+                              : order.effectiveReceiptStatus == 'pending_review'
+                              ? 'الإيصال قيد المراجعة'
+                              : Tk.ordersReceiptAwaitingTitle.tr,
+                          style: TextStyle(
+                            color: context.foreground,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        if (order.effectiveReceiptStatus == 'rejected' &&
+                            (order.effectiveReceiptRejectionReason
+                                    ?.trim()
+                                    .isNotEmpty ??
+                                false))
+                          Text(
+                            Tk.ordersReceiptRejectionReason.trParams({
+                              'reason': order.effectiveReceiptRejectionReason!,
+                            }),
+                          ),
+                        if (order.effectiveReceiptStatus != 'pending_review')
+                          TextButton.icon(
+                            onPressed: onTap,
+                            icon: const Icon(
+                              Icons.receipt_long_outlined,
+                              size: 18,
+                            ),
+                            label: const Text('مراجعة الإيصال'),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 // 3. Address Info (if available)
                 if ((address ?? '').trim().isNotEmpty) ...[
                   Row(
@@ -246,7 +298,7 @@ class OrderCard extends StatelessWidget {
                             color: isDark
                                 ? BrandColors.gold
                                 : BrandColors.burgundy,
-                            fontWeight: FontWeight.w900,
+                            fontWeight: FontWeight.w800,
                             fontSize: 15,
                             fontFamily: 'Cairo',
                           ),
@@ -415,7 +467,7 @@ class _OrderStatusBadge extends StatelessWidget {
             label,
             style: TextStyle(
               color: color,
-              fontWeight: FontWeight.w900,
+              fontWeight: FontWeight.w700,
               fontSize: 11,
               fontFamily: 'Cairo',
               height: 1.1,

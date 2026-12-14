@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +8,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
 import 'package:rwnaqk_frontend/core/constants/app_env.dart';
 import 'package:rwnaqk_frontend/core/theme/app_text_theme.dart';
+import 'package:rwnaqk_frontend/core/utils/app_validators.dart';
 import 'package:rwnaqk_frontend/core/widgets/app_button.dart';
 import 'package:rwnaqk_frontend/core/widgets/app_input_field.dart';
 import 'package:rwnaqk_frontend/core/widgets/app_select_field.dart';
@@ -91,41 +93,216 @@ class _CustomerAddressEditorScreenState
   // قاعدة بيانات بحث محلية فورية للأماكن والأحياء الأكثر طلباً في اليمن
   static const List<_PlaceSuggestion> _popularYemenPlaces = [
     // صنعاء
-    _PlaceSuggestion(title: 'شارع حدة', subtitle: 'صنعاء - حي حدة السكني والتجاري', lat: 15.3185, lng: 44.1950, governorateName: 'أمانة العاصمة', districtName: 'الوحدة'),
-    _PlaceSuggestion(title: 'ميدان السبعين', subtitle: 'صنعاء - السبعين وجامع الصالح', lat: 15.3280, lng: 44.2080, governorateName: 'أمانة العاصمة', districtName: 'السبعين'),
-    _PlaceSuggestion(title: 'شارع الستين الجنوبي', subtitle: 'صنعاء - فج عطان والستين', lat: 15.3350, lng: 44.1820, governorateName: 'أمانة العاصمة', districtName: 'الوحدة'),
-    _PlaceSuggestion(title: 'شارع الستين الشمالي', subtitle: 'صنعاء - شملان ومذبح', lat: 15.3850, lng: 44.1680, governorateName: 'أمانة العاصمة', districtName: 'معين'),
-    _PlaceSuggestion(title: 'شارع القاهرة', subtitle: 'صنعاء - حي النهضة وجامعة صنعاء الجديدة', lat: 15.3780, lng: 44.1880, governorateName: 'أمانة العاصمة', districtName: 'معين'),
-    _PlaceSuggestion(title: 'شارع عمان', subtitle: 'صنعاء - حي سنان والستين الغربي', lat: 15.3300, lng: 44.1880, governorateName: 'أمانة العاصمة', districtName: 'الوحدة'),
-    _PlaceSuggestion(title: 'ميدان التحرير', subtitle: 'صنعاء - التحرير وشارع القصر', lat: 15.3550, lng: 44.2070, governorateName: 'أمانة العاصمة', districtName: 'التحرير'),
-    _PlaceSuggestion(title: 'شارع الزبيري', subtitle: 'صنعاء - شارع الزبيري والمركز التجاري', lat: 15.3480, lng: 44.2010, governorateName: 'أمانة العاصمة', districtName: 'التحرير'),
-    _PlaceSuggestion(title: 'حي الصافية', subtitle: 'صنعاء - الصافية وجولة المرور', lat: 15.3370, lng: 44.2180, governorateName: 'أمانة العاصمة', districtName: 'الصافية'),
-    _PlaceSuggestion(title: 'الحصبة وجولة الساعة', subtitle: 'صنعاء - الحصبة وشارع المطار', lat: 15.3850, lng: 44.2020, governorateName: 'أمانة العاصمة', districtName: 'الثورة'),
-    _PlaceSuggestion(title: 'مدينة الروضة', subtitle: 'صنعاء - الروضة ومحيط المطار', lat: 15.4400, lng: 44.2100, governorateName: 'أمانة العاصمة', districtName: 'بني الحارث'),
-    
+    _PlaceSuggestion(
+      title: 'شارع حدة',
+      subtitle: 'صنعاء - حي حدة السكني والتجاري',
+      lat: 15.3185,
+      lng: 44.1950,
+      governorateName: 'أمانة العاصمة',
+      districtName: 'الوحدة',
+    ),
+    _PlaceSuggestion(
+      title: 'ميدان السبعين',
+      subtitle: 'صنعاء - السبعين وجامع الصالح',
+      lat: 15.3280,
+      lng: 44.2080,
+      governorateName: 'أمانة العاصمة',
+      districtName: 'السبعين',
+    ),
+    _PlaceSuggestion(
+      title: 'شارع الستين الجنوبي',
+      subtitle: 'صنعاء - فج عطان والستين',
+      lat: 15.3350,
+      lng: 44.1820,
+      governorateName: 'أمانة العاصمة',
+      districtName: 'الوحدة',
+    ),
+    _PlaceSuggestion(
+      title: 'شارع الستين الشمالي',
+      subtitle: 'صنعاء - شملان ومذبح',
+      lat: 15.3850,
+      lng: 44.1680,
+      governorateName: 'أمانة العاصمة',
+      districtName: 'معين',
+    ),
+    _PlaceSuggestion(
+      title: 'شارع القاهرة',
+      subtitle: 'صنعاء - حي النهضة وجامعة صنعاء الجديدة',
+      lat: 15.3780,
+      lng: 44.1880,
+      governorateName: 'أمانة العاصمة',
+      districtName: 'معين',
+    ),
+    _PlaceSuggestion(
+      title: 'شارع عمان',
+      subtitle: 'صنعاء - حي سنان والستين الغربي',
+      lat: 15.3300,
+      lng: 44.1880,
+      governorateName: 'أمانة العاصمة',
+      districtName: 'الوحدة',
+    ),
+    _PlaceSuggestion(
+      title: 'ميدان التحرير',
+      subtitle: 'صنعاء - التحرير وشارع القصر',
+      lat: 15.3550,
+      lng: 44.2070,
+      governorateName: 'أمانة العاصمة',
+      districtName: 'التحرير',
+    ),
+    _PlaceSuggestion(
+      title: 'شارع الزبيري',
+      subtitle: 'صنعاء - شارع الزبيري والمركز التجاري',
+      lat: 15.3480,
+      lng: 44.2010,
+      governorateName: 'أمانة العاصمة',
+      districtName: 'التحرير',
+    ),
+    _PlaceSuggestion(
+      title: 'حي الصافية',
+      subtitle: 'صنعاء - الصافية وجولة المرور',
+      lat: 15.3370,
+      lng: 44.2180,
+      governorateName: 'أمانة العاصمة',
+      districtName: 'الصافية',
+    ),
+    _PlaceSuggestion(
+      title: 'الحصبة وجولة الساعة',
+      subtitle: 'صنعاء - الحصبة وشارع المطار',
+      lat: 15.3850,
+      lng: 44.2020,
+      governorateName: 'أمانة العاصمة',
+      districtName: 'الثورة',
+    ),
+    _PlaceSuggestion(
+      title: 'مدينة الروضة',
+      subtitle: 'صنعاء - الروضة ومحيط المطار',
+      lat: 15.4400,
+      lng: 44.2100,
+      governorateName: 'أمانة العاصمة',
+      districtName: 'بني الحارث',
+    ),
+
     // عدن
-    _PlaceSuggestion(title: 'حي المنصورة', subtitle: 'عدن - جولة كالتكس وشارع الكثيري', lat: 12.8520, lng: 44.9850, governorateName: 'عدن', districtName: 'المنصورة'),
-    _PlaceSuggestion(title: 'الشيخ عثمان', subtitle: 'عدن - سوق الشيخ عثمان والشارع العام', lat: 12.8750, lng: 44.9980, governorateName: 'عدن', districtName: 'الشيخ عثمان'),
-    _PlaceSuggestion(title: 'خور مكسر', subtitle: 'عدن - كورنيش ساحل أبين والمطار', lat: 12.8120, lng: 45.0320, governorateName: 'عدن', districtName: 'خور مكسر'),
-    _PlaceSuggestion(title: 'مدينة كريتر', subtitle: 'عدن - سوق البلدة القديمة وقلعة صيرة', lat: 12.7790, lng: 45.0360, governorateName: 'عدن', districtName: 'صيرة'),
-    _PlaceSuggestion(title: 'حي المعلا', subtitle: 'عدن - الشارع المدرم وميناء المعلا', lat: 12.7950, lng: 44.9950, governorateName: 'عدن', districtName: 'المعلا'),
-    _PlaceSuggestion(title: 'مدينة إنماء السكنية', subtitle: 'عدن - الشعب وإنماء', lat: 12.8350, lng: 44.9450, governorateName: 'عدن', districtName: 'البريقة'),
+    _PlaceSuggestion(
+      title: 'حي المنصورة',
+      subtitle: 'عدن - جولة كالتكس وشارع الكثيري',
+      lat: 12.8520,
+      lng: 44.9850,
+      governorateName: 'عدن',
+      districtName: 'المنصورة',
+    ),
+    _PlaceSuggestion(
+      title: 'الشيخ عثمان',
+      subtitle: 'عدن - سوق الشيخ عثمان والشارع العام',
+      lat: 12.8750,
+      lng: 44.9980,
+      governorateName: 'عدن',
+      districtName: 'الشيخ عثمان',
+    ),
+    _PlaceSuggestion(
+      title: 'خور مكسر',
+      subtitle: 'عدن - كورنيش ساحل أبين والمطار',
+      lat: 12.8120,
+      lng: 45.0320,
+      governorateName: 'عدن',
+      districtName: 'خور مكسر',
+    ),
+    _PlaceSuggestion(
+      title: 'مدينة كريتر',
+      subtitle: 'عدن - سوق البلدة القديمة وقلعة صيرة',
+      lat: 12.7790,
+      lng: 45.0360,
+      governorateName: 'عدن',
+      districtName: 'صيرة',
+    ),
+    _PlaceSuggestion(
+      title: 'حي المعلا',
+      subtitle: 'عدن - الشارع المدرم وميناء المعلا',
+      lat: 12.7950,
+      lng: 44.9950,
+      governorateName: 'عدن',
+      districtName: 'المعلا',
+    ),
+    _PlaceSuggestion(
+      title: 'مدينة إنماء السكنية',
+      subtitle: 'عدن - الشعب وإنماء',
+      lat: 12.8350,
+      lng: 44.9450,
+      governorateName: 'عدن',
+      districtName: 'البريقة',
+    ),
 
     // تعز
-    _PlaceSuggestion(title: 'شارع جمال عبد الناصر', subtitle: 'تعز - وسط المدينة وشارع جمال', lat: 13.5780, lng: 44.0150, governorateName: 'تعز', districtName: 'المظفر'),
-    _PlaceSuggestion(title: 'منطقة الحوبان', subtitle: 'تعز - جولة الحوبان والمنطقة الصناعية', lat: 13.6250, lng: 44.0850, governorateName: 'تعز', districtName: 'التعزية'),
+    _PlaceSuggestion(
+      title: 'شارع جمال عبد الناصر',
+      subtitle: 'تعز - وسط المدينة وشارع جمال',
+      lat: 13.5780,
+      lng: 44.0150,
+      governorateName: 'تعز',
+      districtName: 'المظفر',
+    ),
+    _PlaceSuggestion(
+      title: 'منطقة الحوبان',
+      subtitle: 'تعز - جولة الحوبان والمنطقة الصناعية',
+      lat: 13.6250,
+      lng: 44.0850,
+      governorateName: 'تعز',
+      districtName: 'التعزية',
+    ),
 
     // الحديدة
-    _PlaceSuggestion(title: 'شارع صنعاء بالحديدة', subtitle: 'الحديدة - جولة المطاحن وشارع صنعاء', lat: 14.7920, lng: 42.9650, governorateName: 'الحديدة', districtName: 'الحوك'),
-    _PlaceSuggestion(title: 'الكورنيش الساحلي', subtitle: 'الحديدة - كورنيش الميناء', lat: 14.7980, lng: 42.9420, governorateName: 'الحديدة', districtName: 'الميناء'),
+    _PlaceSuggestion(
+      title: 'شارع صنعاء بالحديدة',
+      subtitle: 'الحديدة - جولة المطاحن وشارع صنعاء',
+      lat: 14.7920,
+      lng: 42.9650,
+      governorateName: 'الحديدة',
+      districtName: 'الحوك',
+    ),
+    _PlaceSuggestion(
+      title: 'الكورنيش الساحلي',
+      subtitle: 'الحديدة - كورنيش الميناء',
+      lat: 14.7980,
+      lng: 42.9420,
+      governorateName: 'الحديدة',
+      districtName: 'الميناء',
+    ),
 
     // إب
-    _PlaceSuggestion(title: 'حي الظهار والدائري', subtitle: 'إب - وسط المدينة والدائري الغربي', lat: 13.9780, lng: 44.1750, governorateName: 'إب', districtName: 'الظهار'),
-    _PlaceSuggestion(title: 'المشنة والمدينة القديمة', subtitle: 'إب - المشنة', lat: 13.9650, lng: 44.1950, governorateName: 'إب', districtName: 'المشنة'),
+    _PlaceSuggestion(
+      title: 'حي الظهار والدائري',
+      subtitle: 'إب - وسط المدينة والدائري الغربي',
+      lat: 13.9780,
+      lng: 44.1750,
+      governorateName: 'إب',
+      districtName: 'الظهار',
+    ),
+    _PlaceSuggestion(
+      title: 'المشنة والمدينة القديمة',
+      subtitle: 'إب - المشنة',
+      lat: 13.9650,
+      lng: 44.1950,
+      governorateName: 'إب',
+      districtName: 'المشنة',
+    ),
 
     // المكلا
-    _PlaceSuggestion(title: 'حي الديس', subtitle: 'حضرموت - المكلا الغربية والديس', lat: 14.5450, lng: 49.1350, governorateName: 'حضرموت', districtName: 'المكلا'),
-    _PlaceSuggestion(title: 'منطقة فوه السكنية', subtitle: 'حضرموت - فوه السكنية والكورنيش', lat: 14.5350, lng: 49.0950, governorateName: 'حضرموت', districtName: 'المكلا'),
+    _PlaceSuggestion(
+      title: 'حي الديس',
+      subtitle: 'حضرموت - المكلا الغربية والديس',
+      lat: 14.5450,
+      lng: 49.1350,
+      governorateName: 'حضرموت',
+      districtName: 'المكلا',
+    ),
+    _PlaceSuggestion(
+      title: 'منطقة فوه السكنية',
+      subtitle: 'حضرموت - فوه السكنية والكورنيش',
+      lat: 14.5350,
+      lng: 49.0950,
+      governorateName: 'حضرموت',
+      districtName: 'المكلا',
+    ),
   ];
 
   // أجهزة التحكم والحالة
@@ -254,8 +431,10 @@ class _CustomerAddressEditorScreenState
       final q = query.toLowerCase();
       return place.title.toLowerCase().contains(q) ||
           place.subtitle.toLowerCase().contains(q) ||
-          (place.governorateName != null && place.governorateName!.toLowerCase().contains(q)) ||
-          (place.districtName != null && place.districtName!.toLowerCase().contains(q));
+          (place.governorateName != null &&
+              place.governorateName!.toLowerCase().contains(q)) ||
+          (place.districtName != null &&
+              place.districtName!.toLowerCase().contains(q));
     }).toList();
 
     setState(() {
@@ -303,11 +482,12 @@ class _CustomerAddressEditorScreenState
           if (p == null) continue;
           final placeId = p['placeId'] as String?;
           final structured = p['structuredFormat'];
-          final mainText = structured?['mainText']?['text'] as String? ??
+          final mainText =
+              structured?['mainText']?['text'] as String? ??
               p['text']?['text'] as String? ??
               '';
-          final secondaryText = structured?['secondaryText']?['text'] as String? ??
-              'اليمن';
+          final secondaryText =
+              structured?['secondaryText']?['text'] as String? ?? 'اليمن';
 
           if (mainText.isNotEmpty) {
             remoteSuggestions.add(
@@ -501,7 +681,9 @@ class _CustomerAddressEditorScreenState
     );
 
     if (governorates.isNotEmpty) {
-      final matchedGov = governorates.where((g) => g.name.contains(cityName)).firstOrNull;
+      final matchedGov = governorates
+          .where((g) => g.name.contains(cityName))
+          .firstOrNull;
       if (matchedGov != null) {
         setState(() {
           _selectedGovernorate = matchedGov;
@@ -621,10 +803,26 @@ class _CustomerAddressEditorScreenState
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  _buildMapTypeOption('افتراضي', MapType.normal, Icons.map_rounded),
-                  _buildMapTypeOption('قمر صناعي', MapType.satellite, Icons.satellite_alt_rounded),
-                  _buildMapTypeOption('هجين', MapType.hybrid, Icons.layers_rounded),
-                  _buildMapTypeOption('تضاريس', MapType.terrain, Icons.terrain_rounded),
+                  _buildMapTypeOption(
+                    'افتراضي',
+                    MapType.normal,
+                    Icons.map_rounded,
+                  ),
+                  _buildMapTypeOption(
+                    'قمر صناعي',
+                    MapType.satellite,
+                    Icons.satellite_alt_rounded,
+                  ),
+                  _buildMapTypeOption(
+                    'هجين',
+                    MapType.hybrid,
+                    Icons.layers_rounded,
+                  ),
+                  _buildMapTypeOption(
+                    'تضاريس',
+                    MapType.terrain,
+                    Icons.terrain_rounded,
+                  ),
                 ],
               ),
             ],
@@ -650,7 +848,9 @@ class _CustomerAddressEditorScreenState
         decoration: BoxDecoration(
           color: isSelected
               ? AppColors.primary.withValues(alpha: 0.12)
-              : (isDark ? Colors.white.withValues(alpha: 0.05) : Colors.grey.withValues(alpha: 0.08)),
+              : (isDark
+                    ? Colors.white.withValues(alpha: 0.05)
+                    : Colors.grey.withValues(alpha: 0.08)),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: isSelected ? AppColors.primary : Colors.transparent,
@@ -663,7 +863,9 @@ class _CustomerAddressEditorScreenState
             Icon(
               icon,
               size: 24,
-              color: isSelected ? AppColors.primary : (isDark ? Colors.white70 : Colors.black54),
+              color: isSelected
+                  ? AppColors.primary
+                  : (isDark ? Colors.white70 : Colors.black54),
             ),
             const SizedBox(height: 6),
             Text(
@@ -671,7 +873,9 @@ class _CustomerAddressEditorScreenState
               style: AppTextTheme.cairo(
                 fontSize: 10.5,
                 fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                color: isSelected ? AppColors.primary : (isDark ? Colors.white70 : Colors.black87),
+                color: isSelected
+                    ? AppColors.primary
+                    : (isDark ? Colors.white70 : Colors.black87),
               ),
             ),
           ],
@@ -686,10 +890,7 @@ class _CustomerAddressEditorScreenState
       if (_isSheetMinimized) {
         setState(() => _isSheetMinimized = false);
       }
-      AppToast.warning(
-        'يرجى اختيار المحافظة',
-        title: 'بيانات ناقصة',
-      );
+      AppToast.warning('يرجى اختيار المحافظة', title: 'بيانات ناقصة');
       return;
     }
 
@@ -705,15 +906,25 @@ class _CustomerAddressEditorScreenState
       return;
     }
 
+    final phoneText = _phoneCtrl.text.trim();
+    if (phoneText.isNotEmpty) {
+      final phoneError = AppValidators.yemenPhone(phoneText);
+      if (phoneError != null) {
+        if (_isSheetMinimized) {
+          setState(() => _isSheetMinimized = false);
+        }
+        AppToast.warning(phoneError, title: 'رقم الهاتف غير صالح');
+        return;
+      }
+    }
+
     if (_isSubmitting) return;
     setState(() => _isSubmitting = true);
 
-    final govName = _selectedGovernorate?.name ??
-        widget.initialAddress?.city ??
-        'صنعاء';
-    final distName = _selectedDistrict?.name ??
-        widget.initialAddress?.postcode ??
-        '';
+    final govName =
+        _selectedGovernorate?.name ?? widget.initialAddress?.city ?? 'صنعاء';
+    final distName =
+        _selectedDistrict?.name ?? widget.initialAddress?.postcode ?? '';
 
     final createdAddress = ShippingAddress(
       id: widget.initialAddress?.id ?? '',
@@ -721,16 +932,15 @@ class _CustomerAddressEditorScreenState
       address: addressText,
       city: govName,
       postcode: distName,
-      governorateId: _selectedGovernorate?.id ?? widget.initialAddress?.governorateId,
+      governorateId:
+          _selectedGovernorate?.id ?? widget.initialAddress?.governorateId,
       districtId: null,
       latitude: _targetPosition.latitude,
       longitude: _targetPosition.longitude,
       contactName: _contactNameCtrl.text.trim().isNotEmpty
           ? _contactNameCtrl.text.trim()
           : null,
-      phone: _phoneCtrl.text.trim().isNotEmpty
-          ? _phoneCtrl.text.trim()
-          : null,
+      phone: phoneText.isNotEmpty ? phoneText : null,
       label: _selectedLabel,
       isDefault: _isDefault,
     );
@@ -765,7 +975,9 @@ class _CustomerAddressEditorScreenState
       error: (_, _) => const [],
     );
 
-    if (_selectedGovernorate == null && widget.initialAddress != null && governorates.isNotEmpty) {
+    if (_selectedGovernorate == null &&
+        widget.initialAddress != null &&
+        governorates.isNotEmpty) {
       final initGovId = widget.initialAddress!.governorateId;
       final initCity = widget.initialAddress!.city;
       _selectedGovernorate = governorates.where((g) {
@@ -782,7 +994,9 @@ class _CustomerAddressEditorScreenState
       error: (_, _) => const [],
     );
 
-    if (_selectedDistrict == null && widget.initialAddress != null && districts.isNotEmpty) {
+    if (_selectedDistrict == null &&
+        widget.initialAddress != null &&
+        districts.isNotEmpty) {
       final initDistId = widget.initialAddress!.districtId;
       final initPostcode = widget.initialAddress!.postcode;
       _selectedDistrict = districts.where((d) {
@@ -793,13 +1007,14 @@ class _CustomerAddressEditorScreenState
 
     // حساب الأبعاد المتجاوبة للمنطقة المرئية من الخريطة
     final double topAreaHeight = mediaQuery.padding.top + 88.0;
-    final double expandedSheetHeight = 330.0 + bottomSafeArea;
+    final double expandedSheetHeight = 405.0 + bottomSafeArea;
     final double bottomAreaHeight = _isSheetMinimized
         ? (76.0 + bottomSafeArea)
         : (expandedSheetHeight + (bottomInset > 0 ? bottomInset : 0.0));
 
     // حساب مركز الخريطة المرئي الحر (فوق الكرت وأسفل شريط البحث) حتى لا يُحجب الدبوس أبداً
-    final double visibleMapHeight = screenHeight - topAreaHeight - bottomAreaHeight;
+    final double visibleMapHeight =
+        screenHeight - topAreaHeight - bottomAreaHeight;
     final double pinCenterY = topAreaHeight + (visibleMapHeight / 2);
 
     return Scaffold(
@@ -824,9 +1039,7 @@ class _CustomerAddressEditorScreenState
               },
               onTap: (point) {
                 _targetPosition = point;
-                _mapController?.animateCamera(
-                  CameraUpdate.newLatLng(point),
-                );
+                _mapController?.animateCamera(CameraUpdate.newLatLng(point));
                 _onCameraIdle();
               },
               onCameraMoveStarted: _onCameraMoveStarted,
@@ -861,13 +1074,22 @@ class _CustomerAddressEditorScreenState
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
-                        color: _isCameraMoving ? const Color(0xFF1E293B) : AppColors.primary,
+                        color: _isCameraMoving
+                            ? const Color(0xFF1E293B)
+                            : AppColors.primary,
                         borderRadius: BorderRadius.circular(16),
                         boxShadow: [
                           BoxShadow(
-                            color: (_isCameraMoving ? Colors.black : AppColors.primary).withValues(alpha: 0.3),
+                            color:
+                                (_isCameraMoving
+                                        ? Colors.black
+                                        : AppColors.primary)
+                                    .withValues(alpha: 0.3),
                             blurRadius: 8,
                             offset: const Offset(0, 3),
                           ),
@@ -877,11 +1099,17 @@ class _CustomerAddressEditorScreenState
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           if (!_isCameraMoving) ...[
-                            const Icon(Icons.check_circle_rounded, size: 12, color: Colors.white),
+                            const Icon(
+                              Icons.check_circle_rounded,
+                              size: 12,
+                              color: Colors.white,
+                            ),
                             const SizedBox(width: 4),
                           ],
                           Text(
-                            _isCameraMoving ? 'حرّك لتثبيت الدبوس...' : 'موقع التوصيل',
+                            _isCameraMoving
+                                ? 'حرّك لتثبيت الدبوس...'
+                                : 'موقع التوصيل',
                             style: AppTextTheme.cairo(
                               fontSize: 10,
                               fontWeight: FontWeight.w700,
@@ -918,15 +1146,22 @@ class _CustomerAddressEditorScreenState
             right: 0,
             child: SafeArea(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 6,
+                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     // شريط البحث المودرن
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
-                        color: (isDark ? context.card : Colors.white).withValues(alpha: 0.98),
+                        color: (isDark ? context.card : Colors.white)
+                            .withValues(alpha: 0.98),
                         borderRadius: BorderRadius.circular(18),
                         boxShadow: [
                           BoxShadow(
@@ -943,7 +1178,10 @@ class _CustomerAddressEditorScreenState
                         children: [
                           // زر الرجوع
                           IconButton(
-                            icon: const Icon(Icons.arrow_forward_rounded, size: 20),
+                            icon: const Icon(
+                              Icons.arrow_forward_rounded,
+                              size: 20,
+                            ),
                             color: context.foreground,
                             tooltip: 'رجوع',
                             onPressed: () => Navigator.of(context).pop(),
@@ -986,7 +1224,10 @@ class _CustomerAddressEditorScreenState
                                 ),
                                 suffixIcon: _searchCtrl.text.isNotEmpty
                                     ? IconButton(
-                                        icon: const Icon(Icons.close_rounded, size: 17),
+                                        icon: const Icon(
+                                          Icons.close_rounded,
+                                          size: 17,
+                                        ),
                                         onPressed: () {
                                           _searchCtrl.clear();
                                           _searchFocusNode.unfocus();
@@ -1008,7 +1249,8 @@ class _CustomerAddressEditorScreenState
                           maxHeight: (screenHeight * 0.40).clamp(180.0, 280.0),
                         ),
                         decoration: BoxDecoration(
-                          color: (isDark ? context.card : Colors.white).withValues(alpha: 0.98),
+                          color: (isDark ? context.card : Colors.white)
+                              .withValues(alpha: 0.98),
                           borderRadius: BorderRadius.circular(16),
                           boxShadow: [
                             BoxShadow(
@@ -1039,13 +1281,20 @@ class _CustomerAddressEditorScreenState
                               leading: Container(
                                 padding: const EdgeInsets.all(6),
                                 decoration: BoxDecoration(
-                                  color: (isGpsAction ? const Color(0xFF10B981) : AppColors.primary)
-                                      .withValues(alpha: 0.12),
+                                  color:
+                                      (isGpsAction
+                                              ? const Color(0xFF10B981)
+                                              : AppColors.primary)
+                                          .withValues(alpha: 0.12),
                                   shape: BoxShape.circle,
                                 ),
                                 child: Icon(
-                                  isGpsAction ? Icons.my_location_rounded : Icons.location_on_rounded,
-                                  color: isGpsAction ? const Color(0xFF059669) : AppColors.primary,
+                                  isGpsAction
+                                      ? Icons.my_location_rounded
+                                      : Icons.location_on_rounded,
+                                  color: isGpsAction
+                                      ? const Color(0xFF059669)
+                                      : AppColors.primary,
                                   size: 16,
                                 ),
                               ),
@@ -1054,7 +1303,9 @@ class _CustomerAddressEditorScreenState
                                 style: AppTextTheme.cairo(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
-                                  color: isGpsAction ? const Color(0xFF059669) : context.foreground,
+                                  color: isGpsAction
+                                      ? const Color(0xFF059669)
+                                      : context.foreground,
                                 ),
                               ),
                               subtitle: Text(
@@ -1067,11 +1318,14 @@ class _CustomerAddressEditorScreenState
                                 ),
                               ),
                               trailing: Icon(
-                                isGpsAction ? Icons.gps_fixed_rounded : Icons.north_west_rounded,
+                                isGpsAction
+                                    ? Icons.gps_fixed_rounded
+                                    : Icons.north_west_rounded,
                                 size: 15,
                                 color: AppColors.textSecondaryLight,
                               ),
-                              onTap: () => _selectSearchPlace(place, governorates),
+                              onTap: () =>
+                                  _selectSearchPlace(place, governorates),
                             );
                           },
                         ),
@@ -1097,9 +1351,13 @@ class _CustomerAddressEditorScreenState
                                   size: 13,
                                   color: AppColors.primary,
                                 ),
-                                padding: const EdgeInsets.symmetric(horizontal: 4),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                ),
                                 visualDensity: VisualDensity.compact,
-                                backgroundColor: (isDark ? context.card : Colors.white).withValues(alpha: 0.94),
+                                backgroundColor:
+                                    (isDark ? context.card : Colors.white)
+                                        .withValues(alpha: 0.94),
                                 labelStyle: AppTextTheme.cairo(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w700,
@@ -1108,7 +1366,9 @@ class _CustomerAddressEditorScreenState
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(14),
                                   side: BorderSide(
-                                    color: context.border.withValues(alpha: 0.3),
+                                    color: context.border.withValues(
+                                      alpha: 0.3,
+                                    ),
                                   ),
                                 ),
                                 onPressed: () {
@@ -1169,7 +1429,9 @@ class _CustomerAddressEditorScreenState
                               buttonSize: 42,
                               isDark: isDark,
                               isLoading: _isLocating,
-                              onPressed: _isLocating ? null : _getCurrentLocation,
+                              onPressed: _isLocating
+                                  ? null
+                                  : _getCurrentLocation,
                               tooltip: 'موقعي الحالي',
                             ),
                           ],
@@ -1177,7 +1439,11 @@ class _CustomerAddressEditorScreenState
                         // الجهة اليمنى: كبسولة التكبير والتصغير (+ / -)
                         Container(
                           decoration: BoxDecoration(
-                            color: (isDark ? const Color(0xFF1E1E26) : Colors.white).withValues(alpha: 0.96),
+                            color:
+                                (isDark
+                                        ? const Color(0xFF1E1E26)
+                                        : Colors.white)
+                                    .withValues(alpha: 0.96),
                             borderRadius: BorderRadius.circular(14),
                             boxShadow: [
                               BoxShadow(
@@ -1187,7 +1453,8 @@ class _CustomerAddressEditorScreenState
                               ),
                             ],
                             border: Border.all(
-                              color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.08),
+                              color: (isDark ? Colors.white : Colors.black)
+                                  .withValues(alpha: 0.08),
                             ),
                           ),
                           child: Column(
@@ -1197,18 +1464,23 @@ class _CustomerAddressEditorScreenState
                                 icon: Icons.add_rounded,
                                 tooltip: 'تكبير الخريطة',
                                 isDark: isDark,
-                                onTap: () => _mapController?.animateCamera(CameraUpdate.zoomIn()),
+                                onTap: () => _mapController?.animateCamera(
+                                  CameraUpdate.zoomIn(),
+                                ),
                               ),
                               Container(
                                 width: 24,
                                 height: 1,
-                                color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.08),
+                                color: (isDark ? Colors.white : Colors.black)
+                                    .withValues(alpha: 0.08),
                               ),
                               _buildZoomButton(
                                 icon: Icons.remove_rounded,
                                 tooltip: 'تصغير الخريطة',
                                 isDark: isDark,
-                                onTap: () => _mapController?.animateCamera(CameraUpdate.zoomOut()),
+                                onTap: () => _mapController?.animateCamera(
+                                  CameraUpdate.zoomOut(),
+                                ),
                               ),
                             ],
                           ),
@@ -1249,7 +1521,9 @@ class _CustomerAddressEditorScreenState
       width: buttonSize,
       height: buttonSize,
       decoration: BoxDecoration(
-        color: (isDark ? const Color(0xFF1E1E26) : Colors.white).withValues(alpha: 0.96),
+        color: (isDark ? const Color(0xFF1E1E26) : Colors.white).withValues(
+          alpha: 0.96,
+        ),
         borderRadius: BorderRadius.circular(buttonSize / 2),
         boxShadow: [
           BoxShadow(
@@ -1277,11 +1551,7 @@ class _CustomerAddressEditorScreenState
                       color: AppColors.primary,
                     ),
                   )
-                : Icon(
-                    icon,
-                    size: iconSize,
-                    color: AppColors.primary,
-                  ),
+                : Icon(icon, size: iconSize, color: AppColors.primary),
           ),
         ),
       ),
@@ -1306,11 +1576,7 @@ class _CustomerAddressEditorScreenState
             width: 36,
             height: 34,
             alignment: Alignment.center,
-            child: Icon(
-              icon,
-              size: 19,
-              color: AppColors.primary,
-            ),
+            child: Icon(icon, size: 19, color: AppColors.primary),
           ),
         ),
       ),
@@ -1327,7 +1593,9 @@ class _CustomerAddressEditorScreenState
         decoration: BoxDecoration(
           color: _isDefault
               ? AppColors.primary.withValues(alpha: 0.08)
-              : (isDark ? Colors.white.withValues(alpha: 0.04) : Colors.black.withValues(alpha: 0.03)),
+              : (isDark
+                    ? Colors.white.withValues(alpha: 0.04)
+                    : Colors.black.withValues(alpha: 0.03)),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: _isDefault
@@ -1343,7 +1611,9 @@ class _CustomerAddressEditorScreenState
               decoration: BoxDecoration(
                 color: _isDefault
                     ? AppColors.primary
-                    : (isDark ? Colors.white12 : Colors.black.withValues(alpha: 0.06)),
+                    : (isDark
+                          ? Colors.white12
+                          : Colors.black.withValues(alpha: 0.06)),
                 shape: BoxShape.circle,
               ),
               child: Icon(
@@ -1363,7 +1633,9 @@ class _CustomerAddressEditorScreenState
                     style: AppTextTheme.cairo(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: _isDefault ? AppColors.primary : context.foreground,
+                      color: _isDefault
+                          ? AppColors.primary
+                          : context.foreground,
                     ),
                   ),
                   Text(
@@ -1389,12 +1661,16 @@ class _CustomerAddressEditorScreenState
                 borderRadius: BorderRadius.circular(13),
                 color: _isDefault
                     ? AppColors.primary
-                    : (isDark ? const Color(0xFF475569) : const Color(0xFFCBD5E1)),
+                    : (isDark
+                          ? const Color(0xFF475569)
+                          : const Color(0xFFCBD5E1)),
               ),
               child: AnimatedAlign(
                 duration: const Duration(milliseconds: 200),
                 curve: Curves.easeInOut,
-                alignment: _isDefault ? Alignment.centerLeft : Alignment.centerRight,
+                alignment: _isDefault
+                    ? Alignment.centerLeft
+                    : Alignment.centerRight,
                 child: Container(
                   width: 21,
                   height: 21,
@@ -1428,9 +1704,7 @@ class _CustomerAddressEditorScreenState
     setState(() => _isSheetMinimized = minimize);
     Future.delayed(const Duration(milliseconds: 280), () {
       if (mounted) {
-        _mapController?.animateCamera(
-          CameraUpdate.newLatLng(_targetPosition),
-        );
+        _mapController?.animateCamera(CameraUpdate.newLatLng(_targetPosition));
       }
     });
   }
@@ -1469,7 +1743,9 @@ class _CustomerAddressEditorScreenState
               height: 4,
               margin: const EdgeInsets.only(bottom: 8),
               decoration: BoxDecoration(
-                color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.2),
+                color: (isDark ? Colors.white : Colors.black).withValues(
+                  alpha: 0.2,
+                ),
                 borderRadius: BorderRadius.circular(4),
               ),
             ),
@@ -1519,7 +1795,10 @@ class _CustomerAddressEditorScreenState
                 const SizedBox(width: 8),
                 // زر التوسيع المصغر
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.primary,
                     borderRadius: BorderRadius.circular(12),
@@ -1575,152 +1854,187 @@ class _CustomerAddressEditorScreenState
       ),
       child: SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 8, 18, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // مقبض السحب (يدعم السحب للأسفل للتصغير السريع)
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _toggleSheet(true),
-                onVerticalDragEnd: (details) {
-                  if (details.primaryVelocity != null && details.primaryVelocity! > 0) {
-                    _toggleSheet(true);
-                  }
-                },
-                child: Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 8),
-                    decoration: BoxDecoration(
-                      color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(4),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.72,
+          ),
+          child: SingleChildScrollView(
+            physics: const ClampingScrollPhysics(),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // مقبض السحب (يدعم السحب للأسفل للتصغير السريع)
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _toggleSheet(true),
+                    onVerticalDragEnd: (details) {
+                      if (details.primaryVelocity != null &&
+                          details.primaryVelocity! > 0) {
+                        _toggleSheet(true);
+                      }
+                    },
+                    child: Center(
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 8),
+                        decoration: BoxDecoration(
+                          color: (isDark ? Colors.white : Colors.black)
+                              .withValues(alpha: 0.2),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
 
-              // الترويسة مع زر التصغير وشارة الموقع المحدد
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        isEditing ? 'تعديل عنوان التوصيل' : 'إضافة عنوان توصيل جديد',
-                        style: AppTextTheme.cairo(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: context.foreground,
-                        ),
-                      ),
-                      Text(
-                        'الموقع محدد بالدبوس، أدخل تفاصيل العنوان',
-                        style: AppTextTheme.cairo(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textSecondaryLight,
-                        ),
-                      ),
-                    ],
-                  ),
+                  // الترويسة مع زر التصغير وشارة الموقع المحدد
                   Row(
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF10B981).withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: const Color(0xFF10B981).withValues(alpha: 0.35),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.check_circle_rounded,
-                              size: 12,
-                              color: Color(0xFF059669),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            isEditing
+                                ? 'تعديل عنوان التوصيل'
+                                : 'إضافة عنوان توصيل جديد',
+                            style: AppTextTheme.cairo(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: context.foreground,
                             ),
-                            const SizedBox(width: 3),
-                            Text(
-                              'الموقع محدد',
-                              style: AppTextTheme.cairo(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                                color: const Color(0xFF059669),
+                          ),
+                          Text(
+                            'الموقع محدد بالدبوس، أدخل تفاصيل العنوان',
+                            style: AppTextTheme.cairo(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textSecondaryLight,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF10B981)
+                                  .withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: const Color(0xFF10B981)
+                                    .withValues(alpha: 0.35),
                               ),
                             ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      IconButton(
-                        icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 22),
-                        color: AppColors.textSecondaryLight,
-                        tooltip: 'تصغير لرؤية الخريطة كاملة',
-                        onPressed: () => _toggleSheet(true),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.check_circle_rounded,
+                                  size: 12,
+                                  color: Color(0xFF059669),
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  'الموقع محدد',
+                                  style: AppTextTheme.cairo(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: const Color(0xFF059669),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          IconButton(
+                            icon: const Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              size: 22,
+                            ),
+                            color: AppColors.textSecondaryLight,
+                            tooltip: 'تصغير لرؤية الخريطة كاملة',
+                            onPressed: () => _toggleSheet(true),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                ],
-              ),
 
-              const SizedBox(height: 10),
+                  const SizedBox(height: 10),
 
-              // 1. المحافظة والمديرية
-              Row(
-                children: [
-                  Expanded(
-                    child: AppSelectField<GeoLookupItem>(
-                      label: 'المحافظة',
-                      hint: 'اختر المحافظة',
-                      value: _selectedGovernorate,
-                      items: governorates,
-                      prefixIcon: Icons.location_city_rounded,
-                      itemLabel: (item) => item.name,
-                      onChanged: (val) {
-                        setState(() {
-                          _selectedGovernorate = val;
-                          _selectedDistrict = null;
-                        });
-                      },
-                    ),
+                  // 1. المحافظة والمديرية
+                  Row(
+                    children: [
+                      Expanded(
+                        child: AppSelectField<GeoLookupItem>(
+                          label: 'المحافظة',
+                          hint: 'اختر المحافظة',
+                          value: _selectedGovernorate,
+                          items: governorates,
+                          prefixIcon: Icons.location_city_rounded,
+                          itemLabel: (item) => item.name,
+                          onChanged: (val) {
+                            setState(() {
+                              _selectedGovernorate = val;
+                              _selectedDistrict = null;
+                            });
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+
+                  // 2. تفاصيل الشارع والحي
+                  AppInputField(
+                    controller: _addressCtrl,
+                    label: 'تفاصيل العنوان / الشارع',
+                    hint:
+                        'مثال: شارع الستين، عمارة النور، جوار بنك اليمن الدولي',
+                    prefixIcon: Icons.edit_road_rounded,
+                    maxLines: 2,
+                  ),
+
+                  const SizedBox(height: 10),
+
+                  // 3. رقم الهاتف الاختياري للتواصل عند الوصول
+                  AppInputField(
+                    controller: _phoneCtrl,
+                    label: 'رقم الهاتف للتواصل عند الوصول (اختياري)',
+                    hint: 'مثال: 777123456',
+                    prefixIcon: Icons.phone_outlined,
+                    keyboardType: TextInputType.phone,
+                    textInputAction: TextInputAction.done,
+                  ),
+
+                  const SizedBox(height: 10),
+
+                  // 4. تعيين كعنوان افتراضي رئيسي (تصميم عالي التباين وواضح تماماً)
+                  _buildDefaultAddressTile(context, isDark),
+
+                  const SizedBox(height: 12),
+
+                  // 5. زر حفظ واعتماد العنوان
+                  AppButton(
+                    text: isEditing
+                        ? 'تحديث العنوان'
+                        : 'حفظ واعتماد عنوان التوصيل',
+                    isLoading: _isSubmitting,
+                    icon: Icons.check_circle_rounded,
+                    onPressed: _submit,
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
-
-              // 2. تفاصيل الشارع والحي
-              AppInputField(
-                controller: _addressCtrl,
-                label: 'تفاصيل العنوان / الشارع',
-                hint: 'مثال: شارع الستين، عمارة النور، جوار بنك اليمن الدولي',
-                prefixIcon: Icons.edit_road_rounded,
-                maxLines: 2,
-              ),
-
-              const SizedBox(height: 10),
-
-              // 3. تعيين كعنوان افتراضي رئيسي (تصميم عالي التباين وواضح تماماً)
-              _buildDefaultAddressTile(context, isDark),
-
-              const SizedBox(height: 12),
-
-              // 4. زر حفظ واعتماد العنوان
-              AppButton(
-                text: isEditing ? 'تحديث العنوان' : 'حفظ واعتماد عنوان التوصيل',
-                isLoading: _isSubmitting,
-                icon: Icons.check_circle_rounded,
-                onPressed: _submit,
-              ),
-            ],
+            ),
           ),
         ),
       ),

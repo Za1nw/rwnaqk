@@ -58,131 +58,137 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       child: Scaffold(
         backgroundColor: context.background,
         body: SafeArea(
-        child: Column(
-          children: [
-            // Pinned clean search header
-            Container(
-              padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 12),
-              decoration: BoxDecoration(
-                color: context.background,
-                border: Border(
-                  bottom: BorderSide(
-                    color: context.border.withValues(alpha: 0.6),
+          child: Column(
+            children: [
+              // Pinned clean search header
+              Container(
+                padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 12),
+                decoration: BoxDecoration(
+                  color: context.background,
+                  border: Border(
+                    bottom: BorderSide(
+                      color: context.border.withValues(alpha: 0.6),
+                    ),
                   ),
                 ),
+                child: ShopTopBar(
+                  title: Tk.searchTitle.tr,
+                  searchHint: Tk.searchHint.tr,
+                  controller: _searchC,
+                  onChanged: notifier.onQueryChanged,
+                  onSubmitted: notifier.submitSearch,
+                  padding: EdgeInsets.zero,
+                ),
               ),
-              child: ShopTopBar(
-                title: Tk.searchTitle.tr,
-                searchHint: 'ابحث عن منتج، ماركة، أو فئة...',
-                controller: _searchC,
-                onChanged: notifier.onQueryChanged,
-                onSubmitted: notifier.submitSearch,
-                padding: EdgeInsets.zero,
-              ),
-            ),
 
-            // Scrollable body: live suggestions when typing, or editorial search home
-            Expanded(
-              child: trimmedQuery.isNotEmpty
-                  ? _LiveSuggestionsView(
-                      query: trimmedQuery,
-                      suggestions: suggestions,
-                      onSubmitQuery: () => notifier.submitSearch(trimmedQuery),
-                      onSelectSuggestion: _selectQuery,
-                      onFillSuggestion: (value) {
-                        _searchC.text = value;
-                        _searchC.selection = TextSelection.fromPosition(
-                          TextPosition(offset: value.length),
-                        );
-                        notifier.onQueryChanged(value);
-                      },
-                    )
-                  : SingleChildScrollView(
-                      physics: const BouncingScrollPhysics(),
-                      padding:
-                          const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 24),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // Recent Searches Card — hidden completely when history is empty
-                          if (searchState.history.isNotEmpty) ...[
-                            _SearchSectionCard(
-                              title: Tk.searchHistory.tr,
-                              icon: Icons.history_rounded,
-                              trailing: TextButton(
-                                onPressed: notifier.clearHistory,
-                                style: TextButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 4,
+              // Scrollable body: live suggestions when typing, or editorial search home
+              Expanded(
+                child: trimmedQuery.isNotEmpty
+                    ? _LiveSuggestionsView(
+                        query: trimmedQuery,
+                        suggestions: suggestions,
+                        onSubmitQuery: () =>
+                            notifier.submitSearch(trimmedQuery),
+                        onSelectSuggestion: _selectQuery,
+                        onFillSuggestion: (value) {
+                          _searchC.text = value;
+                          _searchC.selection = TextSelection.fromPosition(
+                            TextPosition(offset: value.length),
+                          );
+                          notifier.onQueryChanged(value);
+                        },
+                      )
+                    : SingleChildScrollView(
+                        physics: const BouncingScrollPhysics(),
+                        padding: const EdgeInsetsDirectional.fromSTEB(
+                          16,
+                          16,
+                          16,
+                          24,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Recent Searches Card — hidden completely when history is empty
+                            if (searchState.history.isNotEmpty) ...[
+                              _SearchSectionCard(
+                                title: Tk.searchHistory.tr,
+                                icon: Icons.history_rounded,
+                                trailing: TextButton(
+                                  onPressed: notifier.clearHistory,
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 4,
+                                    ),
+                                    minimumSize: const Size(0, 32),
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
                                   ),
-                                  minimumSize: const Size(0, 32),
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                ),
-                                child: Text(
-                                  'مسح الكل',
-                                  style: TextStyle(
-                                    color: context.primary,
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 12.5,
+                                  child: Text(
+                                    Tk.searchClearAll.tr,
+                                    style: TextStyle(
+                                      color: context.primary,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 12.5,
+                                    ),
                                   ),
                                 ),
+                                child: SearchChipGroup(
+                                  items: searchState.history,
+                                  variant: SearchChipVariant.history,
+                                  onTap: _selectQuery,
+                                  onRemove: notifier.removeHistoryItem,
+                                ),
                               ),
-                              child: SearchChipGroup(
-                                items: searchState.history,
-                                variant: SearchChipVariant.history,
-                                onTap: _selectQuery,
-                                onRemove: notifier.removeHistoryItem,
+                              const SizedBox(height: 16),
+                            ],
+
+                            // Dynamic Trending / Recommendations Card from backend
+                            if (searchState.recommendations.isNotEmpty) ...[
+                              _SearchSectionCard(
+                                title: Tk.searchRecommendations.tr,
+                                icon: Icons.trending_up_rounded,
+                                iconColor: context.primary,
+                                child: SearchChipGroup(
+                                  items: searchState.recommendations,
+                                  variant: SearchChipVariant.recommendation,
+                                  onTap: _selectQuery,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 16),
-                          ],
+                              const SizedBox(height: 22),
+                            ],
 
-                          // Dynamic Trending / Recommendations Card from backend
-                          if (searchState.recommendations.isNotEmpty) ...[
-                            _SearchSectionCard(
-                              title: Tk.searchRecommendations.tr,
-                              icon: Icons.trending_up_rounded,
-                              iconColor: context.primary,
-                              child: SearchChipGroup(
-                                items: searchState.recommendations,
-                                variant: SearchChipVariant.recommendation,
-                                onTap: _selectQuery,
+                            // Discover Products
+                            if (searchState.discover.isNotEmpty) ...[
+                              AppSectionHeader(title: Tk.searchDiscover.tr),
+                              const SizedBox(height: 12),
+                              LayoutBuilder(
+                                builder: (_, c) {
+                                  final w = c.maxWidth;
+                                  final cardW = AppBreakpoints.isCompact(w)
+                                      ? 155.0
+                                      : 170.0;
+                                  final listH = (cardW / 0.84) + 128.0;
+
+                                  return ProductHorizontalList(
+                                    items: searchState.discover,
+                                    itemWidth: cardW,
+                                    height: listH,
+                                    onTap: notifier.openProduct,
+                                  );
+                                },
                               ),
-                            ),
-                            const SizedBox(height: 22),
+                            ],
                           ],
-
-                          // Discover Products
-                          if (searchState.discover.isNotEmpty) ...[
-                            AppSectionHeader(title: Tk.searchDiscover.tr),
-                            const SizedBox(height: 12),
-                            LayoutBuilder(
-                              builder: (_, c) {
-                                final w = c.maxWidth;
-                                final cardW =
-                                    AppBreakpoints.isCompact(w) ? 155.0 : 170.0;
-                                final listH = (cardW / 0.84) + 128.0;
-
-                                return ProductHorizontalList(
-                                  items: searchState.discover,
-                                  itemWidth: cardW,
-                                  height: listH,
-                                  onTap: notifier.openProduct,
-                                );
-                              },
-                            ),
-                          ],
-                        ],
+                        ),
                       ),
-                    ),
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
   }
 }
 
@@ -216,11 +222,7 @@ class _SearchSectionCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(
-                icon,
-                size: 18,
-                color: iconColor ?? context.mutedForeground,
-              ),
+              Icon(icon, size: 18, color: iconColor ?? context.mutedForeground),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -265,12 +267,12 @@ class _LiveSuggestionsView extends StatelessWidget {
       padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 16, 24),
       children: [
         Material(
-          color: context.primary.withValues(alpha: context.isDark ? 0.16 : 0.08),
+          color: context.primary.withValues(
+            alpha: context.isDark ? 0.16 : 0.08,
+          ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
-            side: BorderSide(
-              color: context.primary.withValues(alpha: 0.25),
-            ),
+            side: BorderSide(color: context.primary.withValues(alpha: 0.25)),
           ),
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
@@ -283,7 +285,7 @@ class _LiveSuggestionsView extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'البحث عن "$query"',
+                      Tk.searchForQuery.trParams({'query': query}),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(

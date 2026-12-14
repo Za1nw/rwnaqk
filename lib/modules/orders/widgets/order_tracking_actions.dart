@@ -60,7 +60,7 @@ class OrderTrackingActions extends StatelessWidget {
         if (onViewDetails != null) ...[
           const SizedBox(height: 10),
           _ActionButton(
-            text: 'تفاصيل الفاتورة 📄',
+            text: 'تفاصيل الفاتورة',
             outlined: true,
             onTap: onViewDetails!,
           ),

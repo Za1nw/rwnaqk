@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
+import 'package:rwnaqk_frontend/core/constants/app_dimensions.dart';
 import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
 import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/core/services/auth/providers/auth_session_providers.dart';
@@ -99,7 +100,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(30),
+              borderRadius: BorderRadius.circular(AppDimensions.radius24),
               child: Material(
                 color: Colors.transparent,
                 child: Container(
@@ -107,7 +108,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     color: context.card.withValues(
                       alpha: context.isDark ? .76 : .86,
                     ),
-                    borderRadius: BorderRadius.circular(30),
+                    borderRadius: BorderRadius.circular(AppDimensions.radius24),
                     border: Border.all(
                       color: context.border.withValues(
                         alpha: context.isDark ? .30 : .50,
@@ -173,7 +174,6 @@ class _TopBar extends StatelessWidget {
                   color: context.foreground,
                   fontSize: 15,
                   fontWeight: FontWeight.w900,
-                  letterSpacing: .3,
                 ),
               ),
               Text(
@@ -347,7 +347,6 @@ class _OnboardingPage extends StatelessWidget {
                     fontWeight: FontWeight.w900,
                     color: context.foreground,
                     height: 1.10,
-                    letterSpacing: -0.4,
                   ),
                 ),
                 SizedBox(height: veryCompact ? 8 : 12),

@@ -24,6 +24,7 @@ class HomeProductItem {
   final String description;
   final String? material;
   final String brand;
+  final String? categoryId;
   final String sku;
   final String stockText;
   final int? stockQty;
@@ -54,6 +55,7 @@ class HomeProductItem {
     this.description = '',
     this.material,
     this.brand = '',
+    this.categoryId,
     this.sku = '',
     this.stockText = '',
     this.stockQty,
@@ -416,6 +418,23 @@ class HomeProductItem {
       brand: json['brand'] is Map
           ? (json['brand']['name'] ?? '').toString()
           : (json['brand'] ?? '').toString(),
+      categoryId: () {
+        final direct = json['category_id'] ?? json['categoryId'];
+        if (direct != null && direct.toString().trim().isNotEmpty) {
+          return direct.toString().trim();
+        }
+        final cats = json['categories'];
+        if (cats is List && cats.isNotEmpty) {
+          final first = cats.first;
+          if (first is Map && first['id'] != null) {
+            final idStr = first['id'].toString().trim();
+            if (idStr.isNotEmpty) return idStr;
+          } else if (first != null && first.toString().trim().isNotEmpty) {
+            return first.toString().trim();
+          }
+        }
+        return null;
+      }(),
       sku: (json['sku'] ?? '').toString(),
       stockText:
           (json['stockText'] ??

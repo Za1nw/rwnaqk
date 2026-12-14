@@ -1,3 +1,10 @@
+import 'dart:convert';
+
+import 'package:image_picker/image_picker.dart';
+import 'package:rwnaqk_frontend/core/network/api_exceptions.dart';
+import 'package:rwnaqk_frontend/modules/orders/widgets/order_card.dart';
+import 'package:rwnaqk_frontend/modules/orders/widgets/order_receipt_upload_sheet.dart';
+
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -41,6 +48,7 @@ class _StubPaymentMethodsRepository implements IPaymentMethodsRepository {
   int uploadCallCount = 0;
   String? lastUploadedPath;
   bool shouldThrowOnUpload = false;
+  Completer<ReceiptUploadResult>? pendingUpload;
 
   @override
   Future<PaymentMethodsPayload> fetchPaymentMethods({
@@ -58,8 +66,10 @@ class _StubPaymentMethodsRepository implements IPaymentMethodsRepository {
     uploadCallCount++;
     lastUploadedPath = filePath;
     if (shouldThrowOnUpload) {
-      throw Exception('فشل رفع ملف الإيصال');
+      throw const NetworkException(message: 'انقطع الاتصال أثناء رفع الإيصال');
     }
+    onSendProgress?.call(50, 100);
+    if (pendingUpload != null) return pendingUpload!.future;
     return const ReceiptUploadResult(
       uploadId: '01JTESTRECEIPTUPLOADID9999',
       url: 'https://cdn.example.com/receipts/new_receipt.jpg',
@@ -367,6 +377,118 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
+  testWidgets(
+    'receipt selection requires confirmation and preserves preview after upload failure',
+    (tester) async {
+      final order = OrderModel.fromJson(
+        _sampleLaravelDetailsJson(receiptStatus: 'rejected'),
+      );
+      final payment = _StubPaymentMethodsRepository()
+        ..pendingUpload = Completer<ReceiptUploadResult>();
+      await tester.pumpWidget(
+        _wrapWithRouter(
+          child: Scaffold(
+            body: OrderReceiptUploadSheet(
+              order: order,
+              pickImage: () async => XFile.fromData(
+                base64Decode(
+                  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
+                ),
+                path: 'receipt.png',
+                name: 'receipt.png',
+              ),
+            ),
+          ),
+          argument: order,
+          overrides: [
+            authSessionProvider.overrideWith(_TestAuthSessionNotifier.new),
+            ordersRepositoryProvider.overrideWithValue(
+              _FakeOrdersRepo(initialOrders: [order]),
+            ),
+            paymentMethodsRepositoryProvider.overrideWithValue(payment),
+          ],
+        ),
+      );
+      await tester.tap(find.text('اختيار صورة الإيصال'));
+      await tester.pumpAndSettle();
+      expect(find.text('receipt.png'), findsOneWidget);
+      expect(payment.uploadCallCount, 0);
+      await tester.tap(find.text('موافقة ورفع الإيصال'));
+      await tester.pump();
+      expect(payment.uploadCallCount, 1);
+      expect(find.text('جارٍ رفع الإيصال 50٪'), findsOneWidget);
+      expect(
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        isNull,
+      );
+      payment.pendingUpload!.completeError(
+        const NetworkException(message: 'انقطع الاتصال أثناء رفع الإيصال'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('انقطع الاتصال أثناء رفع الإيصال'), findsOneWidget);
+      expect(find.text('receipt.png'), findsOneWidget);
+      expect(find.text('إعادة محاولة الرفع'), findsOneWidget);
+      payment.pendingUpload = Completer<ReceiptUploadResult>();
+      await tester.tap(find.text('إعادة محاولة الرفع'));
+      await tester.pump();
+      expect(payment.uploadCallCount, 2);
+      payment.pendingUpload!.completeError(
+        const NetworkException(message: 'انقطع الاتصال أثناء رفع الإيصال'),
+      );
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets('list card shows receipt rejection without fetching details', (
+    tester,
+  ) async {
+    final order = OrderModel.fromJson({
+      'id': 'ORD-1',
+      'status': 'order_placed',
+      'total': 100,
+      'receipt_status': 'rejected',
+      'receipt_rejection_reason': 'الصورة غير واضحة',
+    });
+    expect(order.details, isNull);
+    await tester.pumpWidget(
+      _wrapWithRouter(
+        child: Scaffold(
+          body: OrderCard(order: order, onTap: () {}),
+        ),
+        overrides: [],
+        argument: order,
+      ),
+    );
+    expect(find.text('تم رفض إيصال التحويل'), findsOneWidget);
+    expect(find.text('سبب الرفض: الصورة غير واضحة'), findsOneWidget);
+  });
+
+  testWidgets('tracking shows rejection reason and upload action', (
+    tester,
+  ) async {
+    final order = OrderModel.fromJson(
+      _sampleLaravelDetailsJson(
+        receiptStatus: 'rejected',
+        rejectionReason: 'الصورة غير واضحة',
+      ),
+    );
+    await tester.pumpWidget(
+      _wrapWithRouter(
+        child: const OrderTrackingScreen(),
+        argument: order,
+        overrides: [
+          authSessionProvider.overrideWith(_TestAuthSessionNotifier.new),
+          ordersRepositoryProvider.overrideWithValue(
+            _FakeOrdersRepo(initialOrders: [order]),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('سبب الرفض: الصورة غير واضحة'), findsOneWidget);
+    expect(find.text('إعادة رفع الإيصال'), findsOneWidget);
+  });
+
   group('Phase 4 — Task 4.3 Orders Lifecycle Integration', () {
     test('1. AppOrderUtils unifies Laravel 9 statuses, legacy aliases, and canCancel rules', () {
       expect(AppOrderUtils.normalizeStatus('pending'), 'order_placed');
@@ -626,9 +748,18 @@ void main() {
         'order_placed',
       );
 
+      final progress = <int>[];
+      var saving = false;
       final reuploadOk = await container
           .read(ordersProvider.notifier)
-          .reuploadReceipt(initialOrder, filePath: '/tmp/receipt.jpg');
+          .reuploadReceipt(
+            initialOrder,
+            filePath: '/tmp/receipt.jpg',
+            onSendProgress: (sent, total) => progress.add(sent),
+            onSaving: () => saving = true,
+          );
+      expect(progress, [50]);
+      expect(saving, isTrue);
       expect(reuploadOk, isTrue);
       expect(stubPaymentRepo.uploadCallCount, 1);
       expect(fakeOrdersRepo.reuploadReceiptCallCount, 1);

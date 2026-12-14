@@ -6,9 +6,11 @@ import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/core/services/auth/providers/auth_session_providers.dart';
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:rwnaqk_frontend/core/utils/app_money_utils.dart';
+import 'package:rwnaqk_frontend/core/widgets/dialogs/app_confirm_dialog.dart';
 import 'package:rwnaqk_frontend/core/widgets/feedback/app_toast.dart';
 import 'package:rwnaqk_frontend/modules/home/providers/home_providers.dart';
 import 'package:rwnaqk_frontend/modules/cart/providers/cart_providers.dart';
+import 'package:rwnaqk_frontend/modules/cart/widgets/address_picker_sheet.dart';
 import 'package:rwnaqk_frontend/modules/cart/widgets/address_section.dart';
 import 'package:rwnaqk_frontend/modules/cart/widgets/cart_checkout_stepper.dart';
 import 'package:rwnaqk_frontend/modules/cart/widgets/cart_items_list.dart';
@@ -57,91 +59,18 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     super.dispose();
   }
 
-  void _confirmClearCart(BuildContext context, WidgetRef ref) {
-    final isDark = context.isDark;
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: isDark ? const Color(0xFF24111F) : Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: BorderSide(
-            color: isDark
-                ? BrandColors.gold.withValues(alpha: 0.20)
-                : const Color(0xFFEBE0E6),
-          ),
-        ),
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: const Color(0xFFEF4444).withValues(alpha: 0.12),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.delete_sweep_rounded,
-                color: Color(0xFFEF4444),
-                size: 24,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Text(
-              'تفريغ السلة',
-              style: TextStyle(
-                color: isDark ? Colors.white : const Color(0xFF1E0A17),
-                fontSize: 17,
-                fontWeight: FontWeight.w900,
-                fontFamily: 'Cairo',
-              ),
-            ),
-          ],
-        ),
-        content: Text(
-          'هل أنت متأكد من رغبتك في حذف جميع المنتجات من سلة التسوق؟',
-          style: TextStyle(
-            color: isDark ? Colors.white70 : const Color(0xFF6E5664),
-            fontSize: 13.5,
-            fontFamily: 'Cairo',
-            height: 1.4,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(
-              'إلغاء',
-              style: TextStyle(
-                color: isDark ? Colors.white60 : const Color(0xFF7E6674),
-                fontWeight: FontWeight.w700,
-                fontFamily: 'Cairo',
-              ),
-            ),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              ref.read(cartProvider.notifier).clearCart();
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFEF4444),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-              elevation: 0,
-            ),
-            child: const Text(
-              'نعم، تفريغ',
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                fontFamily: 'Cairo',
-              ),
-            ),
-          ),
-        ],
-      ),
+  Future<void> _confirmClearCart(WidgetRef ref) async {
+    final confirmed = await AppConfirmDialog.show(
+      title: Tk.cartClearTitle.tr,
+      message: Tk.cartClearMessage.tr,
+      confirmLabel: Tk.cartClearConfirm.tr,
+      cancelLabel: Tk.commonCancel.tr,
+      icon: Icons.delete_sweep_rounded,
+      isDestructive: true,
     );
+    if (confirmed == true) {
+      ref.read(cartProvider.notifier).clearCart();
+    }
   }
 
   @override
@@ -250,13 +179,17 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       double.infinity,
     );
     final selectedAddressId = int.tryParse(selectedAddress?.id.trim() ?? '');
-    final offerOption = quoteState.selectedDeliveryType;
+    final offerOption = quoteState.lowestOfferThresholdOption;
+    final effectiveDeliveryOptions = quoteState.effectiveDeliveryOptions;
     final showFreeShippingMeter =
-        quoteState.isValid &&
         !quoteState.isCustomCoordination &&
         offerOption != null &&
         offerOption.isOfferEligible &&
         (offerOption.offerMinGrossSubtotal ?? 0) > 0;
+    final showFreeShippingSkeleton =
+        !showFreeShippingMeter &&
+        quoteState.isLoading &&
+        !quoteState.isCustomCoordination;
 
     return Scaffold(
       backgroundColor: isDark
@@ -304,14 +237,19 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Free Shipping Progress Meter (يظهر فقط عند توفر حد من الخادم)
+                          // Free Shipping Progress Meter (يظهر فوراً من الكاش أو بمؤشر تحميل أثناء انتظار السيرفر)
                           if (showFreeShippingMeter) ...[
                             FreeShippingMeter(
-                              grossSubtotal: quoteState.grossSubtotal,
+                              netSubtotal: netSubtotal,
                               offerThreshold: offerOption.offerMinGrossSubtotal,
                               offerMessage: offerOption.offerMessage,
                               isOfferApplied: offerOption.offerApplied,
+                              deliveryOptions: effectiveDeliveryOptions,
+                              isRefreshing: quoteState.isLoading,
                             ),
+                            const SizedBox(height: 14),
+                          ] else if (showFreeShippingSkeleton) ...[
+                            const FreeShippingMeterSkeleton(),
                             const SizedBox(height: 14),
                           ],
 
@@ -482,44 +420,67 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                           const SizedBox(height: 16),
 
                           // Shipping Address Card (محدد تلقائياً على العنوان الافتراضي مع إمكانية التغيير)
-                          AddressSection(
-                            title: Tk.cartShippingAddress.tr,
-                            address: selectedAddress?.formatted ?? '',
-                            onEdit: () {
-                              if (selectedAddress == null ||
-                                  selectedAddress.isEmpty) {
-                                CustomerAddressEditorSheet.show(
-                                  context,
-                                  onSave: (newAddress) async {
-                                    try {
-                                      final created = await ref
-                                          .read(addressesProvider.notifier)
-                                          .addAddress(newAddress);
-                                      ref
-                                          .read(addressesProvider.notifier)
-                                          .selectAddress(created.id);
-                                      if (context.mounted) {
-                                        AppToast.success(
-                                          'تمت إضافة وتحديد عنوان التوصيل بنجاح',
-                                          title: 'عناوين التوصيل',
-                                        );
-                                      }
-                                      return true;
-                                    } catch (e) {
-                                      AppToast.error(
-                                        'فشل حفظ العنوان: $e',
-                                        title: 'عناوين التوصيل',
-                                      );
-                                      return false;
-                                    }
-                                  },
-                                );
-                              } else {
-                                AppNav.toNamed(AppRoutes.addresses);
-                              }
+                          Builder(
+                            builder: (context) {
+                              final accountPhone = ref
+                                  .watch(authSessionProvider)
+                                  .customer
+                                  ?.phone;
+                              final deliveryPhone = selectedAddress
+                                  ?.resolveDeliveryPhone(accountPhone);
+                              final phoneHint = selectedAddress == null
+                                  ? null
+                                  : (selectedAddress.hasDedicatedPhone
+                                        ? 'رقم العنوان'
+                                        : 'رقم التواصل');
+
+                              return AddressSection(
+                                title: Tk.cartShippingAddress.tr,
+                                address: selectedAddress?.formatted ?? '',
+                                contactPhone: deliveryPhone,
+                                contactPhoneHint: phoneHint,
+                                actionLabel: 'تغيير',
+                                onEdit: () {
+                                  if (selectedAddress == null ||
+                                      selectedAddress.isEmpty) {
+                                    CustomerAddressEditorSheet.show(
+                                      context,
+                                      onSave: (newAddress) async {
+                                        try {
+                                          final created = await ref
+                                              .read(addressesProvider.notifier)
+                                              .addAddress(newAddress);
+                                          ref
+                                              .read(addressesProvider.notifier)
+                                              .selectAddress(created.id);
+                                          if (context.mounted) {
+                                            AppToast.success(
+                                              'تمت إضافة وتحديد عنوان التوصيل بنجاح',
+                                              title: 'عناوين التوصيل',
+                                            );
+                                          }
+                                          return true;
+                                        } catch (e) {
+                                          AppToast.error(
+                                            'فشل حفظ العنوان: $e',
+                                            title: 'عناوين التوصيل',
+                                          );
+                                          return false;
+                                        }
+                                      },
+                                    );
+                                  } else {
+                                    AddressPickerSheet.show(
+                                      context,
+                                      ref,
+                                      accountPhone: accountPhone,
+                                    );
+                                  }
+                                },
+                                allowAddWhenEmpty: true,
+                                emptyHint: Tk.cartAddShippingDetails.tr,
+                              );
                             },
-                            allowAddWhenEmpty: true,
-                            emptyHint: Tk.cartAddShippingDetails.tr,
                           ),
 
                           const SizedBox(height: 14),
@@ -681,7 +642,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
           // Clear Cart action button
           if (!isEmpty)
             InkWell(
-              onTap: () => _confirmClearCart(context, ref),
+              onTap: () => _confirmClearCart(ref),
               borderRadius: BorderRadius.circular(10),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -1276,47 +1237,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Container(
-              width: 90,
-              height: 90,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  colors: isDark
-                      ? [
-                          BrandColors.gold.withValues(alpha: 0.20),
-                          const Color(0xFF24111F),
-                        ]
-                      : [
-                          BrandColors.burgundy.withValues(alpha: 0.12),
-                          const Color(0xFFF5EBF1),
-                        ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                border: Border.all(
-                  color: isDark
-                      ? BrandColors.gold.withValues(alpha: 0.3)
-                      : BrandColors.burgundy.withValues(alpha: 0.2),
-                  width: 1.5,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: (isDark ? BrandColors.gold : BrandColors.burgundy)
-                        .withValues(alpha: 0.18),
-                    blurRadius: 24,
-                    spreadRadius: 2,
-                  ),
-                ],
-              ),
-              child: Center(
-                child: Icon(
-                  Icons.shopping_bag_outlined,
-                  size: 42,
-                  color: isDark ? BrandColors.gold : BrandColors.burgundy,
-                ),
-              ),
-            ),
+            const _CartEmptyBadgeIcon(),
             const SizedBox(height: 20),
             Text(
               'تسجيل الدخول مطلوب',
@@ -1412,47 +1333,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             // Glowing shopping bag icon
-            Container(
-              width: 90,
-              height: 90,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  colors: isDark
-                      ? [
-                          BrandColors.gold.withValues(alpha: 0.20),
-                          const Color(0xFF24111F),
-                        ]
-                      : [
-                          BrandColors.burgundy.withValues(alpha: 0.12),
-                          const Color(0xFFF5EBF1),
-                        ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                border: Border.all(
-                  color: isDark
-                      ? BrandColors.gold.withValues(alpha: 0.3)
-                      : BrandColors.burgundy.withValues(alpha: 0.2),
-                  width: 1.5,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: (isDark ? BrandColors.gold : BrandColors.burgundy)
-                        .withValues(alpha: 0.18),
-                    blurRadius: 24,
-                    spreadRadius: 2,
-                  ),
-                ],
-              ),
-              child: Center(
-                child: Icon(
-                  Icons.shopping_bag_outlined,
-                  size: 42,
-                  color: isDark ? BrandColors.gold : BrandColors.burgundy,
-                ),
-              ),
-            ),
+            const _CartEmptyBadgeIcon(),
 
             const SizedBox(height: 20),
 
@@ -1542,6 +1423,51 @@ class _CartScreenState extends ConsumerState<CartScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _CartEmptyBadgeIcon extends StatelessWidget {
+  const _CartEmptyBadgeIcon();
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = context.isDark;
+    final accent = isDark ? BrandColors.gold : BrandColors.burgundy;
+
+    return Container(
+      width: 90,
+      height: 90,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          colors: isDark
+              ? [
+                  BrandColors.gold.withValues(alpha: 0.20),
+                  AppColors.surfaceDark,
+                ]
+              : [
+                  BrandColors.burgundy.withValues(alpha: 0.12),
+                  AppColors.surfaceVariant,
+                ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        border: Border.all(
+          color: accent.withValues(alpha: isDark ? 0.3 : 0.2),
+          width: 1.5,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: accent.withValues(alpha: 0.18),
+            blurRadius: 24,
+            spreadRadius: 2,
+          ),
+        ],
+      ),
+      child: Center(
+        child: Icon(Icons.shopping_bag_outlined, size: 42, color: accent),
       ),
     );
   }

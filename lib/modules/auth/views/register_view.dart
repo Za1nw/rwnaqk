@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -36,6 +38,20 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
 
   String _currentPassword = '';
   String _currentConfirm = '';
+  bool _handledInitialFocus = false;
+  final FocusNode _phoneFocusNode = FocusNode();
+
+  final Map<String, GlobalKey> _fieldKeys = {
+    'full_name': GlobalKey(),
+    'email': GlobalKey(),
+    'phone': GlobalKey(),
+    'gender': GlobalKey(),
+    'governorate': GlobalKey(),
+    'password': GlobalKey(),
+    'confirm_password': GlobalKey(),
+    'terms': GlobalKey(),
+  };
+  final Map<String, int> _shakeCounts = {};
 
   static String get _resolvedApiBaseUrl => AppEnv.apiBaseUrl;
 
@@ -95,9 +111,180 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_handledInitialFocus) return;
+    _handledInitialFocus = true;
+    final args = ModalRoute.of(context)?.settings.arguments;
+    if (args is Map && args['focusPhone'] == true) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final phoneCtx = _fieldKeys['phone']?.currentContext;
+        if (phoneCtx != null) {
+          Scrollable.ensureVisible(
+            phoneCtx,
+            duration: const Duration(milliseconds: 420),
+            curve: Curves.easeOutCubic,
+            alignment: 0.25,
+          );
+        }
+        _phoneFocusNode.requestFocus();
+      });
+    }
+  }
+
+  @override
   void dispose() {
+    _phoneFocusNode.dispose();
     _animController.dispose();
     super.dispose();
+  }
+
+  String? _validateFullName(String? v, RegisterFormState state) {
+    final serverErr =
+        state.fieldErrors['first_name'] ??
+        state.fieldErrors['last_name'] ??
+        state.fieldErrors['name'];
+    if (serverErr != null) return serverErr;
+    final requiredError = AppValidators.required(v, 'يرجى إدخال الاسم الكامل');
+    if (requiredError != null) return requiredError;
+    final parts = (v ?? '')
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (parts.length < 3) {
+      return 'يرجى إدخال الاسم الثلاثي على الأقل (الاسم، الأب، اللقب)';
+    }
+    return null;
+  }
+
+  String? _validateEmail(String? v, RegisterFormState state) {
+    final serverErr = state.fieldErrors['email'];
+    if (serverErr != null) return serverErr;
+    if ((v ?? '').trim().isEmpty) return null;
+    return AppValidators.email(v, invalidMsg: Tk.registerEmailInvalid.tr);
+  }
+
+  String? _validatePhone(String? v, RegisterFormState state) {
+    final serverErr = state.fieldErrors['phone'] ?? state.fieldErrors['mobile'];
+    if (serverErr != null) return serverErr;
+    return AppValidators.phone(v);
+  }
+
+  String? _validateGender(RegisterFormState state) {
+    final serverErr = state.fieldErrors['gender'];
+    if (serverErr != null) return serverErr;
+    if (state.selectedGender == null || state.selectedGender!.trim().isEmpty) {
+      return 'يرجى تحديد الجنس (ذكر أو أنثى)';
+    }
+    return null;
+  }
+
+  String? _validateGovernorate(String? v, RegisterFormState state) {
+    final serverErr = state.fieldErrors['governorate'];
+    if (serverErr != null) return serverErr;
+    return AppValidators.requiredSelection(
+      v,
+      Tk.registerGovernorateRequired.tr,
+    );
+  }
+
+  String? _validatePassword(String? v, RegisterFormState state) {
+    final serverErr = state.fieldErrors['password'];
+    if (serverErr != null) return serverErr;
+    return AppValidators.password(
+      v,
+      requiredMsg: Tk.registerPasswordRequired.tr,
+      shortMsg: Tk.registerPasswordShort.tr,
+      minLength: 6,
+    );
+  }
+
+  String? _validateConfirmPassword(
+    String? v,
+    String password,
+    RegisterFormState state,
+  ) {
+    final serverErr = state.fieldErrors['password_confirmation'];
+    if (serverErr != null) return serverErr;
+    return AppValidators.confirmPassword(
+      v,
+      password,
+      requiredMsg: Tk.registerConfirmPasswordRequired.tr,
+      mismatchMsg: Tk.registerPasswordMismatch.tr,
+    );
+  }
+
+  List<String> _findInvalidFieldIds(
+    RegisterFormState state,
+    RegisterFormNotifier notifier,
+  ) {
+    final invalid = <String>[];
+    if (_validateFullName(notifier.fullNameController.text, state) != null) {
+      invalid.add('full_name');
+    }
+    if (_validateEmail(notifier.emailController.text, state) != null) {
+      invalid.add('email');
+    }
+    if (_validatePhone(notifier.phoneController.text, state) != null) {
+      invalid.add('phone');
+    }
+    if (_validateGender(state) != null) {
+      invalid.add('gender');
+    }
+    if (_validateGovernorate(state.selectedGovernorate, state) != null) {
+      invalid.add('governorate');
+    }
+    if (_validatePassword(notifier.passwordController.text, state) != null) {
+      invalid.add('password');
+    }
+    if (_validateConfirmPassword(
+          notifier.confirmPasswordController.text,
+          notifier.passwordController.text,
+          state,
+        ) !=
+        null) {
+      invalid.add('confirm_password');
+    }
+    if (!state.isAgree ||
+        state.fieldErrors['terms_accepted'] != null ||
+        state.fieldErrors['privacy_policy_accepted'] != null) {
+      invalid.add('terms');
+    }
+    return invalid;
+  }
+
+  void _focusAndShakeErrors(List<String> invalidIds) {
+    if (invalidIds.isEmpty || !mounted) return;
+    setState(() {
+      for (final id in invalidIds) {
+        _shakeCounts[id] = (_shakeCounts[id] ?? 0) + 1;
+      }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final targetCtx = _fieldKeys[invalidIds.first]?.currentContext;
+      if (targetCtx != null) {
+        Scrollable.ensureVisible(
+          targetCtx,
+          duration: const Duration(milliseconds: 450),
+          curve: Curves.easeOutCubic,
+          alignment: 0.18,
+        );
+      }
+    });
+  }
+
+  Future<void> _handleSubmit(RegisterFormNotifier notifier) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    await notifier.register(key: _formKey);
+    if (!mounted) return;
+    final currentState = ref.read(registerFormProvider);
+    final invalidIds = _findInvalidFieldIds(currentState, notifier);
+    if (invalidIds.isNotEmpty) {
+      _focusAndShakeErrors(invalidIds);
+    }
   }
 
   int _calculateStrength(String password) {
@@ -145,6 +332,17 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
     final state = ref.watch(registerFormProvider);
     final notifier = ref.read(registerFormProvider.notifier);
     final isDark = context.isDark;
+
+    ref.listen<RegisterFormState>(registerFormProvider, (prev, next) {
+      if (next.fieldErrors.isNotEmpty &&
+          !mapEquals(prev?.fieldErrors, next.fieldErrors)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          final invalidIds = _findInvalidFieldIds(next, notifier);
+          _focusAndShakeErrors(invalidIds);
+        });
+      }
+    });
 
     final password = _currentPassword.isNotEmpty
         ? _currentPassword
@@ -212,7 +410,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                         fontSize: 27,
                         fontWeight: FontWeight.w900,
                         color: context.foreground,
-                        letterSpacing: -0.4,
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -251,119 +448,84 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                 ),
                                 const SizedBox(height: 16),
 
-                                // الاسم الأول واسم العائلة (بعرض كامل لوضوح الاسم الثلاثي)
-                                AppInputField(
-                                  controller: notifier.firstNameController,
-                                  label: Tk.registerFirstNameLabel.tr,
-                                  hint: Tk.registerFirstNameHint.tr,
-                                  prefixIcon: Icons.person_outline_rounded,
-                                  textInputAction: TextInputAction.next,
-                                  validator: (v) {
-                                    final serverErr =
-                                        state.fieldErrors['first_name'];
-                                    if (serverErr != null) return serverErr;
-                                    return AppValidators.required(
-                                      v,
-                                      Tk.registerFirstNameRequired.tr,
-                                    );
-                                  },
-                                ),
-                                const SizedBox(height: 12),
-                                AppInputField(
-                                  controller: notifier.lastNameController,
-                                  label: Tk.registerLastNameLabel.tr,
-                                  hint: Tk.registerLastNameHint.tr,
-                                  prefixIcon: Icons.badge_outlined,
-                                  textInputAction: TextInputAction.next,
-                                  validator: (v) {
-                                    final serverErr =
-                                        state.fieldErrors['last_name'];
-                                    if (serverErr != null) return serverErr;
-                                    final requiredError =
-                                        AppValidators.required(
-                                          v,
-                                          Tk.registerLastNameRequired.tr,
-                                        );
-                                    if (requiredError != null) {
-                                      return requiredError;
-                                    }
-                                    final combined =
-                                        '${notifier.firstNameController.text.trim()} ${(v ?? '').trim()}'
-                                            .trim();
-                                    final parts = combined
-                                        .split(RegExp(r'\s+'))
-                                        .where((e) => e.isNotEmpty)
-                                        .toList();
-                                    if (parts.length < 3) {
-                                      return 'يرجى إدخال الاسم الثلاثي على الأقل';
-                                    }
-                                    return null;
-                                  },
+                                // الاسم الكامل (حقل واحد مع تلميح واضح للاسم الثلاثي)
+                                _ShakeableField(
+                                  key: _fieldKeys['full_name'],
+                                  shakeCount: _shakeCounts['full_name'] ?? 0,
+                                  child: AppInputField(
+                                    controller: notifier.fullNameController,
+                                    label: 'الاسم الكامل',
+                                    hint: 'مثال: أحمد محمد علي (الاسم، اسم الأب، اللقب)',
+                                    prefixIcon: Icons.person_outline_rounded,
+                                    textInputAction: TextInputAction.next,
+                                    validator: (v) =>
+                                        _validateFullName(v, state),
+                                  ),
                                 ),
                                 const SizedBox(height: 12),
 
                                 // البريد الإلكتروني اختياري، ولا يستخدم للتحقق أو الدخول
-                                AppInputField(
-                                  controller: notifier.emailController,
-                                  label: Tk.registerEmailLabel.tr,
-                                  hint: Tk.registerEmailHint.tr,
-                                  prefixIcon: Icons.alternate_email_rounded,
-                                  keyboardType: TextInputType.emailAddress,
-                                  textInputAction: TextInputAction.next,
-                                  validator: (v) {
-                                    final serverErr =
-                                        state.fieldErrors['email'];
-                                    if (serverErr != null) return serverErr;
-                                    if ((v ?? '').trim().isEmpty) return null;
-                                    return AppValidators.email(
-                                      v,
-                                      invalidMsg: Tk.registerEmailInvalid.tr,
-                                    );
-                                  },
+                                _ShakeableField(
+                                  key: _fieldKeys['email'],
+                                  shakeCount: _shakeCounts['email'] ?? 0,
+                                  child: AppInputField(
+                                    controller: notifier.emailController,
+                                    label: Tk.registerEmailLabel.tr,
+                                    hint: Tk.registerEmailHint.tr,
+                                    prefixIcon: Icons.alternate_email_rounded,
+                                    keyboardType: TextInputType.emailAddress,
+                                    textInputAction: TextInputAction.next,
+                                    validator: (v) => _validateEmail(v, state),
+                                  ),
                                 ),
                                 const SizedBox(height: 12),
 
                                 // رقم الهاتف
-                                AppInputField(
-                                  controller: notifier.phoneController,
-                                  label: Tk.registerPhoneLabel.tr,
-                                  hint: '77xxxxxxx',
-                                  prefixIcon: Icons.phone_android_rounded,
-                                  prefixText: '+967 ',
-                                  keyboardType: TextInputType.phone,
-                                  textInputAction: TextInputAction.next,
-                                  validator: (v) {
-                                    final serverErr =
-                                        state.fieldErrors['phone'];
-                                    if (serverErr != null) return serverErr;
-                                    return AppValidators.phone(v);
-                                  },
+                                _ShakeableField(
+                                  key: _fieldKeys['phone'],
+                                  shakeCount: _shakeCounts['phone'] ?? 0,
+                                  child: AppInputField(
+                                    controller: notifier.phoneController,
+                                    focusNode: _phoneFocusNode,
+                                    label: Tk.registerPhoneLabel.tr,
+                                    hint: '77xxxxxxx',
+                                    prefixIcon: Icons.phone_android_rounded,
+                                    prefixText: '+967 ',
+                                    keyboardType: TextInputType.phone,
+                                    textInputAction: TextInputAction.next,
+                                    validator: (v) => _validatePhone(v, state),
+                                  ),
                                 ),
                                 const SizedBox(height: 12),
 
                                 // تحديد الجنس (ذكر أو أنثى حصراً)
-                                _buildGenderSelector(
-                                  context,
-                                  state,
-                                  notifier,
-                                  isDark,
+                                _ShakeableField(
+                                  key: _fieldKeys['gender'],
+                                  shakeCount: _shakeCounts['gender'] ?? 0,
+                                  child: _buildGenderSelector(
+                                    context,
+                                    state,
+                                    notifier,
+                                    isDark,
+                                  ),
                                 ),
                                 const SizedBox(height: 12),
 
                                 // المحافظة
-                                AppSelectField<String>(
-                                  label: Tk.registerGovernorateLabel.tr,
-                                  hint: Tk.registerGovernorateHint.tr,
-                                  items: state.governorates,
-                                  value: state.selectedGovernorate,
-                                  prefixIcon: Icons.location_on_outlined,
-                                  itemLabel: (e) => e,
-                                  onChanged: notifier.selectGovernorate,
-                                  validator: (v) =>
-                                      AppValidators.requiredSelection(
-                                        v,
-                                        Tk.registerGovernorateRequired.tr,
-                                      ),
+                                _ShakeableField(
+                                  key: _fieldKeys['governorate'],
+                                  shakeCount: _shakeCounts['governorate'] ?? 0,
+                                  child: AppSelectField<String>(
+                                    label: Tk.registerGovernorateLabel.tr,
+                                    hint: Tk.registerGovernorateHint.tr,
+                                    items: state.governorates,
+                                    value: state.selectedGovernorate,
+                                    prefixIcon: Icons.location_on_outlined,
+                                    itemLabel: (e) => e,
+                                    onChanged: notifier.selectGovernorate,
+                                    validator: (v) =>
+                                        _validateGovernorate(v, state),
+                                  ),
                                 ),
                               ],
                             ),
@@ -389,28 +551,23 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                 const SizedBox(height: 16),
 
                                 // كلمة المرور
-                                AppPasswordField(
-                                  controller: notifier.passwordController,
-                                  label: Tk.registerPasswordLabel.tr,
-                                  hint: Tk.registerPasswordHint.tr,
-                                  prefixIcon: Icons.lock_outline_rounded,
-                                  textInputAction: TextInputAction.next,
-                                  onChanged: (val) {
-                                    setState(() {
-                                      _currentPassword = val;
-                                    });
-                                  },
-                                  validator: (v) {
-                                    final serverErr =
-                                        state.fieldErrors['password'];
-                                    if (serverErr != null) return serverErr;
-                                    return AppValidators.password(
-                                      v,
-                                      requiredMsg:
-                                          Tk.registerPasswordRequired.tr,
-                                      shortMsg: Tk.registerPasswordShort.tr,
-                                    );
-                                  },
+                                _ShakeableField(
+                                  key: _fieldKeys['password'],
+                                  shakeCount: _shakeCounts['password'] ?? 0,
+                                  child: AppPasswordField(
+                                    controller: notifier.passwordController,
+                                    label: Tk.registerPasswordLabel.tr,
+                                    hint: Tk.registerPasswordHint.tr,
+                                    prefixIcon: Icons.lock_outline_rounded,
+                                    textInputAction: TextInputAction.next,
+                                    onChanged: (val) {
+                                      setState(() {
+                                        _currentPassword = val;
+                                      });
+                                    },
+                                    validator: (v) =>
+                                        _validatePassword(v, state),
+                                  ),
                                 ),
 
                                 // مقياس قوة كلمة المرور الذكي
@@ -425,28 +582,28 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                                 const SizedBox(height: 12),
 
                                 // تأكيد كلمة المرور
-                                AppPasswordField(
-                                  controller:
-                                      notifier.confirmPasswordController,
-                                  label: Tk.registerConfirmPasswordLabel.tr,
-                                  hint: Tk.registerConfirmPasswordHint.tr,
-                                  prefixIcon: Icons.lock_reset_rounded,
-                                  textInputAction: TextInputAction.done,
-                                  onChanged: (val) {
-                                    setState(() {
-                                      _currentConfirm = val;
-                                    });
-                                  },
-                                  validator: (v) =>
-                                      AppValidators.confirmPassword(
-                                        v,
-                                        notifier.passwordController.text,
-                                        requiredMsg: Tk
-                                            .registerConfirmPasswordRequired
-                                            .tr,
-                                        mismatchMsg:
-                                            Tk.registerPasswordMismatch.tr,
-                                      ),
+                                _ShakeableField(
+                                  key: _fieldKeys['confirm_password'],
+                                  shakeCount:
+                                      _shakeCounts['confirm_password'] ?? 0,
+                                  child: AppPasswordField(
+                                    controller:
+                                        notifier.confirmPasswordController,
+                                    label: Tk.registerConfirmPasswordLabel.tr,
+                                    hint: Tk.registerConfirmPasswordHint.tr,
+                                    prefixIcon: Icons.lock_reset_rounded,
+                                    textInputAction: TextInputAction.done,
+                                    onChanged: (val) {
+                                      setState(() {
+                                        _currentConfirm = val;
+                                      });
+                                    },
+                                    validator: (v) => _validateConfirmPassword(
+                                      v,
+                                      notifier.passwordController.text,
+                                      state,
+                                    ),
+                                  ),
                                 ),
 
                                 // مؤشر تطابق كلمتي المرور
@@ -466,11 +623,15 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                           // ----------------------------------------------------
                           // الموافقة على الشروط وسياسة الخصوصية
                           // ----------------------------------------------------
-                          _buildTermsAgreementTile(
-                            context,
-                            state,
-                            notifier,
-                            isDark,
+                          _ShakeableField(
+                            key: _fieldKeys['terms'],
+                            shakeCount: _shakeCounts['terms'] ?? 0,
+                            child: _buildTermsAgreementTile(
+                              context,
+                              state,
+                              notifier,
+                              isDark,
+                            ),
                           ),
                           const SizedBox(height: 20),
 
@@ -485,7 +646,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                             borderRadius: 16,
                             onPressed: state.isLoading
                                 ? null
-                                : () => notifier.register(key: _formKey),
+                                : () => _handleSubmit(notifier),
                           ),
                         ],
                       ),
@@ -1121,6 +1282,64 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ShakeableField extends StatefulWidget {
+  final int shakeCount;
+  final Widget child;
+
+  const _ShakeableField({
+    super.key,
+    required this.shakeCount,
+    required this.child,
+  });
+
+  @override
+  State<_ShakeableField> createState() => _ShakeableFieldState();
+}
+
+class _ShakeableFieldState extends State<_ShakeableField>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 420),
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _ShakeableField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.shakeCount != oldWidget.shakeCount && widget.shakeCount > 0) {
+      _controller.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) {
+        final offset = _controller.isAnimating
+            ? math.sin(_controller.value * math.pi * 4) *
+                  9.0 *
+                  (1.0 - _controller.value)
+            : 0.0;
+        return Transform.translate(offset: Offset(offset, 0), child: child);
+      },
+      child: widget.child,
     );
   }
 }

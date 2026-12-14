@@ -81,7 +81,6 @@ class _ProductDetailsHeaderInfoState extends State<ProductDetailsHeaderInfo> {
                 color: context.primary,
                 fontWeight: FontWeight.w900,
                 fontSize: 11,
-                letterSpacing: 0.8,
               ),
             ),
           ),
@@ -246,8 +245,9 @@ class _MetaRow extends StatelessWidget {
               final isOutOfStock =
                   normalized.contains('غير متوفر') ||
                   normalized.toLowerCase().contains('out of stock');
-              final statusColor =
-                  isOutOfStock ? context.destructive : context.success;
+              final statusColor = isOutOfStock
+                  ? context.destructive
+                  : context.success;
               return Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(

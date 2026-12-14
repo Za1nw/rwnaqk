@@ -57,9 +57,10 @@ class CartQuoteModel {
         ? _toDouble(json['gross_subtotal'])
         : subtotal;
     final isServiceable = json['is_serviceable'] == true;
-    final coverageType = (json['delivery_coverage_type'] ??
-            (isServiceable ? 'standard' : 'custom_coordination'))
-        .toString();
+    final coverageType =
+        (json['delivery_coverage_type'] ??
+                (isServiceable ? 'standard' : 'custom_coordination'))
+            .toString();
 
     return CartQuoteModel(
       currency: (json['currency'] ?? 'YER').toString(),
@@ -69,9 +70,12 @@ class CartQuoteModel {
       addressId: json['address_id'] != null
           ? int.tryParse(json['address_id'].toString())
           : null,
-      items: (json['items'] as List<dynamic>?)
-              ?.map((item) =>
-                  CartQuoteItemModel.fromJson(item as Map<String, dynamic>))
+      items:
+          (json['items'] as List<dynamic>?)
+              ?.map(
+                (item) =>
+                    CartQuoteItemModel.fromJson(item as Map<String, dynamic>),
+              )
               .toList() ??
           const [],
       grossSubtotal: gross,
@@ -82,27 +86,36 @@ class CartQuoteModel {
       couponDiscountTotal: _toDouble(json['coupon_discount_total']),
       shippingFee: _toDouble(json['shipping_fee']),
       grandTotal: _toDouble(json['grand_total']),
-      deliveryOptions: (json['delivery_options'] as List<dynamic>?)
+      deliveryOptions:
+          (json['delivery_options'] as List<dynamic>?)
               ?.whereType<Map<String, dynamic>>()
               .map(CartDeliveryOptionModel.fromJson)
               .toList() ??
           const [],
-      selectedDeliveryType: json['selected_delivery_type'] is Map<String, dynamic>
+      selectedDeliveryType:
+          json['selected_delivery_type'] is Map<String, dynamic>
           ? CartDeliveryOptionModel.fromJson(
-              json['selected_delivery_type'] as Map<String, dynamic>)
+              json['selected_delivery_type'] as Map<String, dynamic>,
+            )
           : null,
-      shippingOptions: (json['shipping_options'] as List<dynamic>?)
-              ?.map((opt) =>
-                  CartShippingOptionModel.fromJson(opt as Map<String, dynamic>))
+      shippingOptions:
+          (json['shipping_options'] as List<dynamic>?)
+              ?.map(
+                (opt) => CartShippingOptionModel.fromJson(
+                  opt as Map<String, dynamic>,
+                ),
+              )
               .toList() ??
           const [],
       selectedShippingOption: json['selected_shipping_option'] != null
           ? CartShippingOptionModel.fromJson(
-              json['selected_shipping_option'] as Map<String, dynamic>)
+              json['selected_shipping_option'] as Map<String, dynamic>,
+            )
           : null,
       paymentPolicy: json['payment_policy'] is Map<String, dynamic>
           ? CartPaymentPolicyModel.fromJson(
-              json['payment_policy'] as Map<String, dynamic>)
+              json['payment_policy'] as Map<String, dynamic>,
+            )
           : null,
       message: json['message']?.toString(),
     );
@@ -153,11 +166,13 @@ class CartQuoteItemModel {
       qty: int.tryParse(json['qty']?.toString() ?? '1') ?? 1,
       unitPrice: CartQuoteModel._toDouble(json['unit_price']),
       unitDiscount: CartQuoteModel._toDouble(json['unit_discount']),
-      effectiveUnitPrice:
-          CartQuoteModel._toDouble(json['effective_unit_price']),
+      effectiveUnitPrice: CartQuoteModel._toDouble(
+        json['effective_unit_price'],
+      ),
       lineSubtotal: CartQuoteModel._toDouble(json['line_subtotal']),
-      lineProductDiscount:
-          CartQuoteModel._toDouble(json['line_product_discount']),
+      lineProductDiscount: CartQuoteModel._toDouble(
+        json['line_product_discount'],
+      ),
       lineTotal: CartQuoteModel._toDouble(json['line_total']),
     );
   }
@@ -260,7 +275,7 @@ class CartDeliveryOptionModel {
     final localizedName = json['name'];
     final fallbackName = localizedName is Map
         ? (localizedName['ar'] ?? localizedName['en'] ?? json['code'] ?? '')
-            .toString()
+              .toString()
         : (json['code'] ?? '').toString();
 
     return CartDeliveryOptionModel(
@@ -287,15 +302,41 @@ class CartDeliveryOptionModel {
           : null,
       offerApplied: json['offer_applied'] == true,
       offerMessage: json['offer_message']?.toString(),
-      shippingFeeOriginal:
-          CartQuoteModel._toDouble(json['shipping_fee_original']),
-      shippingDiscountAmount:
-          CartQuoteModel._toDouble(json['shipping_discount_amount']),
+      shippingFeeOriginal: CartQuoteModel._toDouble(
+        json['shipping_fee_original'],
+      ),
+      shippingDiscountAmount: CartQuoteModel._toDouble(
+        json['shipping_discount_amount'],
+      ),
       shippingFeeFinal: CartQuoteModel._toDouble(json['shipping_fee_final']),
       currencyCode: (json['currency_code'] ?? 'YER').toString(),
       currencySymbol: (json['currency_symbol'] ?? 'ر.ي').toString(),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+    'delivery_type_id': deliveryTypeId,
+    'logistic_id': logisticId,
+    'logistic_name': logisticName,
+    'code': code,
+    'display_name': displayName,
+    'pricing_type': pricingType,
+    'distance_km': distanceKm,
+    'min_duration': minDuration,
+    'max_duration': maxDuration,
+    'duration_unit': durationUnit,
+    'is_offer_eligible': isOfferEligible,
+    'offer_min_gross_subtotal': offerMinGrossSubtotal,
+    'offer_discount_type': offerDiscountType,
+    'offer_discount_value': offerDiscountValue,
+    'offer_applied': offerApplied,
+    'offer_message': offerMessage,
+    'shipping_fee_original': shippingFeeOriginal,
+    'shipping_discount_amount': shippingDiscountAmount,
+    'shipping_fee_final': shippingFeeFinal,
+    'currency_code': currencyCode,
+    'currency_symbol': currencySymbol,
+  };
 }
 
 /// سياسة الدفع عند الاستلام المقررة من السيرفر للعميل الحالي
@@ -318,4 +359,3 @@ class CartPaymentPolicyModel {
     );
   }
 }
-

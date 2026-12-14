@@ -6,6 +6,7 @@ class CustomerModel {
   final String? email;
   final String? mobile;
   final String? gender;
+  final String? dateOfBirth;
   final String? avatarUrl;
   final bool? isBanned;
   final DateTime? phoneVerifiedAt;
@@ -21,6 +22,7 @@ class CustomerModel {
     this.email,
     this.mobile,
     this.gender,
+    this.dateOfBirth,
     this.avatarUrl,
     this.isBanned,
     this.phoneVerifiedAt,
@@ -68,6 +70,7 @@ class CustomerModel {
     String? email,
     String? mobile,
     String? gender,
+    String? dateOfBirth,
     String? avatarUrl,
     bool? isBanned,
     DateTime? phoneVerifiedAt,
@@ -83,6 +86,7 @@ class CustomerModel {
       email: email ?? this.email,
       mobile: mobile ?? this.mobile,
       gender: gender ?? this.gender,
+      dateOfBirth: dateOfBirth ?? this.dateOfBirth,
       avatarUrl: avatarUrl ?? this.avatarUrl,
       isBanned: isBanned ?? this.isBanned,
       phoneVerifiedAt: phoneVerifiedAt ?? this.phoneVerifiedAt,
@@ -102,6 +106,7 @@ class CustomerModel {
       'email': email,
       'mobile': mobile,
       'gender': gender,
+      'date_of_birth': dateOfBirth,
       'avatar_url': avatarUrl,
       'is_banned': isBanned,
       'phone_verified_at': phoneVerifiedAt?.toIso8601String(),
@@ -122,6 +127,7 @@ class CustomerModel {
       email: _toString(json['email']),
       mobile: _toString(json['mobile']) ?? _toString(json['phone']),
       gender: _toString(json['gender']),
+      dateOfBirth: _toString(json['date_of_birth']),
       avatarUrl:
           _toString(json['avatar_url']) ?? _toString(json['profile_image']),
       isBanned: _toBool(json['is_banned']),

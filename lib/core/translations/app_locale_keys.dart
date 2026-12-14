@@ -1,5 +1,8 @@
 abstract final class Tk {
   static const appName = 'app.name';
+  static const appExitConfirmTitle = 'app.exit_confirm_title';
+  static const appExitConfirmMessage = 'app.exit_confirm_message';
+  static const appExitConfirmAction = 'app.exit_confirm_action';
   static const commonOk = 'common.ok';
   static const commonDone = 'common.done';
   static const commonSaved = 'common.saved';
@@ -168,6 +171,9 @@ abstract final class Tk {
   static const fpDone = 'fp.done';
   static const homeTitle = 'home.title';
   static const homeSearchHint = 'home.search_hint';
+  static const homeSearchProductsHint = 'home.search_products_hint';
+  static const homeSelectDeliveryAddress = 'home.select_delivery_address';
+  static const homeDeliverTo = 'home.deliver_to';
   static const homeSeeAll = 'home.see_all';
   static const homeCategories = 'home.categories';
   static const homeTopProducts = 'home.top_products';
@@ -420,6 +426,7 @@ abstract final class Tk {
   static const flashSaleNoOffersTitle = 'flash_sale.no_offers_title';
   static const flashSaleNoOffersSubtitle = 'flash_sale.no_offers_subtitle';
   static const searchTitle = 'search.title';
+  static const searchHint = 'search.hint';
   static const searchHistory = 'search.history';
   static const searchNoRecent = 'search.no_recent';
   static const searchRecommendations = 'search.recommendations';
@@ -429,6 +436,8 @@ abstract final class Tk {
   static const searchNoResultsTitle = 'search.no_results_title';
   static const searchNoResultsSubtitle = 'search.no_results_subtitle';
   static const searchResultsCount = 'search.results_count';
+  static const searchForQuery = 'search.for_query';
+  static const searchClearAll = 'search.clear_all';
   static const wishlistTitle = 'wishlist.title';
   static const wishlistRecentlyViewed = 'wishlist.recently_viewed';
   static const wishlistEmptyTitle = 'wishlist.empty_title';
@@ -495,6 +504,21 @@ abstract final class Tk {
   static const cartValidationContactMissing = 'cart.validation.contact_missing';
   static const cartValidationWalletTitle = 'cart.validation.wallet_title';
   static const cartValidationWalletMissing = 'cart.validation.wallet_missing';
+  static const cartClearTitle = 'cart.clear_title';
+  static const cartClearMessage = 'cart.clear_message';
+  static const cartClearConfirm = 'cart.clear_confirm';
+  static const cartShippingTempNetSubtotal = 'cart.shipping.temp_net_subtotal';
+  static const cartShippingEstimatedTotal = 'cart.shipping.estimated_total';
+  static const cartShippingNetSubtotal = 'cart.shipping.net_subtotal';
+  static const cartShippingCustomCoordHelper =
+      'cart.shipping.custom_coord_helper';
+  static const cartShippingQuotePreviewHelper =
+      'cart.shipping.quote_preview_helper';
+  static const cartShippingSelectAddressHelper =
+      'cart.shipping.select_address_helper';
+  static const cartShippingContinueToPayment =
+      'cart.shipping.continue_to_payment';
+  static const cartPaymentPickReceiptError = 'cart.payment.pick_receipt_error';
   static const cartOrderCreatedTitle = 'cart.order_created_title';
   static const cartOrderCreatedMessage = 'cart.order_created_message';
   static const filterTitle = 'filter.title';
@@ -598,6 +622,8 @@ abstract final class Tk {
   static const productDetailsAvailableColors =
       'product_details.available_colors';
   static const productDetailsAvailableSizes = 'product_details.available_sizes';
+  static const productDetailsSimilarProducts =
+      'product_details.similar_products';
   static const categoriesFilterAllCategories =
       'categories_filter.all_categories';
   static const categoriesFilterAll = 'categories_filter.all';

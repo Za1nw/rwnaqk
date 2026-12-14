@@ -1,3 +1,5 @@
+import 'package:rwnaqk_frontend/modules/orders/widgets/order_receipt_action_card.dart';
+import 'package:rwnaqk_frontend/modules/orders/widgets/order_receipt_upload_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
@@ -217,6 +219,16 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                 ),
               )
             else ...[
+              if (details.isReceiptRejected ||
+                  details.isAwaitingReceiptUpload) ...[
+                OrderReceiptActionCard(
+                  details: details,
+                  isBusy: _isCancelling,
+                  onReupload: () =>
+                      OrderReceiptUploadSheet.show(context, order),
+                ),
+                const SizedBox(height: 14),
+              ],
               // 2. Horizontal 4-Stage Connected Milestones Bar
               OrderTrackingHorizontalProgress(status: order.status),
 

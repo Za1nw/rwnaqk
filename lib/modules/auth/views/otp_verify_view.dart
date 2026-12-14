@@ -9,10 +9,12 @@ import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/core/theme/app_text_theme.dart';
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:rwnaqk_frontend/core/widgets/app_button.dart';
+import 'package:rwnaqk_frontend/core/widgets/dialogs/app_confirm_dialog.dart';
 import 'package:rwnaqk_frontend/modules/auth/providers/auth_flow_providers.dart';
 import 'package:rwnaqk_frontend/modules/auth/widgets/auth_blob_background.dart';
 import 'package:rwnaqk_frontend/modules/auth/widgets/auth_centered_container.dart';
 import 'package:rwnaqk_frontend/routes/app_route_args.dart';
+import 'package:rwnaqk_frontend/routes/app_routes.dart';
 
 /// شاشة التحقق من رمز الـ OTP بتصميم عصري فائق البساطة والفخامة (3+3 Split Pods)
 class OtpVerifyScreen extends ConsumerStatefulWidget {
@@ -92,13 +94,13 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen>
       final notifier = ref.read(forgotPasswordFlowProvider.notifier);
       if (selectedFlow != null) notifier.setFlow(selectedFlow);
 
-      if (target.isNotEmpty &&
-          ref.read(forgotPasswordFlowProvider).target.isEmpty) {
+      if (target.isNotEmpty) {
         notifier.setTarget(target);
       }
 
       if (challengeId != null && challengeId.isNotEmpty) {
         notifier.setChallenge(challengeId: challengeId, customerId: customerId);
+        notifier.setOtp('');
       }
     });
   }
@@ -137,7 +139,9 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen>
   Future<void> _handleResend() async {
     if (!_canResend || ref.read(forgotPasswordFlowProvider).isLoading) return;
     HapticFeedback.lightImpact();
-    final sent = await ref.read(forgotPasswordFlowProvider.notifier).resendCode();
+    final sent = await ref
+        .read(forgotPasswordFlowProvider.notifier)
+        .resendCode();
     if (!mounted || !sent) return;
 
     _otpGridKey.currentState?.clear();
@@ -153,6 +157,36 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen>
           ref.read(forgotPasswordFlowProvider.notifier).verifyOtp(code);
         }
       });
+    }
+  }
+
+  void _handleEditTarget(bool isPhoneVerification) {
+    if (isPhoneVerification) {
+      AppNav.offAllNamed(
+        AppRoutes.register,
+        arguments: const <String, dynamic>{'focusPhone': true},
+      );
+      return;
+    }
+    if (Navigator.of(context).canPop()) {
+      AppNav.back();
+    } else {
+      AppNav.offAllNamed(AppRoutes.forgot);
+    }
+  }
+
+  Future<void> _handleCancel(bool isPhoneVerification) async {
+    final confirmed = await AppConfirmDialog.show(
+      title: 'تأكيد الإلغاء',
+      message: isPhoneVerification
+          ? 'هل أنت متأكد من إلغاء تأكيد رقم الهاتف والعودة إلى شاشة تسجيل الدخول؟'
+          : 'هل أنت متأكد من إلغاء عملية التحقق والعودة إلى شاشة تسجيل الدخول؟',
+      confirmLabel: 'نعم، إلغاء',
+      cancelLabel: 'تراجع',
+      isDestructive: true,
+    );
+    if (confirmed == true && mounted) {
+      AppNav.offAllNamed(AppRoutes.login);
     }
   }
 
@@ -194,7 +228,6 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen>
                         color: context.foreground,
                         fontSize: 26,
                         fontWeight: FontWeight.w900,
-                        letterSpacing: -0.5,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -212,7 +245,12 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen>
                     const SizedBox(height: 14),
 
                     // 3. كبسولة الوجهة المدمجة مع زر التعديل (بدون بطاقات ثقيلة)
-                    _buildRecipientCapsule(context, targetDisplay, isDark),
+                    _buildRecipientCapsule(
+                      context,
+                      targetDisplay,
+                      isDark,
+                      isPhoneVerification,
+                    ),
                     const SizedBox(height: 34),
 
                     // 4. خانات الإدخال العصرية بتقسيم 3+3 وانسيابية تامة
@@ -246,7 +284,7 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen>
 
                     // 7. زر الإلغاء والعودة
                     TextButton(
-                      onPressed: () => AppNav.back(),
+                      onPressed: () => _handleCancel(isPhoneVerification),
                       style: TextButton.styleFrom(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 16,
@@ -317,6 +355,7 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen>
     BuildContext context,
     String target,
     bool isDark,
+    bool isPhoneVerification,
   ) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
@@ -356,7 +395,7 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen>
           ),
           const SizedBox(width: 8),
           InkWell(
-            onTap: () => AppNav.back(),
+            onTap: () => _handleEditTarget(isPhoneVerification),
             borderRadius: BorderRadius.circular(12),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),

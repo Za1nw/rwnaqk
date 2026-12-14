@@ -6,8 +6,12 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rwnaqk_frontend/core/constants/local_storage_keys.dart';
 import 'package:rwnaqk_frontend/core/di/core_providers.dart';
+import 'package:rwnaqk_frontend/core/localization/app_localizations.dart'
+    show sharedPreferencesInstanceProvider;
 import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rwnaqk_frontend/core/services/firebase/firebase_messaging_service.dart';
 import 'package:rwnaqk_frontend/core/utils/app_notifier.dart';
 import 'package:rwnaqk_frontend/modules/home/providers/home_providers.dart';
@@ -50,12 +54,28 @@ class FcmNotificationService {
   AppNotificationItem? _pending;
   String? _registeredToken;
   String? _registeredSession;
+  String? _subscribedTopicsToken;
+  String? _lastCartReminderSession;
+  bool? _lastCartReminderHasItems;
   bool _started = false;
   bool _stopping = false;
   String? _logoutSession;
   bool _disposed = false;
   Timer? _tokenRetryTimer;
   Future<void> _sync = Future.value();
+
+  static const Duration _tokenResyncInterval = Duration(days: 7);
+
+  SharedPreferences? get _prefs {
+    if (_disposed || !ref.mounted) return null;
+    return ref.read(sharedPreferencesInstanceProvider);
+  }
+
+  String? _customerId() {
+    if (_disposed || !ref.mounted) return null;
+    final session = ref.read(authSessionProvider);
+    return session.isVerifiedAuthenticated ? session.customerId : null;
+  }
 
   String? _sessionKey() {
     if (_disposed || !ref.mounted) return null;
@@ -93,31 +113,126 @@ class FcmNotificationService {
         'body': message.notification?.body ?? message.data['body'] ?? '',
       });
 
+  static const List<String> _publicTopics = ['all_customers', 'promotions'];
+
+  bool _isTokenAlreadyRegistered(
+    String deviceToken,
+    String session,
+    String? customerId,
+  ) {
+    if (_registeredToken == deviceToken && _registeredSession == session) {
+      return true;
+    }
+    final prefs = _prefs;
+    if (prefs == null || customerId == null || customerId.isEmpty) {
+      return false;
+    }
+    final savedToken = prefs.getString(LocalStorageKeys.fcmRegisteredToken);
+    final savedCustomerId = prefs.getString(
+      LocalStorageKeys.fcmRegisteredCustomerId,
+    );
+    final savedAtMs = prefs.getInt(LocalStorageKeys.fcmRegisteredAtMs);
+    if (savedToken != deviceToken ||
+        savedCustomerId != customerId ||
+        savedAtMs == null) {
+      return false;
+    }
+    final age = DateTime.now().millisecondsSinceEpoch - savedAtMs;
+    if (age < 0 || age >= _tokenResyncInterval.inMilliseconds) {
+      return false;
+    }
+    _registeredToken = deviceToken;
+    _registeredSession = session;
+    return true;
+  }
+
+  Future<void> _persistRegisteredToken(
+    String deviceToken,
+    String? customerId,
+  ) async {
+    final prefs = _prefs;
+    if (prefs == null || customerId == null || customerId.isEmpty) return;
+    await prefs.setString(LocalStorageKeys.fcmRegisteredToken, deviceToken);
+    await prefs.setString(LocalStorageKeys.fcmRegisteredCustomerId, customerId);
+    await prefs.setInt(
+      LocalStorageKeys.fcmRegisteredAtMs,
+      DateTime.now().millisecondsSinceEpoch,
+    );
+  }
+
+  Future<void> _clearPersistedTokenRegistration({
+    bool clearPublicTopics = false,
+  }) async {
+    final prefs = _prefs;
+    if (prefs == null) return;
+    await prefs.remove(LocalStorageKeys.fcmRegisteredToken);
+    await prefs.remove(LocalStorageKeys.fcmRegisteredCustomerId);
+    await prefs.remove(LocalStorageKeys.fcmRegisteredAtMs);
+    if (clearPublicTopics) {
+      await prefs.remove(LocalStorageKeys.fcmPublicTopicsToken);
+    }
+  }
+
+  Future<void> _subscribeToPublicTopics(String deviceToken) async {
+    if (kIsWeb) return;
+    if (_subscribedTopicsToken == deviceToken) return;
+    final prefs = _prefs;
+    if (prefs?.getString(LocalStorageKeys.fcmPublicTopicsToken) ==
+        deviceToken) {
+      _subscribedTopicsToken = deviceToken;
+      return;
+    }
+    var allSucceeded = true;
+    for (final topic in _publicTopics) {
+      if (_disposed || _stopping) return;
+      try {
+        await _firebase.messaging
+            .subscribeToTopic(topic)
+            .timeout(const Duration(seconds: 10));
+        debugPrint('[FCM] Subscribed to topic: $topic');
+      } catch (error, stack) {
+        allSucceeded = false;
+        _report(error, stack);
+      }
+    }
+    if (allSucceeded) {
+      _subscribedTopicsToken = deviceToken;
+      await prefs?.setString(
+        LocalStorageKeys.fcmPublicTopicsToken,
+        deviceToken,
+      );
+    }
+  }
+
   /// Serialized with logout so no registration can overtake current-device removal.
   Future<void> synchronize({String? token}) {
     final work = _sync.then((_) async {
       if (_disposed || _stopping || !_firebaseAvailable()) return;
       final session = _sessionKey();
       if (session == null) {
-        if (_registeredToken != null) {
+        final prefs = _prefs;
+        final hadPersistedToken =
+            prefs?.getString(LocalStorageKeys.fcmRegisteredToken) != null;
+        if (_registeredToken != null || hadPersistedToken) {
           // A forced session expiry cannot call the authenticated removal API.
           // Revoke the device registration so it cannot receive private pushes.
-          // ignore: deprecated_member_use
-          await _firebase.messaging.deleteToken().timeout(
-            const Duration(seconds: 10),
-          );
+          await _firebase.deleteToken();
           _registeredToken = null;
+          _subscribedTopicsToken = null;
+          await _clearPersistedTokenRegistration(clearPublicTopics: true);
         }
         _registeredSession = null;
-        for (final topic in ['all_customers', 'promotions']) {
-          if (!kIsWeb) {
-            await _firebase.messaging
-                .unsubscribeFromTopic(topic)
-                .timeout(const Duration(seconds: 10));
-          }
+        final guestToken = token ?? await _firebase.getDeviceToken();
+        if (guestToken == null) {
+          _scheduleTokenRetry(null);
+          return;
         }
+        _tokenRetryTimer?.cancel();
+        if (_disposed || _stopping || _sessionKey() != null) return;
+        await _subscribeToPublicTopics(guestToken);
         return;
       }
+      final customerId = _customerId();
       final deviceToken = token ?? await _firebase.getDeviceToken();
       if (deviceToken == null) {
         _registeredSession = null;
@@ -126,26 +241,21 @@ class FcmNotificationService {
       }
       _tokenRetryTimer?.cancel();
       if (_sessionKey() != session || _stopping) return;
-      if (_registeredToken != deviceToken || _registeredSession != session) {
+      // Subscribe to public topics independently so general/offer pushes still work
+      // even if backend token registration is temporarily unavailable.
+      await _subscribeToPublicTopics(deviceToken);
+      if (_sessionKey() != session || _stopping) return;
+      if (!_isTokenAlreadyRegistered(deviceToken, session, customerId)) {
         await ref
             .read(notificationsRepositoryProvider)
             .registerToken(
               deviceToken,
-              kIsWeb ? 'web' : defaultTargetPlatform.name,
+              kIsWeb ? 'web' : defaultTargetPlatform.name.toLowerCase(),
             );
         if (_sessionKey() != session || _stopping) return;
         _registeredToken = deviceToken;
         _registeredSession = session;
-      }
-      // Flutter web has no topic subscription API. Server registration manages those subscriptions.
-      if (!kIsWeb) {
-        for (final topic in ['all_customers', 'promotions']) {
-          if (_sessionKey() != session || _stopping) return;
-          await _firebase.messaging
-              .subscribeToTopic(topic)
-              .timeout(const Duration(seconds: 10));
-          debugPrint('[FCM] Subscribed to topic: $topic');
-        }
+        await _persistRegisteredToken(deviceToken, customerId);
       }
     });
     // Keep the serial chain usable after failure; the returned future still reports the error.
@@ -165,42 +275,40 @@ class FcmNotificationService {
     try {
       await _sync;
       if (!_firebaseAvailable()) return;
-      final token = _registeredToken ?? await _firebase.getDeviceToken();
+      final token =
+          _registeredToken ??
+          _prefs?.getString(LocalStorageKeys.fcmRegisteredToken) ??
+          await _firebase.getDeviceToken();
       try {
         if (token != null && _sessionKey() != null) {
           await ref.read(notificationsRepositoryProvider).removeToken(token);
         }
       } finally {
-        if (!kIsWeb) {
-          for (final topic in ['all_customers', 'promotions']) {
-            try {
-              await _firebase.messaging
-                  .unsubscribeFromTopic(topic)
-                  .timeout(const Duration(seconds: 10));
-            } catch (_) {
-              // Best-effort topic cleanup; still proceed to deleteToken().
-            }
-          }
-        }
-        // Even if the API is offline, attempt to revoke delivery on this device.
-        // ignore: deprecated_member_use
-        await _firebase.messaging.deleteToken().timeout(
-          const Duration(seconds: 10),
-        );
+        // Even if the API is offline, revoke the old token on this device so
+        // private pushes stop and the next login fetches a fresh token, while
+        // keeping public topics active for guest/logged-out broadcasts.
+        await _firebase.deleteToken();
+        await _clearPersistedTokenRegistration(clearPublicTopics: true);
       }
     } finally {
       _registeredSession = null;
       _registeredToken = null;
+      _subscribedTopicsToken = null;
+      _lastCartReminderSession = null;
+      _lastCartReminderHasItems = null;
       _pending = null;
       _foregroundSeen.clear();
     }
   }
 
   Future<void> sessionChanged() async {
-    if (_sessionKey() != _logoutSession) _stopping = false;
+    final currentSession = _sessionKey();
+    if (currentSession != _logoutSession || currentSession == null) {
+      _stopping = false;
+    }
     start();
     final pending = _pending;
-    if (pending != null && _sessionKey() != null) {
+    if (pending != null && currentSession != null) {
       _pending = null;
       await openItem(pending);
     }
@@ -208,10 +316,20 @@ class FcmNotificationService {
   }
 
   Future<void> syncCartReminder() async {
-    if (_sessionKey() == null || _stopping) return;
+    final session = _sessionKey();
+    if (session == null || _stopping) return;
+    final hasItems = ref.read(cartProvider).isNotEmpty;
+    if (_lastCartReminderSession == session &&
+        _lastCartReminderHasItems == hasItems) {
+      return;
+    }
     await ref
         .read(notificationsRepositoryProvider)
-        .syncCartReminder(hasItems: ref.read(cartProvider).isNotEmpty);
+        .syncCartReminder(hasItems: hasItems);
+    if (_sessionKey() == session && !_stopping) {
+      _lastCartReminderSession = session;
+      _lastCartReminderHasItems = hasItems;
+    }
   }
 
   @visibleForTesting
@@ -352,7 +470,7 @@ class FcmNotificationService {
     );
   }
 
-  void _scheduleTokenRetry(String session) {
+  void _scheduleTokenRetry(String? session) {
     if (_disposed || _stopping || (_tokenRetryTimer?.isActive ?? false)) return;
     _tokenRetryTimer = Timer(const Duration(seconds: 4), () {
       if (_disposed || _stopping || _sessionKey() != session) return;
@@ -382,13 +500,15 @@ class NotificationLifecycle extends ConsumerStatefulWidget {
 class _NotificationLifecycleState extends ConsumerState<NotificationLifecycle>
     with WidgetsBindingObserver {
   Timer? _cartDebounce;
+  DateTime? _lastResumeRefresh;
+  static const Duration _resumeRefreshCooldown = Duration(seconds: 30);
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     ref.listenManual(
       authSessionProvider.select(
-        (s) => (s.status, s.customerId, s.sessionGeneration),
+        (s) => (s.status, s.customerId, s.sessionGeneration, s.isBootstrapping),
       ),
       (_, next) => _scheduleSync(),
       fireImmediately: true,
@@ -421,7 +541,18 @@ class _NotificationLifecycleState extends ConsumerState<NotificationLifecycle>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _scheduleSync();
-      ref.invalidate(notificationsProvider);
+      final isAuthenticated = ref
+          .read(authSessionProvider)
+          .isVerifiedAuthenticated;
+      final now = DateTime.now();
+      final shouldRefresh =
+          isAuthenticated &&
+          (_lastResumeRefresh == null ||
+              now.difference(_lastResumeRefresh!) >= _resumeRefreshCooldown);
+      if (shouldRefresh) {
+        _lastResumeRefresh = now;
+        ref.invalidate(notificationsProvider);
+      }
     }
   }
 

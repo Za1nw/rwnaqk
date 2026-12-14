@@ -146,7 +146,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                             fontSize: 22,
                             fontWeight: FontWeight.w900,
                             color: context.foreground,
-                            letterSpacing: -0.2,
                           ),
                         ),
                         const SizedBox(height: 2),
@@ -311,48 +310,50 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                           ? 'العربية (اليمن)'
                           : 'English (International)',
                       onTap: () => LanguageSelectionSheet.show(context),
-                    trailing: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color:
-                            (isDark ? BrandColors.gold : BrandColors.burgundy)
-                                .withValues(alpha: 0.10),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
+                      trailing: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
                           color:
                               (isDark ? BrandColors.gold : BrandColors.burgundy)
-                                  .withValues(alpha: 0.30),
-                          width: 1,
+                                  .withValues(alpha: 0.10),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color:
+                                (isDark
+                                        ? BrandColors.gold
+                                        : BrandColors.burgundy)
+                                    .withValues(alpha: 0.30),
+                            width: 1,
+                          ),
                         ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            isArabic ? 'العربية' : 'English',
-                            style: AppTextTheme.cairo(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w800,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              isArabic ? 'العربية' : 'English',
+                              style: AppTextTheme.cairo(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                                color: isDark
+                                    ? BrandColors.gold
+                                    : BrandColors.burgundy,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Icon(
+                              Icons.chevron_left_rounded,
+                              size: 16,
                               color: isDark
                                   ? BrandColors.gold
                                   : BrandColors.burgundy,
                             ),
-                          ),
-                          const SizedBox(width: 4),
-                          Icon(
-                            Icons.chevron_left_rounded,
-                            size: 16,
-                            color: isDark
-                                ? BrandColors.gold
-                                : BrandColors.burgundy,
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
               // 7. قسم الأمان وحماية الحساب (للمستخدم المسجل فقط)
@@ -399,7 +400,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                     icon: Icons.privacy_tip_outlined,
                     title: 'سياسة الخصوصية',
                     subtitle: 'اطلع على كيفية جمع وحماية بياناتك',
-                    onTap: () => _openLegalUrl('https://rwnqk.com/privacy-policy'),
+                    onTap: () =>
+                        _openLegalUrl('https://rwnqk.com/privacy-policy'),
                   ),
                   SettingsListTile(
                     icon: Icons.description_outlined,
@@ -428,7 +430,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                       style: AppTextTheme.cairo(
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
-                        letterSpacing: 1.2,
                         color: (isDark ? AppColors.gold : AppColors.burgundy)
                             .withValues(alpha: 0.75),
                       ),

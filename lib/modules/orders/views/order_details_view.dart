@@ -1,6 +1,7 @@
+import 'package:rwnaqk_frontend/modules/orders/widgets/order_receipt_action_card.dart';
+import 'package:rwnaqk_frontend/modules/orders/widgets/order_receipt_upload_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
 import 'package:rwnaqk_frontend/core/di/core_providers.dart';
 import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
@@ -138,45 +139,6 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
     }
   }
 
-  Future<void> _handleReuploadReceipt(OrderModel order) async {
-    if (_isBusyAction) return;
-    try {
-      final picked = await ImagePicker().pickImage(
-        source: ImageSource.gallery,
-        imageQuality: 85,
-      );
-      if (picked == null || !mounted) return;
-
-      setState(() => _isBusyAction = true);
-      final ok = await ref
-          .read(ordersProvider.notifier)
-          .reuploadReceipt(order, filePath: picked.path);
-      if (!mounted) return;
-      setState(() => _isBusyAction = false);
-
-      if (ok) {
-        AppToast.success(
-          Tk.ordersReceiptReuploadSuccess.tr,
-          title: Tk.commonDone.tr,
-        );
-      } else {
-        AppToast.error(
-          ref.read(ordersProvider).errorMessage ??
-              Tk.ordersReceiptReuploadError.tr,
-          title: Tk.commonError.tr,
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _isBusyAction = false);
-        AppToast.error(
-          'تعذر اختيار صورة الإيصال: $e',
-          title: Tk.commonError.tr,
-        );
-      }
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final order = _getOrderFromArgs(context);
@@ -280,10 +242,11 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
               ],
               if (details.isReceiptRejected ||
                   details.isAwaitingReceiptUpload) ...[
-                _ReceiptActionCard(
+                OrderReceiptActionCard(
                   details: details,
                   isBusy: _isBusyAction,
-                  onReupload: () => _handleReuploadReceipt(order),
+                  onReupload: () =>
+                      OrderReceiptUploadSheet.show(context, order),
                 ),
                 const SizedBox(height: 12),
               ],
@@ -561,145 +524,6 @@ class _CustomDeliveryFeeCard extends StatelessWidget {
               ),
             ],
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ReceiptActionCard extends StatelessWidget {
-  const _ReceiptActionCard({
-    required this.details,
-    required this.isBusy,
-    required this.onReupload,
-  });
-
-  final OrderDetailsModel details;
-  final bool isBusy;
-  final VoidCallback onReupload;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = context.isDark;
-    final isRejected = details.isReceiptRejected;
-    final accent = isRejected
-        ? const Color(0xFFEF4444)
-        : const Color(0xFFD97706);
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: accent.withValues(alpha: isDark ? 0.14 : 0.08),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: accent.withValues(alpha: 0.35)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                isRejected
-                    ? Icons.receipt_long_rounded
-                    : Icons.upload_file_rounded,
-                color: accent,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  isRejected
-                      ? Tk.ordersReceiptRejectedTitle.tr
-                      : Tk.ordersReceiptAwaitingTitle.tr,
-                  style: TextStyle(
-                    color: context.foreground,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 13.5,
-                    fontFamily: 'Cairo',
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (isRejected &&
-              (details.receiptRejectionReason?.trim().isNotEmpty ?? false)) ...[
-            const SizedBox(height: 6),
-            Text(
-              Tk.ordersReceiptRejectionReason.trParams({
-                'reason': details.receiptRejectionReason!,
-              }),
-              style: TextStyle(
-                color: context.foreground,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                fontFamily: 'Cairo',
-              ),
-            ),
-          ],
-          const SizedBox(height: 6),
-          Text(
-            Tk.ordersReceiptRemainingAttempts.trParams({
-              'remaining': '${details.remainingReceiptAttempts}',
-              'max': '${details.maxReceiptUploadAttempts}',
-            }),
-            style: TextStyle(
-              color: context.mutedForeground,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-              fontFamily: 'Cairo',
-            ),
-          ),
-          if (details.receiptUploadExpiresAt != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              Tk.ordersReceiptDeadline.trParams({
-                'date': AppDateUtils.formatYmdHm(
-                  details.receiptUploadExpiresAt!,
-                ),
-              }),
-              style: TextStyle(
-                color: context.mutedForeground,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                fontFamily: 'Cairo',
-              ),
-            ),
-          ],
-          const SizedBox(height: 10),
-          if (details.canUploadOrReuploadReceipt)
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: isBusy ? null : onReupload,
-                icon: const Icon(Icons.cloud_upload_outlined, size: 18),
-                label: Text(
-                  isRejected
-                      ? Tk.ordersReceiptReupload.tr
-                      : Tk.ordersReceiptUpload.tr,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontFamily: 'Cairo',
-                  ),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: context.primary,
-                  foregroundColor: context.primaryForeground,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-            )
-          else
-            Text(
-              Tk.ordersReceiptMaxAttemptsReached.tr,
-              style: TextStyle(
-                color: accent,
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-                fontFamily: 'Cairo',
-              ),
-            ),
         ],
       ),
     );

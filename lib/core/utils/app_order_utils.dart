@@ -10,6 +10,8 @@ class AppOrderUtils {
     'order_placed',
     'confirmed',
     'processing',
+    'collecting',
+    'in_transit_to_hub',
     'packed',
     'shipped',
     'delivered',
@@ -30,14 +32,18 @@ class AppOrderUtils {
         return 'order_placed';
       case 'confirmed':
       case 'processing':
+      case 'collecting':
+      case 'in_transit_to_hub':
       case 'packed':
         return 'processing';
       case 'shipped':
         return 'shipped';
+      case 'partially_delivered':
       case 'delivered':
         return 'delivered';
       case 'cancelled':
         return 'cancelled';
+      case 'partially_returned':
       case 'returned':
         return 'returned';
       default:
@@ -60,16 +66,20 @@ class AppOrderUtils {
       case 'confirmed':
         return Tk.ordersStatusConfirmed;
       case 'processing':
+      case 'collecting':
+      case 'in_transit_to_hub':
         return Tk.ordersStatusProcessing;
       case 'packed':
         return Tk.ordersStatusPacked;
       case 'shipped':
         return Tk.ordersStatusShipped;
+      case 'partially_delivered':
       case 'delivered':
         return Tk.ordersStatusDelivered;
       case 'cancelled':
       case 'canceled':
         return Tk.ordersStatusCanceled;
+      case 'partially_returned':
       case 'returned':
         return Tk.ordersStatusReturned;
       default:
@@ -110,6 +120,8 @@ class AppOrderUtils {
         case 'confirmed':
           return Icons.verified_rounded;
         case 'processing':
+        case 'collecting':
+        case 'in_transit_to_hub':
           return Icons.inventory_2_outlined;
         case 'packed':
           return Icons.inventory_rounded;
@@ -136,6 +148,8 @@ class AppOrderUtils {
       case 'confirmed':
         return Icons.verified_rounded;
       case 'processing':
+      case 'collecting':
+      case 'in_transit_to_hub':
         return Icons.inventory_2_outlined;
       case 'packed':
         return Icons.inventory_rounded;
@@ -155,10 +169,10 @@ class AppOrderUtils {
 
   static Color statusColor(BuildContext context, String status) {
     final s = status.trim().toLowerCase();
-    if (s == 'cancelled' || s == 'canceled' || s == 'returned') {
+    if (s == 'cancelled' || s == 'canceled' || s == 'returned' || s == 'partially_returned') {
       return context.destructive;
     }
-    if (s == 'delivered') return context.success;
+    if (s == 'delivered' || s == 'partially_delivered') return context.success;
     if (s == 'shipped' || s == 'pending_coordination') return context.warning;
     return context.primary;
   }

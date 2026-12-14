@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
+import 'package:rwnaqk_frontend/core/constants/app_dimensions.dart';
 import 'package:rwnaqk_frontend/core/theme/app_text_theme.dart';
 
 /// زر رَوْنَقُك الملكي الموحد مع انميشن ضغط فيزيائي فوري (Boutique Tactile Action Button)
@@ -34,7 +35,7 @@ class AppButton extends StatefulWidget {
     this.outlined = false,
     this.height = 50,
     this.isLoading = false,
-    this.borderRadius = 15,
+    this.borderRadius = AppDimensions.radius16,
     this.enableShadow = true,
   });
 
@@ -48,6 +49,7 @@ class _AppButtonState extends State<AppButton> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     final defaultBg = widget.outlined
         ? Colors.transparent
@@ -71,8 +73,10 @@ class _AppButtonState extends State<AppButton> {
           ? () => setState(() => _isPressed = false)
           : null,
       child: AnimatedScale(
-        scale: (_isPressed && isActionable) ? 0.96 : 1.0,
-        duration: const Duration(milliseconds: 120),
+        scale: (!reduceMotion && _isPressed && isActionable) ? 0.96 : 1.0,
+        duration: reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 120),
         curve: Curves.easeOutCubic,
         child: Container(
           height: widget.height,

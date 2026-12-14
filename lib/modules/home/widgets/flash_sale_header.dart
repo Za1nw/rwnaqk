@@ -9,13 +9,7 @@ class FlashSaleHeader extends StatelessWidget {
   final int? ss;
   final VoidCallback? onSeeAll;
 
-  const FlashSaleHeader({
-    super.key,
-    this.hh,
-    this.mm,
-    this.ss,
-    this.onSeeAll,
-  });
+  const FlashSaleHeader({super.key, this.hh, this.mm, this.ss, this.onSeeAll});
 
   @override
   Widget build(BuildContext context) {
@@ -42,9 +36,8 @@ class FlashSaleHeader extends StatelessWidget {
           Tk.homeFlashSale.tr,
           style: TextStyle(
             color: context.foreground,
-            fontWeight: FontWeight.w900,
+            fontWeight: FontWeight.w800,
             fontSize: 16,
-            letterSpacing: -0.2,
           ),
         ),
 

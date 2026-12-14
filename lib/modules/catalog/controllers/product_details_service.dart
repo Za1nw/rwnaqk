@@ -8,6 +8,17 @@ class ProductDetailsService {
     return <HomeProductItem>[];
   }
 
+  List<HomeProductItem> excludeCurrentProduct(
+    List<HomeProductItem> items,
+    String currentProductId,
+  ) {
+    final targetId = currentProductId.trim();
+    if (targetId.isEmpty) return items;
+    return items
+        .where((p) => p.id != targetId && p.productId != targetId)
+        .toList();
+  }
+
   List<ProductReview> resolveReviews(dynamic raw) {
     if (raw is List<ProductReview>) return raw;
 

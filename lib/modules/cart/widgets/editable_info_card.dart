@@ -6,6 +6,9 @@ class EditableInfoCard extends StatelessWidget {
   final String title;
   final List<String> lines;
   final int maxLines;
+  final String? contactPhone;
+  final String? contactPhoneHint;
+  final String? actionLabel;
 
   final VoidCallback? onEdit;
   final IconData editIcon;
@@ -15,6 +18,9 @@ class EditableInfoCard extends StatelessWidget {
     required this.title,
     required this.lines,
     this.maxLines = 2,
+    this.contactPhone,
+    this.contactPhoneHint,
+    this.actionLabel,
     this.onEdit,
     this.editIcon = Icons.edit_location_alt_rounded,
   });
@@ -23,6 +29,10 @@ class EditableInfoCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = context.isDark;
     final hasLines = lines.any((e) => e.trim().isNotEmpty);
+    final normalizedPhone = (contactPhone ?? '').trim();
+    final hasPhone = normalizedPhone.isNotEmpty;
+    final phoneHint = (contactPhoneHint ?? '').trim();
+    final hasActionLabel = (actionLabel ?? '').trim().isNotEmpty;
 
     return Container(
       decoration: BoxDecoration(
@@ -44,78 +54,173 @@ class EditableInfoCard extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 14, 12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            // Pin Icon Container
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: isDark
-                    ? BrandColors.gold.withValues(alpha: 0.12)
-                    : BrandColors.burgundy.withValues(alpha: 0.08),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.location_on_rounded,
-                size: 20,
-                color: isDark ? BrandColors.gold : BrandColors.burgundy,
-              ),
-            ),
-
-            const SizedBox(width: 12),
-
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(7),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? BrandColors.gold.withValues(alpha: 0.12)
+                        : BrandColors.burgundy.withValues(alpha: 0.08),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.location_on_rounded,
+                    size: 18,
+                    color: isDark ? BrandColors.gold : BrandColors.burgundy,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: isDark ? Colors.white : const Color(0xFF1E0A17),
                       fontWeight: FontWeight.w800,
-                      fontSize: 13,
+                      fontSize: 13.5,
                       fontFamily: 'Cairo',
-                      height: 1.1,
+                      height: 1.15,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  if (hasLines)
-                    ...lines
-                        .where((e) => e.trim().isNotEmpty)
-                        .map(
-                          (t) => Padding(
-                            padding: const EdgeInsets.only(bottom: 2),
-                            child: Text(
-                              t,
-                              maxLines: maxLines,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: isDark
-                                    ? Colors.white70
-                                    : const Color(0xFF6E5664),
-                                fontWeight: FontWeight.w600,
-                                fontSize: 12,
-                                fontFamily: 'Cairo',
-                                height: 1.25,
-                              ),
+                ),
+                if (onEdit != null) ...[
+                  const SizedBox(width: 8),
+                  if (hasActionLabel)
+                    TextButton.icon(
+                      onPressed: onEdit,
+                      style: TextButton.styleFrom(
+                        foregroundColor: isDark
+                            ? BrandColors.gold
+                            : BrandColors.burgundy,
+                        backgroundColor:
+                            (isDark ? BrandColors.gold : BrandColors.burgundy)
+                                .withValues(alpha: isDark ? 0.14 : 0.08),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      icon: Icon(editIcon, size: 15),
+                      label: Text(
+                        actionLabel!.trim(),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 11.5,
+                          fontFamily: 'Cairo',
+                        ),
+                      ),
+                    )
+                  else
+                    AppActionIconButton(
+                      icon: editIcon,
+                      onTap: onEdit,
+                      size: 34,
+                      iconSize: 18,
+                      radius: 10,
+                    ),
+                ],
+              ],
+            ),
+            if (hasLines) ...[
+              const SizedBox(height: 8),
+              ...lines
+                  .where((e) => e.trim().isNotEmpty)
+                  .map(
+                    (t) => Padding(
+                      padding: const EdgeInsets.only(bottom: 2),
+                      child: Text(
+                        t,
+                        maxLines: maxLines,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: isDark
+                              ? Colors.white70
+                              : const Color(0xFF6E5664),
+                          fontWeight: FontWeight.w600,
+                          fontSize: 12.2,
+                          fontFamily: 'Cairo',
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
+                  ),
+            ],
+            if (hasPhone) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.05)
+                      : const Color(0xFFFAF6F8),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: isDark
+                        ? BrandColors.gold.withValues(alpha: 0.14)
+                        : const Color(0xFFEDE3EA),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.phone_outlined,
+                      size: 15,
+                      color: isDark ? BrandColors.gold : BrandColors.burgundy,
+                    ),
+                    const SizedBox(width: 6),
+                    if (phoneHint.isNotEmpty) ...[
+                      Text(
+                        '$phoneHint:',
+                        style: TextStyle(
+                          color: isDark
+                              ? Colors.white70
+                              : const Color(0xFF6E5664),
+                          fontWeight: FontWeight.w700,
+                          fontSize: 11.5,
+                          fontFamily: 'Cairo',
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: Text(
+                            normalizedPhone,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: isDark
+                                  ? Colors.white
+                                  : const Color(0xFF1E0A17),
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12.5,
+                              fontFamily: 'Cairo',
                             ),
                           ),
                         ),
-                ],
-              ),
-            ),
-
-            if (onEdit != null) ...[
-              const SizedBox(width: 10),
-              AppActionIconButton(
-                icon: editIcon,
-                onTap: onEdit,
-                size: 34,
-                iconSize: 18,
-                radius: 10,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ],

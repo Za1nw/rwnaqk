@@ -14,7 +14,9 @@ class WishlistTopBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final wishlistCount = ref.watch(wishlistProvider.select((s) => s.items.length));
+    final wishlistCount = ref.watch(
+      wishlistProvider.select((s) => s.items.length),
+    );
     final cartCount = ref.watch(cartProvider.select((s) => s.itemCount));
     final notifier = ref.read(wishlistProvider.notifier);
     final isDark = context.isDark;
@@ -30,10 +32,9 @@ class WishlistTopBar extends ConsumerWidget {
               title,
               style: TextStyle(
                 color: isDark ? Colors.white : const Color(0xFF1E0A17),
-                fontWeight: FontWeight.w900,
+                fontWeight: FontWeight.w800,
                 fontSize: 22,
                 fontFamily: 'Cairo',
-                letterSpacing: -0.2,
               ),
             ),
 

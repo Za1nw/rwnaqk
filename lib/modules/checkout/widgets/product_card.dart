@@ -205,7 +205,6 @@ class ProductCard extends ConsumerWidget {
                 fontWeight: FontWeight.w700,
                 fontSize: brandSize,
                 fontFamily: 'Cairo',
-                letterSpacing: 0.2,
                 height: 1.1,
               ),
             ),
@@ -259,7 +258,9 @@ class ProductCard extends ConsumerWidget {
                   icon: item.isOutOfStock
                       ? Icons.remove_shopping_cart_outlined
                       : Icons.add_shopping_cart_rounded,
-                  onTap: item.isOutOfStock ? null : () => _addToCart(context, ref),
+                  onTap: item.isOutOfStock
+                      ? null
+                      : () => _addToCart(context, ref),
                   size: 30,
                   iconSize: 15,
                   backgroundColor: item.isOutOfStock

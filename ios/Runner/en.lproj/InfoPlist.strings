@@ -1,2 +1,4 @@
 "CFBundleDisplayName" = "Rwnqk";
+"NSCameraUsageDescription" = "Use the camera to take a photo you choose for your profile picture.";
+"NSPhotoLibraryUsageDescription" = "Choose a profile picture or a payment receipt image from your photo library to attach to your order.";
 

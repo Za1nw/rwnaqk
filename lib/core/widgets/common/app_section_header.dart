@@ -65,7 +65,6 @@ class AppSectionHeader extends StatelessWidget {
               color: titleColor ?? context.foreground,
               fontSize: titleFontSize,
               fontWeight: titleFontWeight,
-              letterSpacing: -0.2,
             ),
           ),
         ),

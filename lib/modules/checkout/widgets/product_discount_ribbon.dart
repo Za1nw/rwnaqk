@@ -33,7 +33,6 @@ class ProductDiscountRibbon extends StatelessWidget {
           fontSize: 10.5,
           fontWeight: FontWeight.w900,
           height: 1,
-          letterSpacing: 0.2,
         ),
       ),
     );

@@ -144,10 +144,12 @@ class LoginFormNotifier extends Notifier<LoginFormState> {
   }
 
   void goToForgotPassword() {
+    final loginPhone = phoneController.text.trim();
+    ref.read(forgotPasswordFlowProvider.notifier).prepareForPasswordReset(loginPhone);
     AppNav.toNamed(
       AppRoutes.forgot,
       arguments: <String, dynamic>{
-        AppRouteArgs.target: phoneController.text.trim(),
+        AppRouteArgs.target: loginPhone,
       },
     );
   }
@@ -426,8 +428,7 @@ final registerFormProvider =
 
 class RegisterFormNotifier extends Notifier<RegisterFormState> {
   GlobalKey<FormState> formKey = GlobalKey<FormState>();
-  final firstNameController = TextEditingController();
-  final lastNameController = TextEditingController();
+  final fullNameController = TextEditingController();
   final phoneController = TextEditingController();
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
@@ -436,8 +437,7 @@ class RegisterFormNotifier extends Notifier<RegisterFormState> {
   @override
   RegisterFormState build() {
     ref.onDispose(() {
-      firstNameController.dispose();
-      lastNameController.dispose();
+      fullNameController.dispose();
       phoneController.dispose();
       emailController.dispose();
       passwordController.dispose();
@@ -532,9 +532,18 @@ class RegisterFormNotifier extends Notifier<RegisterFormState> {
 
     try {
       final registerService = ref.read(registerServiceProvider);
+      final nameParts = fullNameController.text
+          .trim()
+          .split(RegExp(r'\s+'))
+          .where((e) => e.isNotEmpty)
+          .toList();
+      final firstName = nameParts.isNotEmpty ? nameParts.first : '';
+      final lastName = nameParts.length > 1
+          ? nameParts.sublist(1).join(' ')
+          : '';
       final result = await registerService.register(
-        firstName: firstNameController.text.trim(),
-        lastName: lastNameController.text.trim(),
+        firstName: firstName,
+        lastName: lastName,
         phone: phoneController.text.trim(),
         email: emailController.text.trim(),
         gender: state.selectedGender,
@@ -558,6 +567,10 @@ class RegisterFormNotifier extends Notifier<RegisterFormState> {
             'بيانات التحقق من الهاتف ناقصة من الخادم',
           );
         }
+        AppNotifier.success(
+          'تم إنشاء الحساب بنجاح، وأُرسل رمز التحقق لهاتفك وقد يستغرق وصوله قليلاً.',
+          isKey: false,
+        );
         AppNav.offAllNamed(
           AppRoutes.otp,
           arguments: <String, dynamic>{
@@ -709,7 +722,17 @@ class ForgotPasswordFlowNotifier extends Notifier<ForgotPasswordFlowState> {
 
   void setTarget(String target) {
     state = state.copyWith(target: target);
-    phoneController.text = target;
+    if (state.flow != OtpFlow.phoneVerification) {
+      phoneController.text = target;
+    }
+  }
+
+  void prepareForPasswordReset([String initialPhone = '']) {
+    state = ForgotPasswordFlowState(
+      flow: OtpFlow.forgotPassword,
+      target: initialPhone,
+    );
+    phoneController.text = initialPhone;
   }
 
   void setOtp(String code) {
@@ -731,15 +754,18 @@ class ForgotPasswordFlowNotifier extends Notifier<ForgotPasswordFlowState> {
       return;
     }
 
-    state = state.copyWith(isLoading: true, target: target);
+    state = state.copyWith(
+      isLoading: true,
+      target: target,
+      flow: OtpFlow.forgotPassword,
+    );
     try {
       await _requestOtpForCurrentFlow(target);
-      AppNotifier.success(Tk.fpVerifySent);
       AppNav.toNamed(
         AppRoutes.otp,
         arguments: <String, dynamic>{
           AppRouteArgs.target: target,
-          AppRouteArgs.otpFlow: state.flow.name,
+          AppRouteArgs.otpFlow: OtpFlow.forgotPassword.name,
           AppRouteArgs.challengeId: state.challengeId,
           if (state.customerId != null)
             AppRouteArgs.customerId: state.customerId,
@@ -771,7 +797,9 @@ class ForgotPasswordFlowNotifier extends Notifier<ForgotPasswordFlowState> {
     if (state.flow == OtpFlow.phoneVerification) {
       final customerId = state.customerId;
       if (customerId == null) {
-        throw const FormatException('بيانات التسجيل غير مكتملة. ابدأ التسجيل من جديد.');
+        throw const FormatException(
+          'بيانات التسجيل غير مكتملة. ابدأ التسجيل من جديد.',
+        );
       }
       final challenge = await ref
           .read(authRepositoryProvider)

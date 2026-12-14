@@ -8,6 +8,15 @@
 	<string>$(MAPS_API_KEY_IOS)</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>نحتاج إلى الوصول إلى موقعك الجغرافي لتحديد عنوان التوصيل بدقة على الخريطة</string>
+	<key>NSCameraUsageDescription</key>
+	<string>نستخدم الكاميرا لالتقاط صورة تختارها لصورة ملفك الشخصي.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>نستخدم مكتبة الصور لاختيار صورة ملفك الشخصي أو صورة إيصال الدفع لإرفاقها بطلبك.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+		<string>remote-notification</string>
+	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>

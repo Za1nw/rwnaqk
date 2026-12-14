@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rwnaqk_frontend/core/di/core_providers.dart';
+import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
+import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:rwnaqk_frontend/core/widgets/app_bottom_nav.dart';
 import 'package:rwnaqk_frontend/core/widgets/dialogs/app_confirm_dialog.dart';
 import 'package:rwnaqk_frontend/modules/cart/providers/cart_providers.dart';
@@ -35,10 +37,10 @@ class _MainScreenState extends ConsumerState<MainScreen> {
     _isExitDialogOpen = true;
     try {
       final shouldExit = await AppConfirmDialog.show(
-        title: 'تأكيد الخروج',
-        message: 'هل أنت متأكد من أنك تريد الخروج من التطبيق؟',
-        confirmLabel: 'خروج',
-        cancelLabel: 'إلغاء',
+        title: Tk.appExitConfirmTitle.tr,
+        message: Tk.appExitConfirmMessage.tr,
+        confirmLabel: Tk.appExitConfirmAction.tr,
+        cancelLabel: Tk.commonCancel.tr,
         icon: Icons.exit_to_app_rounded,
       );
       if (shouldExit == true && mounted) {
@@ -82,7 +84,7 @@ class _MainScreenState extends ConsumerState<MainScreen> {
         ? fullName
         : ((firstName != null && firstName.isNotEmpty)
               ? firstName
-              : 'رَوْنَقُك');
+              : Tk.appName.tr);
 
     return PopScope(
       canPop: false,
@@ -91,37 +93,37 @@ class _MainScreenState extends ConsumerState<MainScreen> {
         _handleBackPress(currentIndex);
       },
       child: Scaffold(
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: IndexedStack(
-              index: currentIndex,
-              children: List.generate(
-                pages.length,
-                (index) => _activatedTabs.contains(index)
-                    ? pages[index]
-                    : const SizedBox.shrink(),
+        body: Stack(
+          children: [
+            Positioned.fill(
+              child: IndexedStack(
+                index: currentIndex,
+                children: List.generate(
+                  pages.length,
+                  (index) => _activatedTabs.contains(index)
+                      ? pages[index]
+                      : const SizedBox.shrink(),
+                ),
               ),
             ),
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: AppBottomNav(
-              currentIndex: currentIndex,
-              onChanged: (index) {
-                navNotifier.changeTab(index);
-              },
-              profileName: displayName,
-              profileAvatarPath: '',
-              profileAvatarUrl: customer?.avatarUrl ?? '',
-              cartBadgeCount: cartCount,
-              wishlistBadgeCount: wishlistCount,
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: AppBottomNav(
+                currentIndex: currentIndex,
+                onChanged: (index) {
+                  navNotifier.changeTab(index);
+                },
+                profileName: displayName,
+                profileAvatarPath: '',
+                profileAvatarUrl: customer?.avatarUrl ?? '',
+                cartBadgeCount: cartCount,
+                wishlistBadgeCount: wishlistCount,
+              ),
             ),
-          ),
-        ],
-      ),
+          ],
+        ),
       ),
     );
   }

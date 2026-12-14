@@ -613,13 +613,13 @@ void main() {
     );
 
     testWidgets(
-      '3. FreeShippingMeter hides without server threshold and compares grossSubtotal vs server threshold',
+      '3. FreeShippingMeter hides without server threshold and compares netSubtotal vs server threshold',
       (tester) async {
         await tester.pumpWidget(
           const MaterialApp(
             home: Scaffold(
               body: FreeShippingMeter(
-                grossSubtotal: 25000,
+                netSubtotal: 25000,
                 offerThreshold: null,
               ),
             ),
@@ -631,7 +631,7 @@ void main() {
           const MaterialApp(
             home: Scaffold(
               body: FreeShippingMeter(
-                grossSubtotal: 25000,
+                netSubtotal: 25000,
                 offerThreshold: 30000,
               ),
             ),

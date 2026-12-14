@@ -34,6 +34,7 @@ class CartQuoteState {
     this.shippingOptionId,
     this.deliveryTypeCode,
     this.deliveryTypeId,
+    this.cachedDeliveryOptions = const [],
   });
 
   /// الحالة التشغيلية الحالية لعرض السعر
@@ -68,6 +69,9 @@ class CartQuoteState {
 
   /// معرف نوع التوصيل المختار
   final int? deliveryTypeId;
+
+  /// خيارات التوصيل المخزنة مؤقتاً للعرض الفوري قبل استجابة السيرفر
+  final List<CartDeliveryOptionModel> cachedDeliveryOptions;
 
   /// هل عرض السعر صالح وموثق من الخادم؟
   bool get isValid => status == CartQuoteStatus.valid && quote != null;
@@ -126,6 +130,29 @@ class CartQuoteState {
   List<CartDeliveryOptionModel> get deliveryOptions =>
       quote?.deliveryOptions ?? const [];
 
+  List<CartDeliveryOptionModel> get effectiveDeliveryOptions =>
+      deliveryOptions.isNotEmpty ? deliveryOptions : cachedDeliveryOptions;
+
+  /// خيار التوصيل صاحب أقل حد أدنى للاستفادة من عرض التوصيل (يُستخدم في شاشة السلة)
+  CartDeliveryOptionModel? get lowestOfferThresholdOption {
+    CartDeliveryOptionModel? best;
+    for (final option in effectiveDeliveryOptions) {
+      final threshold = option.offerMinGrossSubtotal ?? 0;
+      if (!option.isOfferEligible || threshold <= 0) continue;
+      if (best == null || threshold < (best.offerMinGrossSubtotal ?? 0)) {
+        best = option;
+      }
+    }
+    if (best != null) return best;
+    final selected = selectedDeliveryType;
+    if (selected != null &&
+        selected.isOfferEligible &&
+        (selected.offerMinGrossSubtotal ?? 0) > 0) {
+      return selected;
+    }
+    return null;
+  }
+
   CartDeliveryOptionModel? get selectedDeliveryType {
     final selectedCode = deliveryTypeCode;
     if (selectedCode != null && selectedCode.isNotEmpty) {
@@ -164,6 +191,7 @@ class CartQuoteState {
     String? Function()? shippingOptionId,
     String? Function()? deliveryTypeCode,
     int? Function()? deliveryTypeId,
+    List<CartDeliveryOptionModel>? Function()? cachedDeliveryOptions,
   }) {
     return CartQuoteState(
       status: status ?? this.status,
@@ -187,6 +215,9 @@ class CartQuoteState {
       deliveryTypeId: deliveryTypeId != null
           ? deliveryTypeId()
           : this.deliveryTypeId,
+      cachedDeliveryOptions: cachedDeliveryOptions != null
+          ? cachedDeliveryOptions() ?? const []
+          : this.cachedDeliveryOptions,
     );
   }
 
@@ -205,7 +236,8 @@ class CartQuoteState {
           addressId == other.addressId &&
           shippingOptionId == other.shippingOptionId &&
           deliveryTypeCode == other.deliveryTypeCode &&
-          deliveryTypeId == other.deliveryTypeId;
+          deliveryTypeId == other.deliveryTypeId &&
+          listEquals(cachedDeliveryOptions, other.cachedDeliveryOptions);
 
   @override
   int get hashCode => Object.hash(
@@ -220,5 +252,6 @@ class CartQuoteState {
     shippingOptionId,
     deliveryTypeCode,
     deliveryTypeId,
+    Object.hashAll(cachedDeliveryOptions),
   );
 }
