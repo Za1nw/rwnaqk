@@ -460,6 +460,7 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
       state = state.copyWith(
         status: AuthSessionStatus.appCheckFailed,
         errorMessage: appCheckEx.message,
+        appCheckDiagnosticId: appCheckEx.diagnosticId,
         isBootstrapping: false,
       );
       if (AppNav.context != null) {
@@ -518,9 +519,13 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
             !AppEnv.enableMockData &&
             (refreshedAppCheckToken == null ||
                 refreshedAppCheckToken.trim().isEmpty)) {
+          final diagId =
+              FirebaseAppCheckService.instance.lastFailureDetails?.diagnosticId ??
+              state.appCheckDiagnosticId;
           state = state.copyWith(
             status: AuthSessionStatus.appCheckFailed,
             errorMessage: 'تعذّر التحقق من أمان التطبيق، يرجى إعادة المحاولة',
+            appCheckDiagnosticId: diagId,
             isBootstrapping: false,
           );
           return false;
@@ -1061,10 +1066,14 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
 
   /// وسم الجلسة بفشل التحقق من أمان التطبيق (App Check) والتوجيه لشاشة الخطأ المستقلة
   /// مع الحفاظ على التوكن أو وضع الزائر دون مسح الجلسة
-  void markAsAppCheckFailed({String? reason}) {
+  void markAsAppCheckFailed({String? reason, String? diagnosticId}) {
     final effectiveMessage = (reason != null && reason.trim().isNotEmpty)
         ? reason.trim()
         : 'تعذّر التحقق من أمان التطبيق، يرجى إعادة المحاولة';
+    final effectiveDiagId =
+        (diagnosticId != null && diagnosticId.trim().isNotEmpty)
+            ? diagnosticId.trim()
+            : state.appCheckDiagnosticId;
 
     if (!state.isAppCheckFailed) {
       _wasGuestBeforeAppCheckFailure = state.isGuest;
@@ -1072,6 +1081,7 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
 
     if (state.isAppCheckFailed &&
         state.errorMessage == effectiveMessage &&
+        state.appCheckDiagnosticId == effectiveDiagId &&
         !state.isBootstrapping) {
       if (AppNav.context != null &&
           AppNav.currentRoute != AppRoutes.appCheckError) {
@@ -1083,6 +1093,7 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
     state = state.copyWith(
       status: AuthSessionStatus.appCheckFailed,
       errorMessage: effectiveMessage,
+      appCheckDiagnosticId: effectiveDiagId,
       isBootstrapping: false,
     );
 

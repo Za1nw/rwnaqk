@@ -6,6 +6,8 @@ import 'package:rwnaqk_frontend/core/network/api_client.dart';
 import 'package:rwnaqk_frontend/core/services/auth/auth_token_storage.dart';
 import 'package:rwnaqk_frontend/core/services/auth/models/auth_session_state.dart';
 import 'package:rwnaqk_frontend/core/services/auth/providers/auth_session_providers.dart';
+import 'package:rwnaqk_frontend/core/services/firebase/app_check_diagnostic_uploader.dart';
+import 'package:rwnaqk_frontend/core/services/firebase/app_check_diagnostics_service.dart';
 import 'package:rwnaqk_frontend/core/services/firebase/firebase_providers.dart';
 import 'package:rwnaqk_frontend/modules/auth/data/repositories/auth_repository.dart';
 import 'package:rwnaqk_frontend/modules/auth/data/repositories/auth_repository_impl.dart';
@@ -38,6 +40,15 @@ final authTokenStorageProvider = Provider<IAuthTokenStorage>((ref) {
 final apiClientProvider = Provider<ApiClient>((ref) {
   final storage = ref.watch(authTokenStorageProvider);
   final appCheckService = ref.watch(firebaseAppCheckServiceProvider);
+  AppCheckDiagnosticsService.instance.registerRemoteUploader(
+    AppCheckDiagnosticUploader(
+      getSanctumToken: () {
+        if (!ref.mounted) return null;
+        return ref.read(authSessionProvider).token;
+      },
+    ).upload,
+  );
+  unawaited(AppCheckDiagnosticsService.instance.flushOfflineQueue());
   return ApiClient(
     tokenStorage: storage,
     appCheckService: appCheckService,
@@ -185,12 +196,29 @@ final apiClientProvider = Provider<ApiClient>((ref) {
         debugPrint('[ApiClient Provider] Error in onAccountBanned: $e\n$st');
       }
     },
-    onAppCheckFailed: (reason) {
+    onAppCheckException: (ex) {
       if (!ref.mounted) return;
       try {
         ref
             .read(authSessionProvider.notifier)
-            .markAsAppCheckFailed(reason: reason);
+            .markAsAppCheckFailed(
+              reason: ex.message,
+              diagnosticId: ex.diagnosticId,
+            );
+      } catch (e, st) {
+        debugPrint('[ApiClient Provider] Error in onAppCheckException: $e\n$st');
+      }
+    },
+    onAppCheckFailed: (reason) {
+      if (!ref.mounted) return;
+      try {
+        final currentDiagId = ref.read(authSessionProvider).appCheckDiagnosticId;
+        ref
+            .read(authSessionProvider.notifier)
+            .markAsAppCheckFailed(
+              reason: reason,
+              diagnosticId: currentDiagId,
+            );
       } catch (e, st) {
         debugPrint('[ApiClient Provider] Error in onAppCheckFailed: $e\n$st');
       }

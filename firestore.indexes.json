@@ -1,0 +1,45 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "app_check_diagnostics",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "error_code", "order": "ASCENDING" },
+        { "fieldPath": "created_at", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "app_check_diagnostics",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "error_stage", "order": "ASCENDING" },
+        { "fieldPath": "created_at", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "app_check_diagnostics",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "device_manufacturer", "order": "ASCENDING" },
+        { "fieldPath": "created_at", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "app_check_diagnostics",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "app_version", "order": "ASCENDING" },
+        { "fieldPath": "created_at", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "app_check_diagnostics",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "dedup_fingerprint", "order": "ASCENDING" },
+        { "fieldPath": "created_at", "order": "ASCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

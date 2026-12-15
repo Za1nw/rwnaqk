@@ -1,0 +1,25 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // App Check diagnostic reports: Admin SDK (Cloud Functions / Laravel Admin) only.
+    match /app_check_diagnostics/{docId} {
+      allow read, write: if false;
+    }
+
+    // Replay-protection JTI registry: Admin SDK only.
+    match /used_diagnostic_tickets/{jti} {
+      allow read, write: if false;
+    }
+
+    // Per-subject rate limit counters: Admin SDK only.
+    match /diag_rate_limits/{subjectKey} {
+      allow read, write: if false;
+    }
+
+    // Default deny for all other collections.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

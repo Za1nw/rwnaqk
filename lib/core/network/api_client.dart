@@ -77,6 +77,7 @@ class ApiClient {
     this.onUnauthorizedWithDetails,
     this.onAccountBanned,
     this.onAppCheckFailed,
+    this.onAppCheckException,
     this.onSlowOrFailedRequest,
     this.getSessionGeneration,
     this.getSessionTokenContext,
@@ -109,6 +110,7 @@ class ApiClient {
   final void Function(Map<String, dynamic>? customerData, String? reason)?
   onAccountBanned;
   final void Function(String? reason)? onAppCheckFailed;
+  final void Function(AppCheckException exception)? onAppCheckException;
   final void Function(
     String method,
     String path,
@@ -338,6 +340,7 @@ class ApiClient {
   ApiException _mapDioException(DioException error) {
     if (error.error is AppCheckException) {
       final appCheckEx = error.error as AppCheckException;
+      onAppCheckException?.call(appCheckEx);
       onAppCheckFailed?.call(appCheckEx.message);
       return appCheckEx;
     }
@@ -406,14 +409,24 @@ class ApiClient {
           // تمييز خطأ App Check الحصري من السيرفر
           if (data['error_code'] == 'APP_CHECK_INVALID_TOKEN') {
             const message = 'تعذّر التحقق من أمان التطبيق، يرجى إعادة المحاولة';
-            onAppCheckFailed?.call(message);
-            return AppCheckException(
+            final diagId =
+                error.requestOptions.extra['app_check_diag_id']?.toString();
+            final appCheckEx = AppCheckException(
               message: message,
               statusCode: 403,
               rawResponse: data,
               errorCode: 'APP_CHECK_INVALID_TOKEN',
               isLocal: false,
+              diagnosticId: diagId,
+              errorStage: 'API_403_RESPONSE',
+              retryCount:
+                  error.requestOptions.extra['app_check_retried'] == true
+                  ? 1
+                  : 0,
             );
+            onAppCheckException?.call(appCheckEx);
+            onAppCheckFailed?.call(message);
+            return appCheckEx;
           }
         }
         final hasServerMessage =

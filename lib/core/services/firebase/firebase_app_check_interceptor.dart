@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:rwnaqk_frontend/core/constants/app_env.dart';
 import 'package:rwnaqk_frontend/core/network/api_exceptions.dart';
+import 'package:rwnaqk_frontend/core/services/firebase/app_check_diagnostics_service.dart';
 import 'package:rwnaqk_frontend/core/services/firebase/firebase_app_check_service.dart';
 
 /// مانع تكرار واعتراض موحد لـ App Check على طلبات Dio
@@ -29,6 +30,9 @@ class FirebaseAppCheckInterceptor extends Interceptor {
 
   /// اسم الترويسة الموحد لـ Firebase App Check
   static const String appCheckHeaderKey = 'X-Firebase-AppCheck';
+
+  /// اسم ترويسة المعرف التشخيصي الموحد لربط سجلات Flutter مع Laravel
+  static const String diagnosticIdHeaderKey = 'X-Diagnostic-Id';
 
   /// كود الخطأ الدقيق المستلم من الباك إند عند فشل App Check
   static const String invalidTokenErrorCode = 'APP_CHECK_INVALID_TOKEN';
@@ -78,20 +82,31 @@ class FirebaseAppCheckInterceptor extends Interceptor {
             ),
           );
         } else {
-          // منع خروج الطلب المحمي دون توكن (Fail-Closed) بهوية خطأ صريحة
+          // منع خروج الطلب المحمي دون توكن (Fail-Closed) بهوية خطأ صريحة مع حفظ التشخيص
+          final details = appCheckService.lastFailureDetails;
+          final diagId =
+              details?.diagnosticId ??
+              AppCheckDiagnosticsService.generateDiagnosticId();
           return handler.reject(
             DioException(
               requestOptions: options,
-              error: const AppCheckException(
+              error: AppCheckException(
                 message: 'تعذّر التحقق من أمان التطبيق، يرجى إعادة المحاولة',
+                errorCode: details?.errorCode ?? 'AC_TOKEN_UNAVAILABLE',
                 isLocal: true,
+                diagnosticId: diagId,
+                errorStage:
+                    (details?.stage ?? AppCheckDiagnosticStage.tokenAcquisition)
+                        .wireValue,
+                retryCount: 0,
+                originalErrorType: details?.errorType,
               ),
               type: DioExceptionType.cancel,
             ),
           );
         }
       }
-    } catch (e) {
+    } catch (e, stack) {
       if (AppEnv.enableDebugLogs && kDebugMode) {
         debugPrint('[FirebaseAppCheckInterceptor] Failed to acquire token: $e');
       }
@@ -109,12 +124,32 @@ class FirebaseAppCheckInterceptor extends Interceptor {
           ),
         );
       }
+      final diagId = AppCheckDiagnosticsService.generateDiagnosticId();
+      final errorCode = AppCheckDiagnosticsService.extractErrorCode(
+        e,
+        fallback: 'AC_API_REQUEST_FAILED',
+      );
+      unawaited(
+        AppCheckDiagnosticsService.instance.recordFailure(
+          stage: AppCheckDiagnosticStage.apiRequest,
+          error: e,
+          stackTrace: stack,
+          diagnosticId: diagId,
+          errorCode: errorCode,
+          isLocal: true,
+        ),
+      );
       return handler.reject(
         DioException(
           requestOptions: options,
           error: AppCheckException(
-            message: 'تعذّر التحقق من أمان التطبيق، يرجى إعادة المحاولة: $e',
+            message: 'تعذّر التحقق من أمان التطبيق، يرجى إعادة المحاولة',
+            errorCode: errorCode,
             isLocal: true,
+            diagnosticId: diagId,
+            errorStage: AppCheckDiagnosticStage.apiRequest.wireValue,
+            retryCount: 0,
+            originalErrorType: e.runtimeType.toString(),
           ),
           type: DioExceptionType.cancel,
         ),
@@ -125,62 +160,156 @@ class FirebaseAppCheckInterceptor extends Interceptor {
   }
 
   @override
+  void onResponse(
+    Response<dynamic> response,
+    ResponseInterceptorHandler handler,
+  ) async {
+    if (!isBackendRequest(response.requestOptions) ||
+        response.statusCode != 403 ||
+        !_isAppCheckInvalidTokenPayload(response.data)) {
+      return handler.next(response);
+    }
+
+    final retryResult = await _retryWithForceRefresh(
+      requestOptions: response.requestOptions,
+      rawData: response.data,
+    );
+
+    if (retryResult.resolvedResponse != null) {
+      return handler.resolve(retryResult.resolvedResponse!);
+    }
+
+    if (retryResult.retryError != null) {
+      return handler.reject(retryResult.retryError!);
+    }
+
+    return handler.next(response);
+  }
+
+  @override
   void onError(DioException err, ErrorInterceptorHandler handler) async {
     final response = err.response;
-    if (response?.statusCode != 403) {
+    if (response?.statusCode != 403 ||
+        !_isAppCheckInvalidTokenPayload(response?.data)) {
       return handler.next(err);
     }
 
-    // التحقق من كود الخطأ APP_CHECK_INVALID_TOKEN حصراً
-    final data = response?.data;
-    bool isAppCheckError = false;
+    final retryResult = await _retryWithForceRefresh(
+      requestOptions: err.requestOptions,
+      rawData: response?.data,
+    );
 
+    if (retryResult.resolvedResponse != null) {
+      return handler.resolve(retryResult.resolvedResponse!);
+    }
+
+    if (retryResult.retryError != null) {
+      return handler.next(retryResult.retryError!);
+    }
+
+    final diagId =
+        err.requestOptions.extra['app_check_diag_id']?.toString() ??
+        AppCheckDiagnosticsService.generateDiagnosticId();
+    return handler.next(
+      DioException(
+        requestOptions: err.requestOptions,
+        response: err.response,
+        type: err.type,
+        error: AppCheckException(
+          message: 'تعذّر التحقق من أمان التطبيق، يرجى إعادة المحاولة',
+          statusCode: 403,
+          rawResponse: response?.data,
+          errorCode: invalidTokenErrorCode,
+          isLocal: false,
+          diagnosticId: diagId,
+          errorStage: AppCheckDiagnosticStage.api403Response.wireValue,
+          retryCount: err.requestOptions.extra[retryGuardKey] == true ? 1 : 0,
+        ),
+      ),
+    );
+  }
+
+  bool _isAppCheckInvalidTokenPayload(dynamic data) {
     if (data is Map) {
-      isAppCheckError = data['error_code'] == invalidTokenErrorCode;
-    } else if (data is String) {
+      return data['error_code'] == invalidTokenErrorCode;
+    }
+    if (data is String) {
       try {
         final decoded = jsonDecode(data);
         if (decoded is Map) {
-          isAppCheckError = decoded['error_code'] == invalidTokenErrorCode;
+          return decoded['error_code'] == invalidTokenErrorCode;
         }
       } catch (_) {}
     }
+    return false;
+  }
 
-    // إذا لم يكن خطأ App Check، تمرير الخطأ كالمعتاد
-    if (!isAppCheckError) {
-      return handler.next(err);
-    }
+  Future<({Response<dynamic>? resolvedResponse, DioException? retryError})>
+      _retryWithForceRefresh({
+    required RequestOptions requestOptions,
+    required dynamic rawData,
+  }) async {
+    final isRetried = requestOptions.extra[retryGuardKey] == true;
+    final existingDiagId = requestOptions.extra['app_check_diag_id']?.toString();
+    final diagId =
+        (existingDiagId != null && existingDiagId.isNotEmpty)
+            ? existingDiagId
+            : AppCheckDiagnosticsService.generateDiagnosticId();
+    requestOptions.extra['app_check_diag_id'] = diagId;
 
-    // منع الحلقات اللانهائية: إعادة المحاولة لمرة واحدة فقط
-    final isRetried = err.requestOptions.extra[retryGuardKey] == true;
     if (isRetried) {
       if (AppEnv.enableDebugLogs && kDebugMode) {
-        debugPrint('[FirebaseAppCheckInterceptor] Already retried once, rejecting.');
+        debugPrint(
+          '[FirebaseAppCheckInterceptor] Already retried once, rejecting.',
+        );
       }
-      return handler.next(err);
+      unawaited(
+        AppCheckDiagnosticsService.instance.recordFailure(
+          stage: AppCheckDiagnosticStage.api403Response,
+          error: AppCheckException(
+            message: 'Backend rejected App Check token after retry.',
+            statusCode: 403,
+            rawResponse: rawData,
+            errorCode: invalidTokenErrorCode,
+            isLocal: false,
+            diagnosticId: diagId,
+            errorStage: AppCheckDiagnosticStage.api403Response.wireValue,
+            retryCount: 1,
+          ),
+          stackTrace: StackTrace.current,
+          diagnosticId: diagId,
+          errorCode: invalidTokenErrorCode,
+          retryCount: 1,
+          isLocal: false,
+        ),
+      );
+      return (resolvedResponse: null, retryError: null);
     }
 
-    err.requestOptions.extra[retryGuardKey] = true;
+    requestOptions.extra[retryGuardKey] = true;
 
     try {
       if (AppEnv.enableDebugLogs && kDebugMode) {
-        debugPrint('[FirebaseAppCheckInterceptor] Token invalid/expired. Force refreshing...');
+        debugPrint(
+          '[FirebaseAppCheckInterceptor] Token invalid/expired. Force refreshing...',
+        );
       }
 
       final newToken = await appCheckService.getToken(forceRefresh: true);
       if (newToken == null || newToken.isEmpty) {
-        return handler.next(err);
+        return (resolvedResponse: null, retryError: null);
       }
 
-      err.requestOptions.headers[appCheckHeaderKey] = newToken;
+      requestOptions.headers[appCheckHeaderKey] = newToken;
+      requestOptions.headers[diagnosticIdHeaderKey] = diagId;
 
-      final retryResponse = await dio.fetch(err.requestOptions);
-      return handler.resolve(retryResponse);
+      final retryResponse = await dio.fetch(requestOptions);
+      return (resolvedResponse: retryResponse, retryError: null);
     } catch (retryError) {
       if (retryError is DioException) {
-        return handler.next(retryError);
+        return (resolvedResponse: null, retryError: retryError);
       }
-      return handler.next(err);
+      return (resolvedResponse: null, retryError: null);
     }
   }
 

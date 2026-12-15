@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:flutter/foundation.dart';
+import 'package:rwnaqk_frontend/core/services/firebase/app_check_diagnostics_service.dart';
 import 'package:rwnaqk_frontend/core/services/firebase/firebase_app_check_interceptor.dart';
 
 /// سبب فشل جلب توكن App Check محلياً لتفريق أعطال الشبكة عن أعطال السلامة.
@@ -12,6 +13,28 @@ enum AppCheckTokenFailureReason {
   network,
   rateLimit,
   attestation,
+}
+
+/// تفاصيل الخطأ الأصلي المحفوظة عند فشل App Check دون اختزالها.
+@immutable
+class AppCheckFailureDetails {
+  const AppCheckFailureDetails({
+    required this.diagnosticId,
+    required this.stage,
+    required this.reason,
+    required this.errorCode,
+    required this.errorType,
+    required this.originalError,
+    this.stackTrace,
+  });
+
+  final String diagnosticId;
+  final AppCheckDiagnosticStage stage;
+  final AppCheckTokenFailureReason reason;
+  final String errorCode;
+  final String errorType;
+  final Object originalError;
+  final StackTrace? stackTrace;
 }
 
 /// خدمة التحقق من سلامة التطبيق Firebase App Check
@@ -56,9 +79,13 @@ class FirebaseAppCheckService {
   DateTime? _rateLimitCooldownUntil;
   AppCheckTokenFailureReason _lastFailureReason =
       AppCheckTokenFailureReason.none;
+  AppCheckFailureDetails? _lastFailureDetails;
 
   /// آخر سبب فشل مسجل عند محاولة جلب التوكن.
   AppCheckTokenFailureReason get lastFailureReason => _lastFailureReason;
+
+  /// تفاصيل الاستثناء الأصلي لآخر فشل في App Check.
+  AppCheckFailureDetails? get lastFailureDetails => _lastFailureDetails;
 
   /// التحقق مما إذا كان الخطأ ناتجاً عن انقطاع الإنترنت أو مهلة الشبكة.
   static bool isNetworkOrTimeoutError(Object error) {
@@ -102,8 +129,32 @@ class FirebaseAppCheckService {
 
       _isActivated = true;
       debugPrint('[FirebaseAppCheck] Activated successfully');
-    } catch (e) {
+    } catch (e, stack) {
       _isActivated = false;
+      final diagId = AppCheckDiagnosticsService.generateDiagnosticId();
+      _lastFailureReason = AppCheckTokenFailureReason.attestation;
+      _lastFailureDetails = AppCheckFailureDetails(
+        diagnosticId: diagId,
+        stage: AppCheckDiagnosticStage.appCheckInitialization,
+        reason: AppCheckTokenFailureReason.attestation,
+        errorCode: AppCheckDiagnosticsService.extractErrorCode(
+          e,
+          fallback: 'AC_INIT_FAILED',
+        ),
+        errorType: e.runtimeType.toString(),
+        originalError: e,
+        stackTrace: stack,
+      );
+      unawaited(
+        AppCheckDiagnosticsService.instance.recordFailure(
+          stage: AppCheckDiagnosticStage.appCheckInitialization,
+          error: e,
+          stackTrace: stack,
+          diagnosticId: diagId,
+          errorCode: _lastFailureDetails!.errorCode,
+          isLocal: true,
+        ),
+      );
       debugPrint('[FirebaseAppCheck] Activation failed: $e');
       rethrow;
     }
@@ -170,14 +221,44 @@ class FirebaseAppCheckService {
         _failureCooldownUntil = null;
         _rateLimitCooldownUntil = null;
         _lastFailureReason = AppCheckTokenFailureReason.none;
+        _lastFailureDetails = null;
         debugPrint('[FirebaseAppCheck] Token acquired successfully');
       } else {
+        final diagId = AppCheckDiagnosticsService.generateDiagnosticId();
+        final stage = forceRefresh
+            ? AppCheckDiagnosticStage.tokenRefresh
+            : AppCheckDiagnosticStage.tokenAcquisition;
+        final emptyErr = StateError('App Check returned an empty token.');
         _lastFailureReason = AppCheckTokenFailureReason.attestation;
+        _lastFailureDetails = AppCheckFailureDetails(
+          diagnosticId: diagId,
+          stage: stage,
+          reason: AppCheckTokenFailureReason.attestation,
+          errorCode: 'AC_TOKEN_EMPTY',
+          errorType: emptyErr.runtimeType.toString(),
+          originalError: emptyErr,
+          stackTrace: StackTrace.current,
+        );
+        unawaited(
+          AppCheckDiagnosticsService.instance.recordFailure(
+            stage: stage,
+            error: emptyErr,
+            stackTrace: _lastFailureDetails!.stackTrace,
+            diagnosticId: diagId,
+            errorCode: 'AC_TOKEN_EMPTY',
+            isLocal: true,
+          ),
+        );
       }
       return token;
-    } catch (e) {
+    } catch (e, stack) {
       final currentTime = _now();
       final errorText = e.toString().toLowerCase();
+      final stage = forceRefresh
+          ? AppCheckDiagnosticStage.tokenRefresh
+          : AppCheckDiagnosticStage.tokenAcquisition;
+      final diagId = AppCheckDiagnosticsService.generateDiagnosticId();
+
       if (isNetworkOrTimeoutError(e)) {
         _lastFailureReason = AppCheckTokenFailureReason.network;
         _failureCooldownUntil = currentTime.add(_failureCooldown);
@@ -189,6 +270,39 @@ class FirebaseAppCheckService {
         _lastFailureReason = AppCheckTokenFailureReason.attestation;
         _failureCooldownUntil = currentTime.add(_failureCooldown);
       }
+
+      final extractedCode = AppCheckDiagnosticsService.extractErrorCode(
+        e,
+        fallback: _lastFailureReason == AppCheckTokenFailureReason.rateLimit
+            ? 'AC_TOKEN_RATE_LIMITED'
+            : _lastFailureReason == AppCheckTokenFailureReason.network
+            ? 'AC_NETWORK_ERROR'
+            : 'AC_TOKEN_ATTESTATION_FAILED',
+      );
+
+      _lastFailureDetails = AppCheckFailureDetails(
+        diagnosticId: diagId,
+        stage: stage,
+        reason: _lastFailureReason,
+        errorCode: extractedCode,
+        errorType: e.runtimeType.toString(),
+        originalError: e,
+        stackTrace: stack,
+      );
+
+      if (_lastFailureReason != AppCheckTokenFailureReason.network) {
+        unawaited(
+          AppCheckDiagnosticsService.instance.recordFailure(
+            stage: stage,
+            error: e,
+            stackTrace: stack,
+            diagnosticId: diagId,
+            errorCode: extractedCode,
+            isLocal: true,
+          ),
+        );
+      }
+
       debugPrint('[FirebaseAppCheck] Failed to get token: $e');
       return null;
     }

@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
+import 'package:flutter/foundation.dart';
 import 'package:rwnaqk_frontend/modules/notifications/services/fcm_notification_service.dart';
 
 import 'package:flutter/material.dart';
@@ -38,6 +41,8 @@ Future<void> main() async {
     debugPrint('[main] Firebase initialization error: $e');
   }
 
+  _configureGlobalErrorHandlers();
+
   try {
     await dotenv.load(fileName: ".env");
   } catch (e) {
@@ -73,6 +78,25 @@ Future<void> main() async {
 
   runApp(buildRootApp());
   _scheduleFirstLaunchNotificationPermissionRequest();
+}
+
+void _configureGlobalErrorHandlers() {
+  final previousFlutterOnError = FlutterError.onError;
+  FlutterError.onError = (FlutterErrorDetails details) {
+    previousFlutterOnError?.call(details);
+    if (Firebase.apps.isNotEmpty) {
+      unawaited(FirebaseCrashlytics.instance.recordFlutterFatalError(details));
+    }
+  };
+
+  PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+    if (Firebase.apps.isNotEmpty) {
+      unawaited(
+        FirebaseCrashlytics.instance.recordError(error, stack, fatal: true),
+      );
+    }
+    return true;
+  };
 }
 
 void _scheduleFirstLaunchNotificationPermissionRequest() {

@@ -496,7 +496,6 @@ class ProductsRepositoryImpl implements IProductsRepository {
     );
 
     final data = response.data;
-    print(data);
     if (data is Map<String, dynamic>) {
       return PaginatedCollectionsResult.fromJson(data);
     }

@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
 import 'package:rwnaqk_frontend/firebase_options.dart';
 
+import 'app_check_diagnostics_service.dart';
 import 'firebase_analytics_service.dart';
 import 'firebase_app_check_service.dart';
 import 'firebase_messaging_service.dart';
@@ -38,6 +40,14 @@ class AppFirebaseService {
         }
       }
 
+      // تفعيل Crashlytics في غير وضع التطوير دون تعطيل التطبيق عند فشل الإعداد
+      try {
+        await FirebaseCrashlytics.instance
+            .setCrashlyticsCollectionEnabled(!kDebugMode);
+      } catch (e) {
+        debugPrint('[AppFirebaseService] Crashlytics init warning: $e');
+      }
+
       // 2. تفعيل Firebase App Check وانتظاره لضمان جاهزية التوكن قبل خروج أي طلب API
       await FirebaseAppCheckService.instance
           .initialize()
@@ -49,6 +59,14 @@ class AppFirebaseService {
       // 3. تشغيل باقي الخدمات غير الأمنية (Analytics, FCM) بشكل غير متزامن في الخلفية
       unawaited(_initializeBackgroundServices());
     } catch (e, stack) {
+      unawaited(
+        AppCheckDiagnosticsService.instance.recordFailure(
+          stage: AppCheckDiagnosticStage.firebaseInitialization,
+          error: e,
+          stackTrace: stack,
+          isLocal: true,
+        ),
+      );
       debugPrint('[AppFirebaseService] Firebase initialization warning: $e\n$stack');
     }
   }

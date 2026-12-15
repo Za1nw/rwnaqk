@@ -104,10 +104,18 @@ class AppCheckException extends ApiException {
     super.rawResponse,
     this.errorCode = 'APP_CHECK_INVALID_TOKEN',
     this.isLocal = false,
+    this.diagnosticId,
+    this.errorStage,
+    this.retryCount = 0,
+    this.originalErrorType,
   });
 
   final String errorCode;
   final bool isLocal;
+  final String? diagnosticId;
+  final String? errorStage;
+  final int retryCount;
+  final String? originalErrorType;
 }
 
 /// استثناء أخطاء الخادم الداخلية (500/502/503/504 Server Errors)

@@ -12,7 +12,6 @@ import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/core/theme/app_text_theme.dart';
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:rwnaqk_frontend/core/utils/app_notifier.dart';
-import 'package:rwnaqk_frontend/core/utils/app_validators.dart';
 import 'package:rwnaqk_frontend/core/widgets/app_button.dart';
 import 'package:rwnaqk_frontend/core/widgets/app_input_field.dart';
 import 'package:rwnaqk_frontend/modules/customer/data/models/customer_model.dart';
@@ -30,8 +29,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   late final TextEditingController _firstNameCtrl;
   late final TextEditingController _lastNameCtrl;
   late final TextEditingController _emailCtrl;
-  late final TextEditingController _mobileCtrl;
 
+  String _phoneDisplay = '';
   String? _selectedGender;
   DateTime? _dateOfBirth;
   String _avatarPath = '';
@@ -75,12 +74,12 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       }
     }
     final initialEmail = customer?.email ?? '';
-    final initialMobile = customer?.mobile ?? '';
+    final initialMobile = (customer?.phone ?? customer?.mobile ?? '').trim();
 
     _firstNameCtrl = TextEditingController(text: initialFirst);
     _lastNameCtrl = TextEditingController(text: initialLast);
     _emailCtrl = TextEditingController(text: initialEmail);
-    _mobileCtrl = TextEditingController(text: initialMobile);
+    _phoneDisplay = initialMobile;
     _avatarUrl = customer?.avatarUrl ?? '';
     _selectedGender = _normalizeGender(customer?.gender);
     final rawDob = customer?.dateOfBirth?.trim();
@@ -94,86 +93,10 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     _firstNameCtrl.dispose();
     _lastNameCtrl.dispose();
     _emailCtrl.dispose();
-    _mobileCtrl.dispose();
     super.dispose();
   }
 
   bool get _isBusy => _isUploadingAvatar || _isSaving || _isSuccess;
-
-  Future<String?> _askForValue({
-    required String title,
-    required String label,
-    bool obscure = false,
-    TextInputType keyboardType = TextInputType.text,
-  }) async {
-    final controller = TextEditingController();
-    try {
-      return await showDialog<String>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(title),
-          content: TextField(
-            controller: controller,
-            autofocus: true,
-            obscureText: obscure,
-            keyboardType: keyboardType,
-            decoration: InputDecoration(labelText: label),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('إلغاء'),
-            ),
-            FilledButton(
-              onPressed: () =>
-                  Navigator.pop(dialogContext, controller.text.trim()),
-              child: const Text('متابعة'),
-            ),
-          ],
-        ),
-      );
-    } finally {
-      controller.dispose();
-    }
-  }
-
-  Future<bool> _verifyPhoneChange(String phone) async {
-    final password = await _askForValue(
-      title: 'تأكيد تغيير رقم الهاتف',
-      label: 'كلمة المرور الحالية',
-      obscure: true,
-    );
-    if (!mounted || password == null) return false;
-    if (password.isEmpty) {
-      AppNotifier.warning('أدخل كلمة المرور الحالية لتغيير رقم الهاتف.');
-      return false;
-    }
-
-    final repository = ref.read(authRepositoryProvider);
-    final challenge = await repository.requestPhoneChange(
-      phone: phone,
-      currentPassword: password,
-    );
-    if (!mounted) return false;
-    final code = await _askForValue(
-      title: 'تحقق من الرقم الجديد',
-      label: 'رمز التحقق المرسل إلى الهاتف',
-      keyboardType: TextInputType.number,
-    );
-    if (!mounted || code == null) return false;
-    if (!RegExp(r'^\d{6}$').hasMatch(code)) {
-      AppNotifier.warning(
-        'أدخل رمز التحقق المكوّن من 6 أرقام لإتمام تغيير الهاتف.',
-      );
-      return false;
-    }
-    await repository.verifyPhoneChange(
-      phone: phone,
-      challengeId: challenge.challengeId,
-      code: code,
-    );
-    return true;
-  }
 
   Future<void> _pickAvatar(ImageSource source) async {
     if (_isBusy) return;
@@ -257,16 +180,9 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       lastName,
     ].where((part) => part.isNotEmpty).join(' ');
     final email = _emailCtrl.text.trim();
-    final mobile = _mobileCtrl.text.trim();
 
-    if (firstName.isEmpty || mobile.isEmpty) {
+    if (firstName.isEmpty) {
       AppToast.warning(Tk.profileEditFillAll.tr, title: Tk.commonError.tr);
-      return;
-    }
-
-    final phoneError = AppValidators.phone(mobile);
-    if (phoneError != null) {
-      AppToast.warning(phoneError, title: Tk.commonError.tr);
       return;
     }
 
@@ -278,17 +194,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
 
       if (isRealAuth) {
         final authRepo = ref.read(authRepositoryProvider);
-        final currentPhone =
-            ref.read(currentCustomerProvider)?.phone ??
-            ref.read(currentCustomerProvider)?.mobile ??
-            '';
-        if (mobile != currentPhone) {
-          final verified = await _verifyPhoneChange(mobile);
-          if (!verified) {
-            if (mounted) setState(() => _isSaving = false);
-            return;
-          }
-        }
         final updatedCustomer = await authRepo.updateProfile(
           firstName: firstName,
           lastName: lastName,
@@ -297,10 +202,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
           dateOfBirth: _formattedDateOfBirth,
           avatarFilePath: _avatarPath.isNotEmpty ? _avatarPath : null,
         );
-        final refreshedCustomer = mobile == currentPhone
-            ? updatedCustomer
-            : await authRepo.me();
-        ref.read(authSessionProvider.notifier).setCustomer(refreshedCustomer);
+        ref.read(authSessionProvider.notifier).setCustomer(updatedCustomer);
       } else {
         ref.read(authSessionProvider.notifier).updateCustomer((current) {
           if (current == null) {
@@ -310,7 +212,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
               lastName: lastName.isEmpty ? null : lastName,
               fullName: name,
               email: email,
-              mobile: mobile,
+              mobile: _phoneDisplay.isEmpty ? null : _phoneDisplay,
               gender: _selectedGender,
               dateOfBirth: _formattedDateOfBirth,
             );
@@ -320,7 +222,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
             lastName: lastName.isEmpty ? current.lastName : lastName,
             fullName: name,
             email: email,
-            mobile: mobile,
             dateOfBirth: _formattedDateOfBirth ?? current.dateOfBirth,
           );
         });
@@ -347,6 +248,69 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
         AppNotifier.errorFrom(e);
       }
     }
+  }
+
+  Widget _buildReadOnlyPhone(BuildContext context, bool isDark) {
+    final hasPhone = _phoneDisplay.isNotEmpty;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.phone_outlined, size: 16, color: context.mutedForeground),
+            const SizedBox(width: 6),
+            Text(
+              Tk.profileEditMobile.tr,
+              style: AppTextTheme.cairo(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: context.foreground,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          decoration: BoxDecoration(
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.03)
+                : context.muted.withValues(alpha: 0.20),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: isDark ? AppColors.borderDark : AppColors.borderLight,
+            ),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      hasPhone ? _phoneDisplay : 'غير محدد',
+                      style: AppTextTheme.cairo(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: context.mutedForeground,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Icon(
+                Icons.lock_outline_rounded,
+                size: 16,
+                color: context.mutedForeground,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _buildReadOnlyGender(BuildContext context, bool isDark) {
@@ -603,14 +567,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                           textInputAction: TextInputAction.next,
                         ),
                         const SizedBox(height: 14),
-                        AppInputField(
-                          controller: _mobileCtrl,
-                          label: Tk.profileEditMobile.tr,
-                          hint: Tk.registerPhoneHint.tr,
-                          keyboardType: TextInputType.phone,
-                          textInputAction: TextInputAction.next,
-                          validator: AppValidators.yemenPhone,
-                        ),
+                        _buildReadOnlyPhone(context, isDark),
                         const SizedBox(height: 14),
                         _DateOfBirthField(
                           value: _formattedDateOfBirth,

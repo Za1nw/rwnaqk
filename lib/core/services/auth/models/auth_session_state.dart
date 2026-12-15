@@ -57,6 +57,7 @@ class AuthSessionState {
   final TwoFactorChallengePayload? twoFactorPayload;
   final int sessionGeneration;
   final String? errorMessage;
+  final String? appCheckDiagnosticId;
   final bool isBootstrapping;
 
   const AuthSessionState({
@@ -66,6 +67,7 @@ class AuthSessionState {
     this.twoFactorPayload,
     this.sessionGeneration = 0,
     this.errorMessage,
+    this.appCheckDiagnosticId,
     this.isBootstrapping = false,
   });
 
@@ -121,6 +123,8 @@ class AuthSessionState {
     int? sessionGeneration,
     String? errorMessage,
     bool clearErrorMessage = false,
+    String? appCheckDiagnosticId,
+    bool clearAppCheckDiagnosticId = false,
     bool? isBootstrapping,
   }) {
     return AuthSessionState(
@@ -134,6 +138,9 @@ class AuthSessionState {
       errorMessage: clearErrorMessage
           ? null
           : (errorMessage ?? this.errorMessage),
+      appCheckDiagnosticId: clearAppCheckDiagnosticId
+          ? null
+          : (appCheckDiagnosticId ?? this.appCheckDiagnosticId),
       isBootstrapping: isBootstrapping ?? this.isBootstrapping,
     );
   }

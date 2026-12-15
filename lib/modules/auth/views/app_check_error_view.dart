@@ -86,10 +86,19 @@ class _AppCheckErrorScreenState extends ConsumerState<AppCheckErrorScreen>
     AppNav.offAllNamed(AppRoutes.login);
   }
 
+  Future<void> _handleCopyDiagnosticId(String diagnosticId) async {
+    HapticFeedback.selectionClick();
+    await Clipboard.setData(ClipboardData(text: diagnosticId));
+    if (!mounted) return;
+    AppNotifier.success('تم نسخ رقم التشخيص.');
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final session = ref.watch(authSessionProvider);
+    final diagnosticId = session.appCheckDiagnosticId?.trim();
+    final hasDiagnosticId = diagnosticId != null && diagnosticId.isNotEmpty;
     final isLoggedIn =
         (session.token ?? '').trim().isNotEmpty || session.customer != null;
 
@@ -140,7 +149,60 @@ class _AppCheckErrorScreenState extends ConsumerState<AppCheckErrorScreen>
                       ),
                     ),
 
-                    const SizedBox(height: 36),
+                    const SizedBox(height: 16),
+
+                    if (hasDiagnosticId) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: context.muted.withValues(alpha: 0.45),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: context.border.withValues(alpha: 0.6),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'رقم التشخيص: $diagnosticId',
+                              textDirection: TextDirection.ltr,
+                              style: AppTextTheme.cairo(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: context.foreground,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            TextButton.icon(
+                              onPressed: () =>
+                                  _handleCopyDiagnosticId(diagnosticId),
+                              icon: const Icon(Icons.copy_rounded, size: 15),
+                              label: Text(
+                                'نسخ رقم التشخيص',
+                                style: AppTextTheme.cairo(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 6,
+                                ),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                    ] else
+                      const SizedBox(height: 20),
 
                     // 4. زر إعادة المحاولة
                     AppButton(
