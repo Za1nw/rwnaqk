@@ -1,12 +1,11 @@
 import 'dart:async';
 
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
-import 'package:rwnaqk_frontend/core/constants/app_env.dart';
+import 'package:rwnaqk_frontend/core/services/geo/native_places_service.dart';
 import 'package:rwnaqk_frontend/core/theme/app_text_theme.dart';
 import 'package:rwnaqk_frontend/core/utils/app_validators.dart';
 import 'package:rwnaqk_frontend/core/widgets/app_button.dart';
@@ -340,12 +339,7 @@ class _CustomerAddressEditorScreenState
   bool _isDefault = false;
   bool _isSubmitting = false;
 
-  final Dio _dio = Dio(
-    BaseOptions(
-      connectTimeout: const Duration(seconds: 5),
-      receiveTimeout: const Duration(seconds: 5),
-    ),
-  );
+  static const NativePlacesService _nativePlaces = NativePlacesService();
 
   @override
   void initState() {
@@ -452,78 +446,19 @@ class _CustomerAddressEditorScreenState
   }
 
   Future<void> _fetchGooglePlacesSuggestions(String query) async {
-    final apiKey = AppEnv.googleMapsApiKey;
-    if (apiKey.isEmpty) {
-      if (mounted) setState(() => _isFetchingRemoteSearch = false);
-      return;
-    }
-
     try {
-      final response = await _dio.post(
-        'https://places.googleapis.com/v1/places:autocomplete',
-        options: Options(
-          headers: {
-            'X-Goog-Api-Key': apiKey,
-            'Content-Type': 'application/json',
-          },
-        ),
-        data: {
-          'input': query,
-          'includedRegionCodes': ['YE'],
-          'languageCode': 'ar',
-        },
-      );
-
-      final List<_PlaceSuggestion> remoteSuggestions = [];
-      final rawSuggestions = response.data['suggestions'] as List?;
-      if (rawSuggestions != null && rawSuggestions.isNotEmpty) {
-        for (final item in rawSuggestions) {
-          final p = item['placePrediction'];
-          if (p == null) continue;
-          final placeId = p['placeId'] as String?;
-          final structured = p['structuredFormat'];
-          final mainText =
-              structured?['mainText']?['text'] as String? ??
-              p['text']?['text'] as String? ??
-              '';
-          final secondaryText =
-              structured?['secondaryText']?['text'] as String? ?? 'اليمن';
-
-          if (mainText.isNotEmpty) {
-            remoteSuggestions.add(
-              _PlaceSuggestion(
-                title: mainText,
-                subtitle: secondaryText,
-                placeId: placeId,
-              ),
-            );
-          }
-        }
-      }
-
-      // إذا لم يرجع Places نتائج كافية، تجربة Geocoding
-      if (remoteSuggestions.isEmpty) {
-        final geoUrl =
-            'https://maps.googleapis.com/maps/api/geocode/json?address=${Uri.encodeComponent(query)}&components=country:YE&language=ar&key=$apiKey';
-        final geoRes = await _dio.get(geoUrl);
-        final results = geoRes.data['results'] as List?;
-        if (results != null && results.isNotEmpty) {
-          for (final r in results) {
-            final formatted = r['formatted_address'] as String? ?? query;
-            final loc = r['geometry']?['location'];
-            if (loc != null) {
-              remoteSuggestions.add(
-                _PlaceSuggestion(
-                  title: formatted.split('،').first,
-                  subtitle: formatted,
-                  lat: (loc['lat'] as num).toDouble(),
-                  lng: (loc['lng'] as num).toDouble(),
-                ),
-              );
-            }
-          }
-        }
-      }
+      final results = await _nativePlaces.searchPlaces(query);
+      final remoteSuggestions = results
+          .map(
+            (item) => _PlaceSuggestion(
+              title: item.title,
+              subtitle: item.subtitle,
+              placeId: item.placeId,
+              lat: item.lat,
+              lng: item.lng,
+            ),
+          )
+          .toList(growable: false);
 
       if (mounted && _isSearching) {
         final combined = <_PlaceSuggestion>[];
@@ -571,34 +506,13 @@ class _CustomerAddressEditorScreenState
     double? targetLng = place.lng;
 
     if ((targetLat == null || targetLng == null) && place.placeId != null) {
-      final apiKey = AppEnv.googleMapsApiKey;
-      try {
-        final detailsRes = await _dio.get(
-          'https://places.googleapis.com/v1/places/${place.placeId}',
-          options: Options(
-            headers: {
-              'X-Goog-Api-Key': apiKey,
-              'X-Goog-FieldMask': 'location,formattedAddress',
-            },
-          ),
-        );
-        final loc = detailsRes.data['location'];
-        if (loc != null) {
-          targetLat = (loc['latitude'] as num).toDouble();
-          targetLng = (loc['longitude'] as num).toDouble();
-        }
-      } catch (_) {
-        try {
-          final q = '${place.title} ${place.subtitle}';
-          final geoUrl =
-              'https://maps.googleapis.com/maps/api/geocode/json?address=${Uri.encodeComponent(q)}&key=$apiKey';
-          final geoRes = await _dio.get(geoUrl);
-          final loc = geoRes.data['results']?[0]?['geometry']?['location'];
-          if (loc != null) {
-            targetLat = (loc['lat'] as num).toDouble();
-            targetLng = (loc['lng'] as num).toDouble();
-          }
-        } catch (_) {}
+      final details = await _nativePlaces.getPlaceDetails(
+        placeId: place.placeId!,
+        fallbackQuery: '${place.title} ${place.subtitle}',
+      );
+      if (details != null) {
+        targetLat = details.lat;
+        targetLng = details.lng;
       }
     }
 

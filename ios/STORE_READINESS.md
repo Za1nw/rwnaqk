@@ -35,7 +35,19 @@
 
 طابق App Privacy في App Store Connect والسياسة المنشورة مع البيانات الفعلية: بيانات الحساب والاتصال، عنوان التوصيل وإحداثياته، الصور والإيصالات، الطلبات والتقييمات، ومعرفات الإشعارات وأحداث Firebase Analytics. راجع كذلك إعدادات Analytics والإعلانات وربط الحسابات في Firebase؛ لا يمكن استنتاجها بالكامل من مستودع Flutter.
 
-فحص الأرشيف والتوقيع وتقرير الخصوصية وتجربة iPhone لم تنفذ على Windows؛ تظل خطوات تحقق قبل النشر.
+فحص الأرشيف والتوقيع وتقرير الخصوصية وتقرير تجربة iPhone لم تنفذ على Windows؛ تظل خطوات تحقق قبل النشر.
+
+## 4. تفعيل Google Places SDK على iOS (في Xcode)
+
+الكود في `ios/Runner/AppDelegate.swift` جاهز ومربوط بالفعل مع `GMSPlacesClient` عبر `#if canImport(GooglePlaces)` ومع `CLGeocoder` كبديل تلقائي. لتفعيل اقتراحات Google Places على iOS عند البناء على Mac:
+
+1. افتح `ios/Runner.xcworkspace` (أو `ios/Runner.xcodeproj`) في **Xcode**.
+2. من القائمة العلوية اختر: **File > Add Package Dependencies...**
+3. الصق رابط المستودع التالي في خانة البحث:
+   `https://github.com/googlemaps/ios-places-sdk`
+4. اختر أحدث إصدار مستقر واضغط **Add Package**.
+5. في نافذة اختيار المنتجات، اربط المنتج **`GooglePlaces`** مع Target **`Runner`** ثم اضغط **Add Package**.
+6. تأكد من وجود `MAPS_API_KEY_IOS` في ملف `.env` (أو `ios/Flutter/Local.xcconfig`) ومقيّد في Google Cloud Console بـ Bundle ID (`com.rwnaqk.app`) مع تفعيل **Maps SDK for iOS** و**Places API (New)**.
 
 ## المراجع
 

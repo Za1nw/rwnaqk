@@ -16,6 +16,26 @@ if (localPropertiesFile.exists()) {
     localProperties.load(FileInputStream(localPropertiesFile))
 }
 
+val rootEnvValues = mutableMapOf<String, String>()
+val rootEnvFile = rootProject.file("../.env")
+if (rootEnvFile.exists()) {
+    rootEnvFile.forEachLine { rawLine ->
+        val line = rawLine.trim()
+        if (line.isNotEmpty() && !line.startsWith("#")) {
+            val eqIndex = line.indexOf('=')
+            if (eqIndex > 0) {
+                val key = line.substring(0, eqIndex).trim()
+                val value = line.substring(eqIndex + 1).trim()
+                    .removeSurrounding("\"")
+                    .removeSurrounding("'")
+                if (key.isNotEmpty()) {
+                    rootEnvValues[key] = value
+                }
+            }
+        }
+    }
+}
+
 val releaseSigningProperties = Properties()
 val releaseSigningPropertiesFile = rootProject.file("key.properties")
 if (releaseSigningPropertiesFile.exists()) {
@@ -60,16 +80,19 @@ tasks.configureEach {
     }
 }
 
-val mapsApiKeyAndroid: String = localProperties.getProperty("MAPS_API_KEY_ANDROID")
-    ?: System.getenv("MAPS_API_KEY_ANDROID")
-    ?: (project.findProperty("MAPS_API_KEY_ANDROID") as? String)
-    ?: ""
+val mapsApiKeyAndroid: String = listOf(
+    System.getenv("MAPS_API_KEY_ANDROID"),
+    project.findProperty("MAPS_API_KEY_ANDROID") as? String,
+    rootEnvValues["MAPS_API_KEY_ANDROID"],
+    localProperties.getProperty("MAPS_API_KEY_ANDROID"),
+    rootEnvValues["GOOGLE_MAPS_API_KEY"],
+).firstOrNull { !it.isNullOrBlank() }?.trim() ?: ""
 
 if (mapsApiKeyAndroid.isBlank()) {
     logger.warn("==========================================================================")
     logger.warn("[GoogleMaps] WARNING: MAPS_API_KEY_ANDROID is missing or empty!")
     logger.warn("Google Maps will fail to authenticate tiles on Android.")
-    logger.warn("Add MAPS_API_KEY_ANDROID=your_key to android/local.properties or export it as an env variable.")
+    logger.warn("Set MAPS_API_KEY_ANDROID (or GOOGLE_MAPS_API_KEY) in .env or as an env variable.")
     logger.warn("==========================================================================")
 }
 
@@ -130,6 +153,7 @@ flutter {
 }
 
 dependencies {
+    implementation("com.google.android.libraries.places:places:4.1.0")
     constraints {
         implementation("com.google.guava:guava") {
             version {
