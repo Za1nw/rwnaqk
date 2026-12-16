@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:dio/io.dart';
 import 'package:flutter/foundation.dart';
 import 'package:rwnaqk_frontend/core/constants/app_env.dart';
 import 'package:rwnaqk_frontend/core/network/api_exceptions.dart';
+import 'package:rwnaqk_frontend/core/network/api_warm_connection.dart';
 import 'package:rwnaqk_frontend/core/services/auth/auth_token_storage.dart';
 import 'package:rwnaqk_frontend/core/services/auth/models/auth_session_state.dart'
     show AuthSessionStatus;
@@ -59,6 +61,35 @@ class SessionTokenContext {
        isBanned = banned;
 }
 
+class _ApiIoAdapter extends IOHttpClientAdapter {
+  _ApiIoAdapter(ApiWarmConnection? warm)
+    : super(
+        createHttpClient: () {
+          final client = HttpClient()
+            ..idleTimeout = const Duration(seconds: 30);
+          warm?.attach(client);
+          return client;
+        },
+      );
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    final timer = options.extra['_requestTimer'];
+    if (!kDebugMode || timer is! Stopwatch) {
+      return super.fetch(options, requestStream, cancelFuture);
+    }
+    options.extra['_dispatchMs'] = timer.elapsedMilliseconds;
+    final response = await super.fetch(options, requestStream, cancelFuture);
+    // Dio receives a stream here. Body transfer and decoding happen later.
+    options.extra['_headersMs'] = timer.elapsedMilliseconds;
+    return response;
+  }
+}
+
 /// عميل اتصال شبكي موحد ونقي مبني على Dio
 ///
 /// مستقل تماماً عن GetX أو أي إطار واجهات، ويوفر:
@@ -69,6 +100,7 @@ class SessionTokenContext {
 class ApiClient {
   ApiClient({
     Dio? dio,
+    ApiWarmConnection? warmConnection,
     IAuthTokenStorage? tokenStorage,
     String? baseUrl,
     this.appCheckService,
@@ -97,6 +129,9 @@ class ApiClient {
           ),
         );
 
+    if (dio == null && !kIsWeb) {
+      _dio.httpClientAdapter = _ApiIoAdapter(warmConnection);
+    }
     _setupInterceptors();
   }
 
@@ -116,7 +151,8 @@ class ApiClient {
     String path,
     int? statusCode,
     int durationMs,
-  )? onSlowOrFailedRequest;
+  )?
+  onSlowOrFailedRequest;
   final int? Function()? getSessionGeneration;
   final SessionTokenContext Function(RequestOptions options)?
   getSessionTokenContext;
@@ -153,25 +189,40 @@ class ApiClient {
     options.extra.remove('requestToken');
   }
 
-  void _recordTiming(RequestOptions options, int? statusCode) {
-    final startUs = options.extra['_startUs'];
-    if (startUs is! int) return;
-
-    final durationMs =
-        ((DateTime.now().microsecondsSinceEpoch - startUs) / 1000).round();
+  void _recordTiming(RequestOptions options, Response<dynamic>? response) {
+    final timer = options.extra.remove('_requestTimer');
+    if (timer is! Stopwatch) return;
+    final durationMs = timer.elapsedMilliseconds;
+    final statusCode = response?.statusCode;
     final isSlow = durationMs >= 1500;
     final isServerError = statusCode != null && statusCode >= 500;
-    if (!isSlow && !isServerError) return;
+    final report = isSlow || isServerError;
+    if (!report &&
+        !(kDebugMode && isMeEndpoint(options.method, options.path))) {
+      return;
+    }
 
     final method = options.method.toUpperCase();
     final path = options.uri.path;
 
     if (kDebugMode) {
+      final sent = options.extra['_dispatchMs'];
+      final headers = options.extra['_headersMs'];
+      final phases = sent is int && headers is int
+          ? ', prepareMs: $sent, toHeadersMs: ${headers - sent}, '
+                'readDecodeMs: ${durationMs - headers}'
+          : '';
+      final timing = response?.headers['server-timing']?.join(',') ?? '';
+      final metrics = RegExp(r'(?:^|,)\s*(api|laravel);dur=(\d+)\s*(?=,|$)')
+          .allMatches(timing)
+          .map((match) => ', ${match[1]}Ms: ${match[2]}')
+          .join();
       debugPrint(
-        '[HTTP Performance] {method: $method, path: $path, statusCode: $statusCode, durationMs: $durationMs}',
+        '[HTTP Performance] {method: $method, path: $path, statusCode: $statusCode, durationMs: $durationMs$phases$metrics}',
       );
     }
 
+    if (!report) return;
     try {
       onSlowOrFailedRequest?.call(method, path, statusCode, durationMs);
     } catch (_) {
@@ -183,7 +234,9 @@ class ApiClient {
     _dio.interceptors.add(
       QueuedInterceptorsWrapper(
         onRequest: (options, handler) async {
-          options.extra['_startUs'] = DateTime.now().microsecondsSinceEpoch;
+          options.extra['_requestTimer'] = Stopwatch()..start();
+          options.extra.remove('_dispatchMs');
+          options.extra.remove('_headersMs');
           // 1. تنظيف مسبق لبيانات الطلب لضمان عدم إعادة استخدام قيم قديمة من محاولات سابقة
           options.extra.remove('requestToken');
           options.extra.remove('requestSessionGeneration');
@@ -296,7 +349,7 @@ class ApiClient {
           return handler.next(options);
         },
         onResponse: (response, handler) {
-          _recordTiming(response.requestOptions, response.statusCode);
+          _recordTiming(response.requestOptions, response);
           if (AppEnv.enableDebugLogs && kDebugMode) {
             debugPrint(
               '[HTTP Response] ${response.statusCode} ${response.requestOptions.uri}',
@@ -305,7 +358,7 @@ class ApiClient {
           return handler.next(response);
         },
         onError: (DioException error, handler) {
-          _recordTiming(error.requestOptions, error.response?.statusCode);
+          _recordTiming(error.requestOptions, error.response);
           if (kDebugMode &&
               (error.type == DioExceptionType.connectionTimeout ||
                   error.type == DioExceptionType.sendTimeout ||
@@ -411,8 +464,8 @@ class ApiClient {
           // تمييز خطأ App Check الحصري من السيرفر
           if (data['error_code'] == 'APP_CHECK_INVALID_TOKEN') {
             const message = 'تعذّر التحقق من أمان التطبيق، يرجى إعادة المحاولة';
-            final diagId =
-                error.requestOptions.extra['app_check_diag_id']?.toString();
+            final diagId = error.requestOptions.extra['app_check_diag_id']
+                ?.toString();
             final appCheckEx = AppCheckException(
               message: message,
               statusCode: 403,
@@ -479,9 +532,8 @@ class ApiClient {
 
       default:
         if (statusCode != null && statusCode >= 500 && statusCode < 600) {
-          final serverMsg = (statusCode == 502 ||
-                  statusCode == 503 ||
-                  statusCode == 504)
+          final serverMsg =
+              (statusCode == 502 || statusCode == 503 || statusCode == 504)
               ? 'الخادم غير متاح أو متأخر مؤقتاً ($statusCode)، يرجى المحاولة بعد قليل'
               : 'حدث خطأ داخلي في الخادم ($statusCode)، يرجى المحاولة لاحقاً';
           return ServerException(
@@ -496,8 +548,7 @@ class ApiClient {
             error.type == DioExceptionType.receiveTimeout ||
             error.error is TimeoutException) {
           return NetworkException(
-            message:
-                'انتهت مهلة الاتصال بالخادم، يرجى التحقق من سرعة الإنترنت والمحاولة مرة أخرى',
+            message: 'انتهت مهلة الاتصال بالخادم، يرجى التحقق من سرعة الإنترنت والمحاولة مرة أخرى',
             statusCode: statusCode,
             rawResponse: data,
           );

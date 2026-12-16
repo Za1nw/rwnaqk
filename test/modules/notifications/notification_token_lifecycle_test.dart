@@ -16,6 +16,7 @@ import 'notifications_test.dart' show FakeAuth, FakeNotificationsRepository;
 class RecordingMessaging implements FirebaseMessaging {
   int deletions = 0;
   int tokenCounter = 0;
+  bool tokenUnavailable = false;
   final topics = <String>{};
   final unsubscribedTopics = <String>[];
 
@@ -25,6 +26,7 @@ class RecordingMessaging implements FirebaseMessaging {
     String? serviceWorkerScriptPath,
   }) async {
     tokenCounter++;
+    if (tokenUnavailable) return null;
     return tokenCounter == 1 ? 'current-device' : 'new-device-$tokenCounter';
   }
 
@@ -105,6 +107,28 @@ void main() {
         ),
       ],
     );
+  });
+
+  testWidgets('token retries back off, stop, and allow later recovery', (
+    tester,
+  ) async {
+    final service = container.read(fcmNotificationServiceProvider);
+    messaging.tokenUnavailable = true;
+    await service.synchronize();
+    expect(messaging.tokenCounter, 1);
+    for (final seconds in [4, 8, 16]) {
+      final previous = messaging.tokenCounter;
+      await tester.pump(Duration(seconds: seconds - 1));
+      expect(messaging.tokenCounter, previous);
+      await tester.pump(const Duration(seconds: 1));
+      expect(messaging.tokenCounter, previous + 1);
+    }
+    await tester.pump(const Duration(minutes: 2));
+    expect(messaging.tokenCounter, 4);
+    expect(repository.registered, isEmpty);
+    messaging.tokenUnavailable = false;
+    await service.synchronize();
+    expect(repository.registered, ['new-device-5']);
   });
 
   test(

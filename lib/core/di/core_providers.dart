@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rwnaqk_frontend/core/network/api_client.dart';
+import 'package:rwnaqk_frontend/core/network/api_warm_connection.dart';
 import 'package:rwnaqk_frontend/core/services/auth/auth_token_storage.dart';
 import 'package:rwnaqk_frontend/core/services/auth/models/auth_session_state.dart';
 import 'package:rwnaqk_frontend/core/services/auth/providers/auth_session_providers.dart';
@@ -36,6 +37,8 @@ final authTokenStorageProvider = Provider<IAuthTokenStorage>((ref) {
   return SecureAuthTokenStorage();
 });
 
+final startupConnectionProvider = Provider<ApiWarmConnection?>((ref) => null);
+
 /// مزود عميل الشبكة الموحد [ApiClient] المبني على Dio مع حماية الجلسة وتطهير التوكن
 final apiClientProvider = Provider<ApiClient>((ref) {
   final storage = ref.watch(authTokenStorageProvider);
@@ -49,7 +52,8 @@ final apiClientProvider = Provider<ApiClient>((ref) {
     ).upload,
   );
   unawaited(AppCheckDiagnosticsService.instance.flushOfflineQueue());
-  return ApiClient(
+  final client = ApiClient(
+    warmConnection: ref.watch(startupConnectionProvider),
     tokenStorage: storage,
     appCheckService: appCheckService,
     getSessionTokenContext: (options) {
@@ -224,6 +228,8 @@ final apiClientProvider = Provider<ApiClient>((ref) {
       }
     },
   );
+  ref.onDispose(() => client.dio.close(force: true));
+  return client;
 });
 
 /// مزود مستودع المصادقة النقي [IAuthRepository].

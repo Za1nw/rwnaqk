@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
@@ -15,6 +16,7 @@ import 'core/constants/app_env.dart';
 import 'core/constants/local_storage_keys.dart';
 import 'core/di/core_providers.dart';
 import 'core/localization/app_localizations.dart';
+import 'core/network/api_warm_connection.dart';
 import 'core/routing/app_nav.dart';
 import 'core/services/auth/models/auth_session_state.dart';
 import 'core/services/cache/app_image_storage_service.dart';
@@ -43,32 +45,53 @@ Future<void> main() async {
 
 Future<Widget> _initializeApplication() async {
   await dotenv.load(fileName: '.env');
-  await AppFirebaseService.initialize();
+  final warm = !kIsWeb && Platform.isAndroid && !AppEnv.enableMockData
+      ? ApiWarmConnection.start(Uri.parse(AppEnv.apiBaseUrl))
+      : null;
+  try {
+    return await _initializeSession(warm);
+  } catch (_) {
+    warm?.dispose();
+    rethrow;
+  }
+}
+
+Future<Widget> _initializeSession(ApiWarmConnection? warm) async {
+  final (_, prefs) = await (
+    AppFirebaseService.initialize(),
+    SharedPreferences.getInstance(),
+  ).wait;
   // The service records the original failure. Do not enter the app with
   // incomplete Firebase/Core or App Check initialization.
   if (!AppFirebaseService.isInitialized) {
     throw StateError('Required Firebase initialization did not complete.');
   }
 
-  final prefs = await SharedPreferences.getInstance();
   final hasSeenOnboarding =
       prefs.getBool(LocalStorageKeys.onboardingSeen) ?? false;
 
   final container = ProviderContainer(
-    overrides: [sharedPreferencesInstanceProvider.overrideWithValue(prefs)],
+    overrides: [
+      sharedPreferencesInstanceProvider.overrideWithValue(prefs),
+      startupConnectionProvider.overrideWith((ref) {
+        if (warm != null) ref.onDispose(warm.dispose);
+        return warm;
+      }),
+    ],
   );
   try {
     container.read(authSessionProvider.notifier).beginInitialization();
-    if (hasSeenOnboarding) {
-      await container.read(authSessionProvider.notifier).bootstrapSession();
-    }
+    final deepLinks = container.read(appDeepLinkServiceProvider);
+    await Future.wait<void>([
+      if (hasSeenOnboarding)
+        container.read(authSessionProvider.notifier).bootstrapSession(),
+      deepLinks.captureInitialLink(),
+    ]);
     final session = container.read(authSessionProvider);
     final initialRoute = resolveInitialRoute(
       hasSeenOnboarding: hasSeenOnboarding,
       session: session,
     );
-    final deepLinks = container.read(appDeepLinkServiceProvider);
-    await deepLinks.captureInitialLink();
     final initialShareCode = deepLinks.takePendingShareCode(session);
     globalProviderContainer = container;
     return UncontrolledProviderScope(

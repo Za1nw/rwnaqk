@@ -120,7 +120,9 @@ class HomeService {
     bool isRefresh = false,
   }) async {
     final cachedPayload = await _localCache.getCachedPayload();
-    final savedEtag = await _localCache.getEtag();
+    final savedEtag = cachedPayload != null && !isRefresh
+        ? await _localCache.getEtag()
+        : null;
 
     try {
       final headers = <String, dynamic>{};
@@ -143,19 +145,13 @@ class HomeService {
 
       // الحالة الأولى: الخادم أعاد 304 Not Modified (البيانات لم تتغير)
       if (response.statusCode == 304) {
+        if (cachedPayload == null) {
+          throw StateError('Unexpected 304 without a cached home payload');
+        }
         debugPrint(
           '[HomeService] Received 304 Not Modified. Utilizing local cached bootstrap.',
         );
-        if (cachedPayload != null) {
-          return cachedPayload;
-        }
-
-        // في حال كان الـ ETag موجوداً لكن البيانات المحلية مفقودة/تالفة:
-        return await fetchHomeBootstrap(
-          apiClient,
-          cancelToken: cancelToken,
-          isRefresh: true,
-        );
+        return cachedPayload;
       }
 
       // الحالة الثانية: الخادم أعاد 200 OK (بيانات جديدة أو محدثة)

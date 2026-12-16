@@ -57,7 +57,7 @@ class FirebaseMessagingService {
     }
   }
 
-  /// آخر توكن معروف للجهاز (يُحدّث عبر onRegistered أو getToken)
+  /// آخر توكن معروف للجهاز (يُحدّث عبر onTokenRefresh أو getToken)
   String? _lastKnownToken;
 
   /// دالة اختيارية يتم استدعاؤها لمزامنة التوكن مع سيرفر الباك إند
@@ -125,17 +125,12 @@ class FirebaseMessagingService {
 
     // التسجيل وجلب/تحديث FCM Token مستقلان عن إذن عرض الإشعارات.
     // طلب الإذن المجدول بعد ظهور أول إطار مستقل عن تسجيل FCM Token.
-    unawaited(_registerAndSyncToken());
+    unawaited(_fetchAndSyncToken());
   }
 
   /// يسجل الجهاز في FCM عند بدء التطبيق ويجلب توكن FCM الحقيقي (getToken) لمزامنته مع الخادم.
   /// لا يعتمد التسجيل على منح إذن الإشعارات.
-  Future<void> _registerAndSyncToken() async {
-    try {
-      await messaging.register().timeout(const Duration(seconds: 5));
-    } catch (e) {
-      debugPrint('[FCM] Register warning: $e');
-    }
+  Future<void> _fetchAndSyncToken() async {
     final token = await getDeviceToken();
     if (token != null && token.isNotEmpty) {
       await _syncTokenWithBackend(token);

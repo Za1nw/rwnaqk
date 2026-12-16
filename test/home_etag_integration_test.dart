@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -121,6 +122,34 @@ void main() {
 
       apiClient = ApiClient(dio: dio);
       homeService = HomeService(localCache: localCache);
+    });
+
+    test('unexpected 304 without data does not trigger a retry loop', () async {
+      var calls = 0;
+      mockAdapter.handler = (options) {
+        calls++;
+        return ResponseBody.fromString('', 304);
+      };
+      expect(await homeService.fetchHomeBootstrap(apiClient), isNull);
+      expect(calls, 1);
+    });
+
+    test('HTTP diagnostics include only known server durations', () async {
+      final original = debugPrint;
+      addTearDown(() => debugPrint = original);
+      final logs = <String>[];
+      debugPrint = (message, {wrapWidth}) => logs.add(message ?? '');
+      mockAdapter.handler = (options) => ResponseBody.fromString(
+        '{}',
+        500,
+        headers: {
+          'server-timing': ['api;dur=12, laravel;dur=45, private;dur=9'],
+        },
+      );
+      await homeService.fetchHomeBootstrap(apiClient);
+      final log = logs.singleWhere((line) => line.startsWith('[HTTP Performance]'));
+      expect(log, contains('apiMs: 12, laravelMs: 45'));
+      expect(log, isNot(contains('private')));
     });
 
     // -----------------------------------------------------------------------
@@ -317,6 +346,7 @@ void main() {
       expect(cached, isNull); // يتم التقاط الخطأ بأمان وإرجاع null
 
       mockAdapter.handler = (options) {
+        expect(options.headers.containsKey('If-None-Match'), isFalse);
         final responseBody = jsonEncode({
           'status': 'success',
           'data': initialPayloadJson,

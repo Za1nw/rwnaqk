@@ -597,8 +597,8 @@ void main() {
     await tester.pump();
     expect(repository.getCalls, 1);
 
-    // Allow toast auto-dismiss timer to complete cleanly
-    await tester.pump(const Duration(seconds: 4));
+    await tester.pump(const Duration(seconds: 5));
+    expect(find.text('إشعار فوري'), findsNothing);
   });
 
   testWidgets('ShopTopBar renders notification bell badge with unreadNotificationsCount', (

@@ -62,6 +62,8 @@ class FcmNotificationService {
   String? _logoutSession;
   bool _disposed = false;
   Timer? _tokenRetryTimer;
+  int _tokenRetryCount = 0;
+  String? _tokenRetrySession;
   Future<void> _sync = Future.value();
 
   static const Duration _tokenResyncInterval = Duration(days: 7);
@@ -209,6 +211,10 @@ class FcmNotificationService {
     final work = _sync.then((_) async {
       if (_disposed || _stopping || !_firebaseAvailable()) return;
       final session = _sessionKey();
+      if (_tokenRetrySession != session) {
+        _resetTokenRetry();
+        _tokenRetrySession = session;
+      }
       if (session == null) {
         final prefs = _prefs;
         final hadPersistedToken =
@@ -227,7 +233,7 @@ class FcmNotificationService {
           _scheduleTokenRetry(null);
           return;
         }
-        _tokenRetryTimer?.cancel();
+        _resetTokenRetry();
         if (_disposed || _stopping || _sessionKey() != null) return;
         await _subscribeToPublicTopics(guestToken);
         return;
@@ -239,7 +245,7 @@ class FcmNotificationService {
         _scheduleTokenRetry(session);
         return;
       }
-      _tokenRetryTimer?.cancel();
+      _resetTokenRetry();
       if (_sessionKey() != session || _stopping) return;
       // Subscribe to public topics independently so general/offer pushes still work
       // even if backend token registration is temporarily unavailable.
@@ -270,6 +276,7 @@ class FcmNotificationService {
   }
 
   Future<void> beforeLogout() async {
+    _resetTokenRetry();
     _logoutSession = _sessionKey();
     _stopping = true;
     try {
@@ -470,9 +477,17 @@ class FcmNotificationService {
     );
   }
 
+  void _resetTokenRetry() {
+    _tokenRetryTimer?.cancel();
+    _tokenRetryCount = 0;
+  }
+
   void _scheduleTokenRetry(String? session) {
     if (_disposed || _stopping || (_tokenRetryTimer?.isActive ?? false)) return;
-    _tokenRetryTimer = Timer(const Duration(seconds: 4), () {
+    if (_tokenRetryCount >= 3) return;
+    final delay = Duration(seconds: 4 << _tokenRetryCount);
+    _tokenRetryCount++;
+    _tokenRetryTimer = Timer(delay, () {
       if (_disposed || _stopping || _sessionKey() != session) return;
       supervise(() => synchronize());
     });
