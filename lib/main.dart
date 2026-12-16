@@ -24,6 +24,7 @@ import 'core/services/firebase/firebase_messaging_service.dart';
 import 'core/services/firebase/firebase_providers.dart';
 import 'core/theme/dark_theme.dart';
 import 'core/theme/light_theme.dart';
+import 'core/widgets/app_startup.dart';
 import 'modules/customer/providers/customer_profile_providers.dart';
 import 'routes/app_router.dart';
 import 'routes/app_routes.dart';
@@ -33,21 +34,23 @@ Future<void> main() async {
 
   // ضبط سياسة كاش الذاكرة (RAM) لمحرك فلاتر لحماية الأجهزة الضعيفة من استهلاك الذاكرة
   AppImageStorageService.instance.configureImageMemoryCache();
-
-  try {
-    await dotenv.load(fileName: ".env");
-  } catch (e) {
-    debugPrint('Could not load .env file: $e');
-  }
-
-  // تهيئة خدمات Firebase الأساسية وتفعيل App Check (عند تفعيله) قبل بدء طلبات API
-  try {
-    await AppFirebaseService.initialize();
-  } catch (e) {
-    debugPrint('[main] Firebase initialization error: $e');
-  }
-
   _configureGlobalErrorHandlers();
+  runApp(
+    AppStartup(
+      initialize: _initializeApplication,
+      onReady: _scheduleFirstLaunchNotificationPermissionRequest,
+    ),
+  );
+}
+
+Future<Widget> _initializeApplication() async {
+  await dotenv.load(fileName: '.env');
+  await AppFirebaseService.initialize();
+  // The service records the original failure. Do not enter the app with
+  // incomplete Firebase/Core or App Check initialization.
+  if (!AppFirebaseService.isInitialized) {
+    throw StateError('Required Firebase initialization did not complete.');
+  }
 
   final prefs = await SharedPreferences.getInstance();
   final hasSeenOnboarding =
@@ -56,28 +59,25 @@ Future<void> main() async {
   final container = ProviderContainer(
     overrides: [sharedPreferencesInstanceProvider.overrideWithValue(prefs)],
   );
-  globalProviderContainer = container;
-
-  // حسم حالة الجلسة (مسجل / زائر / غير مسجل) قبل رسم أول شاشة لمنع أي وميض أو شاشة تحميل وسيطة
-  container.read(authSessionProvider.notifier).beginInitialization();
-  if (hasSeenOnboarding) {
-    await container.read(authSessionProvider.notifier).bootstrapSession();
-  }
-
-  final initialRoute = resolveInitialRoute(
-    hasSeenOnboarding: hasSeenOnboarding,
-    session: container.read(authSessionProvider),
-  );
-
-  Widget buildRootApp() {
+  try {
+    container.read(authSessionProvider.notifier).beginInitialization();
+    if (hasSeenOnboarding) {
+      await container.read(authSessionProvider.notifier).bootstrapSession();
+    }
+    final initialRoute = resolveInitialRoute(
+      hasSeenOnboarding: hasSeenOnboarding,
+      session: container.read(authSessionProvider),
+    );
+    globalProviderContainer = container;
     return UncontrolledProviderScope(
       container: container,
       child: NotificationLifecycle(child: MyApp(initialRoute: initialRoute)),
     );
+  } catch (error) {
+    // A retry must never retain providers from a failed startup attempt.
+    container.dispose();
+    rethrow;
   }
-
-  runApp(buildRootApp());
-  _scheduleFirstLaunchNotificationPermissionRequest();
 }
 
 void _configureGlobalErrorHandlers() {
