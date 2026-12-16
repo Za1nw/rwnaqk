@@ -16,6 +16,8 @@ class AppEnv {
   static String get appLocale => _safeGet('APP_LOCALE', 'ar_YE');
   static bool get enableDebugLogs =>
       _safeGet('ENABLE_DEBUG_LOGS', 'true').toLowerCase() == 'true';
+  static bool get enableAppCheck =>
+      _safeGet('ENABLE_APP_CHECK', 'true').toLowerCase() == 'true';
 
   static bool get isDevelopment => appEnv.toLowerCase() == 'development';
   static bool get isStaging => appEnv.toLowerCase() == 'staging';
