@@ -68,91 +68,97 @@ class CartTotalBar extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 14),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              // Total Details
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      totalLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: isDark
-                            ? Colors.white60
-                            : AppColors.textSecondaryLight,
-                        fontFamily: 'Cairo',
-                      ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final w = constraints.maxWidth;
+            final hPad = w > 1120 ? (w - 1120) / 2 + 16.0 : 16.0;
+            return Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(hPad, 10, hPad, 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  // Total Details
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          totalLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: isDark
+                                ? Colors.white60
+                                : AppColors.textSecondaryLight,
+                            fontFamily: 'Cairo',
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          AppMoneyUtils.riyal(total),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 19,
+                            fontWeight: FontWeight.w900,
+                            color: primaryColor,
+                            fontFamily: 'Cairo',
+                            height: 1.1,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        if (helperText != null &&
+                            helperText!.trim().isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            helperText!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: isDark
+                                  ? Colors.white54
+                                  : const Color(0xFF8E7684),
+                              fontFamily: 'Cairo',
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      AppMoneyUtils.riyal(total),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w900,
-                        color: primaryColor,
-                        fontFamily: 'Cairo',
-                        height: 1.1,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+
+                  const SizedBox(width: 12),
+
+                  // Primary Checkout Button
+                  Flexible(
+                    flex: 0,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: buttonWidth,
+                        minWidth: 140,
                       ),
-                    ),
-                    if (helperText != null &&
-                        helperText!.trim().isNotEmpty) ...[
-                      const SizedBox(height: 3),
-                      Text(
-                        helperText!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: isDark
-                              ? Colors.white54
-                              : const Color(0xFF8E7684),
-                          fontFamily: 'Cairo',
+                      child: Opacity(
+                        opacity: enabled ? 1.0 : 0.6,
+                        child: AppButton(
+                          text: checkoutText,
+                          icon: checkoutIcon,
+                          height: 48,
+                          outlined: outlinedButton,
+                          backgroundColor: defaultBtnBg,
+                          foregroundColor: defaultBtnFg,
+                          onPressed: onCheckout,
                         ),
                       ),
-                    ],
-                  ],
-                ),
-              ),
-
-              const SizedBox(width: 12),
-
-              // Primary Checkout Button
-              Flexible(
-                flex: 0,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: buttonWidth,
-                    minWidth: 140,
-                  ),
-                  child: Opacity(
-                    opacity: enabled ? 1.0 : 0.6,
-                    child: AppButton(
-                      text: checkoutText,
-                      icon: checkoutIcon,
-                      height: 48,
-                      outlined: outlinedButton,
-                      backgroundColor: defaultBtnBg,
-                      foregroundColor: defaultBtnFg,
-                      onPressed: onCheckout,
                     ),
                   ),
-                ),
+                ],
               ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );

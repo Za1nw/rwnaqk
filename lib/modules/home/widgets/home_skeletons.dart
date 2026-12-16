@@ -20,8 +20,8 @@ class AppShimmer extends StatefulWidget {
   });
 
   static double of(BuildContext context) {
-    final scope =
-        context.dependOnInheritedWidgetOfExactType<_AppShimmerScope>();
+    final scope = context
+        .dependOnInheritedWidgetOfExactType<_AppShimmerScope>();
     return scope?.value ?? 0.5;
   }
 
@@ -32,10 +32,7 @@ class AppShimmer extends StatefulWidget {
 class _AppShimmerScope extends InheritedWidget {
   final double value;
 
-  const _AppShimmerScope({
-    required this.value,
-    required super.child,
-  });
+  const _AppShimmerScope({required this.value, required super.child});
 
   @override
   bool updateShouldNotify(_AppShimmerScope oldWidget) =>
@@ -64,10 +61,7 @@ class _AppShimmerState extends State<AppShimmer>
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {
-        return _AppShimmerScope(
-          value: _controller.value,
-          child: widget.child,
-        );
+        return _AppShimmerScope(value: _controller.value, child: widget.child);
       },
     );
   }
@@ -109,22 +103,15 @@ class SkeletonBox extends StatelessWidget {
     this.color,
   });
 
-  const SkeletonBox.circle({
-    super.key,
-    required double size,
-    this.color,
-  })  : width = size,
-        height = size,
-        borderRadius = 0,
-        shape = BoxShape.circle;
+  const SkeletonBox.circle({super.key, required double size, this.color})
+    : width = size,
+      height = size,
+      borderRadius = 0,
+      shape = BoxShape.circle;
 
-  const SkeletonBox.pill({
-    super.key,
-    this.width,
-    this.height = 12,
-    this.color,
-  })  : borderRadius = 999,
-        shape = BoxShape.rectangle;
+  const SkeletonBox.pill({super.key, this.width, this.height = 12, this.color})
+    : borderRadius = 999,
+      shape = BoxShape.rectangle;
 
   @override
   Widget build(BuildContext context) {
@@ -132,8 +119,8 @@ class SkeletonBox extends StatelessWidget {
     final t = AppShimmer.of(context);
 
     // تدرجات ألوان الوميض الملكية المتناسقة مع رونقك
-    final baseColor = color ??
-        (isDark ? const Color(0xFF2C172A) : const Color(0xFFE8E0E6));
+    final baseColor =
+        color ?? (isDark ? const Color(0xFF2C172A) : const Color(0xFFE8E0E6));
     final highlightColor = isDark
         ? const Color(0xFF452742)
         : const Color(0xFFFAF7F9);
@@ -149,11 +136,7 @@ class SkeletonBox extends StatelessWidget {
         gradient: LinearGradient(
           begin: const Alignment(-1.0, -0.3),
           end: const Alignment(1.0, 0.3),
-          colors: [
-            baseColor,
-            highlightColor,
-            baseColor,
-          ],
+          colors: [baseColor, highlightColor, baseColor],
           stops: const [0.1, 0.5, 0.9],
           transform: _SlidingGradientTransform(slidePercent: t),
         ),
@@ -175,7 +158,9 @@ class HomeBannerSkeleton extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, c) {
         final w = c.maxWidth;
-        final h = (w * 0.50).clamp(180.0, 225.0);
+        final isWide = w >= 600;
+        final cardW = isWide ? (w >= 960 ? w * 0.50 : w * 0.62) : w * 0.86;
+        final h = (cardW * 0.48).clamp(180.0, 270.0);
 
         return AppShimmer(
           child: Column(
@@ -279,9 +264,7 @@ class HomeCategoriesSkeleton extends StatelessWidget {
                         ),
                       ],
                     ),
-                    child: const Center(
-                      child: SkeletonBox.circle(size: 28),
-                    ),
+                    child: const Center(child: SkeletonBox.circle(size: 28)),
                   ),
                   const SizedBox(height: 6),
                   const SkeletonBox.pill(width: 52, height: 10),
@@ -299,10 +282,7 @@ class HomeCategoriesSkeleton extends StatelessWidget {
 class HomeProductCardSkeleton extends StatelessWidget {
   final double radius;
 
-  const HomeProductCardSkeleton({
-    super.key,
-    this.radius = 16,
-  });
+  const HomeProductCardSkeleton({super.key, this.radius = 16});
 
   @override
   Widget build(BuildContext context) {
@@ -319,9 +299,7 @@ class HomeProductCardSkeleton extends StatelessWidget {
         ),
         boxShadow: [
           BoxShadow(
-            color: context.shadow.withValues(
-              alpha: isDark ? 0.25 : 0.04,
-            ),
+            color: context.shadow.withValues(alpha: isDark ? 0.25 : 0.04),
             blurRadius: 10,
             offset: const Offset(0, 3),
           ),
@@ -334,9 +312,7 @@ class HomeProductCardSkeleton extends StatelessWidget {
           AspectRatio(
             aspectRatio: 1.12,
             child: Container(
-              color: isDark
-                  ? const Color(0xFF190C18)
-                  : const Color(0xFFF7F1F5),
+              color: isDark ? const Color(0xFF190C18) : const Color(0xFFF7F1F5),
               child: Stack(
                 children: const [
                   Positioned(
@@ -451,9 +427,7 @@ class HomeTopProductsSkeleton extends StatelessWidget {
             width: itemWidth,
             child: Stack(
               children: const [
-                Positioned.fill(
-                  child: HomeProductCardSkeleton(),
-                ),
+                Positioned.fill(child: HomeProductCardSkeleton()),
                 Positioned(
                   top: 8,
                   left: 8,
@@ -472,10 +446,7 @@ class HomeTopProductsSkeleton extends StatelessWidget {
 class HomeProductGridSkeleton extends StatelessWidget {
   final int crossAxisCount;
 
-  const HomeProductGridSkeleton({
-    super.key,
-    required this.crossAxisCount,
-  });
+  const HomeProductGridSkeleton({super.key, required this.crossAxisCount});
 
   @override
   Widget build(BuildContext context) {
@@ -563,14 +534,18 @@ class HomeSectionEmptyWidget extends StatelessWidget {
               Icon(
                 icon,
                 size: 24,
-                color: isDark ? const Color(0xFF9E8B99) : const Color(0xFF8C7686),
+                color: isDark
+                    ? const Color(0xFF9E8B99)
+                    : const Color(0xFF8C7686),
               ),
               const SizedBox(height: 4),
               Text(
                 message,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: isDark ? const Color(0xFFC7B8C3) : const Color(0xFF6B5866),
+                  color: isDark
+                      ? const Color(0xFFC7B8C3)
+                      : const Color(0xFF6B5866),
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
                 ),
@@ -597,7 +572,9 @@ class HomeSectionEmptyWidget extends StatelessWidget {
                         Text(
                           'إعادة المحاولة',
                           style: TextStyle(
-                            color: isDark ? BrandColors.gold : BrandColors.burgundy,
+                            color: isDark
+                                ? BrandColors.gold
+                                : BrandColors.burgundy,
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
                           ),

@@ -10,23 +10,25 @@ class ListingGridSliver extends StatelessWidget {
   final List<HomeProductItem> items;
   final String source;
   final ValueChanged<HomeProductItem>? onAddToCart;
+  final double horizontalPadding;
 
   const ListingGridSliver({
     super.key,
     required this.items,
     this.source = 'generic',
     this.onAddToCart,
+    this.horizontalPadding = 18,
   });
 
   @override
   Widget build(BuildContext context) {
     return SliverPadding(
-      padding: const EdgeInsets.fromLTRB(18, 0, 18, 0),
+      padding: EdgeInsets.fromLTRB(horizontalPadding, 0, horizontalPadding, 0),
       sliver: SliverLayoutBuilder(
         builder: (context, constraints) {
-          final crossAxisCount = AppBreakpoints.productGridColumns(
-            constraints.crossAxisExtent,
-          );
+          final crossAxisCount = constraints.crossAxisExtent >= 900
+              ? 4
+              : AppBreakpoints.productGridColumns(constraints.crossAxisExtent);
 
           const crossAxisSpacing = 12.0;
           const mainAxisSpacing = 12.0;
@@ -36,13 +38,18 @@ class ListingGridSliver extends StatelessWidget {
               (constraints.crossAxisExtent - totalSpacing) / crossAxisCount;
 
           final imageHeight = (tileWidth - 2) / 0.84;
-          final infoHeight = tileWidth < 165 ? 124.0 : 130.0;
+          final infoHeight = tileWidth >= 200
+              ? 136.0
+              : (tileWidth < 165 ? 124.0 : 130.0);
           final tileHeight = imageHeight + infoHeight;
 
           return SliverGrid(
             delegate: SliverChildBuilderDelegate((context, index) {
               final item = items[index];
-              final badge = _GridCardBadge.forItem(source: source, index: index);
+              final badge = _GridCardBadge.forItem(
+                source: source,
+                index: index,
+              );
 
               final card = ProductCard(
                 item: item,

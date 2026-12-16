@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:rwnaqk_frontend/core/constants/app_colors.dart';
 import 'package:rwnaqk_frontend/core/di/core_providers.dart';
+import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
 import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/core/utils/app_money_utils.dart';
+import 'package:rwnaqk_frontend/core/utils/app_order_utils.dart';
 import 'package:rwnaqk_frontend/core/widgets/feedback/app_toast.dart';
 import 'package:rwnaqk_frontend/modules/home/providers/home_providers.dart';
 import 'package:rwnaqk_frontend/modules/orders/data/models/order_model.dart';
@@ -89,17 +91,41 @@ class _OrderSuccessScreenState extends State<OrderSuccessScreen>
     }
   }
 
+  String _formatPaymentMethod(OrderModel? order) {
+    final raw = (order?.details?.paymentMethodKey ?? order?.paymentMethod ?? '')
+        .trim();
+    if (raw.isEmpty) return 'الدفع عند الاستلام';
+    switch (raw.toLowerCase()) {
+      case 'cash_on_delivery':
+      case 'cod':
+        return 'الدفع عند الاستلام';
+      case 'wallet':
+      case 'electronic_wallet':
+        return 'محفظة إلكترونية';
+      case 'bank_transfer':
+        return 'تحويل بنكي';
+      default:
+        return raw.tr;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = context.isDark;
     final order = _order;
     final orderId = order?.id ?? '#ORD-994201';
     final total = order?.total ?? 0.0;
-    final paymentMethod =
-        order?.details?.paymentMethod ?? 'الدفع نقداً عند الاستلام';
+    final paymentMethod = _formatPaymentMethod(order);
     final address = order?.addressLine ?? 'صنعاء، اليمن';
+    final shippingMethod =
+        (order?.details?.shippingMethodKey ?? '').trim().isNotEmpty
+        ? order!.details!.shippingMethodKey.tr
+        : 'التوصيل القياسي';
 
     final isPendingCoordination = order?.status == 'pending_coordination';
+    final statusBadgeText = AppOrderUtils.statusLabel(
+      order?.status ?? 'order_placed',
+    ).tr;
 
     return PopScope(
       canPop: false,
@@ -124,403 +150,454 @@ class _OrderSuccessScreenState extends State<OrderSuccessScreen>
                 ),
               ),
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Primary Action: Track Order
-                SizedBox(
-                  width: double.infinity,
-                  height: 52,
-                  child: ElevatedButton(
-                    onPressed: _goToTracking,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: context.primary,
-                      foregroundColor: Colors.white,
-                      elevation: 4,
-                      shadowColor: context.primary.withValues(alpha: 0.35),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: const [
-                        Icon(Icons.local_shipping_outlined, size: 20),
-                        SizedBox(width: 8),
-                        Text(
-                          'تتبع مسار الشحنة',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            fontFamily: 'Cairo',
+            child: Center(
+              heightFactor: 1.0,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final isWideBar = constraints.maxWidth >= 560;
+
+                    final trackButton = SizedBox(
+                      width: double.infinity,
+                      height: 50,
+                      child: ElevatedButton(
+                        onPressed: _goToTracking,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: context.primary,
+                          foregroundColor: Colors.white,
+                          elevation: 4,
+                          shadowColor: context.primary.withValues(alpha: 0.35),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 10),
-
-                // Secondary Action: Continue Shopping
-                SizedBox(
-                  width: double.infinity,
-                  height: 48,
-                  child: OutlinedButton(
-                    onPressed: _goToHome,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: context.foreground,
-                      side: BorderSide(
-                        color: context.border.withValues(alpha: 0.45),
-                        width: 1.2,
+                        child: const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.local_shipping_outlined, size: 20),
+                            SizedBox(width: 8),
+                            Text(
+                              'تتبع مسار الشحنة',
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                                fontFamily: 'Cairo',
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                    );
+
+                    final homeButton = SizedBox(
+                      width: double.infinity,
+                      height: 50,
+                      child: OutlinedButton(
+                        onPressed: _goToHome,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: context.foreground,
+                          side: BorderSide(
+                            color: context.border.withValues(alpha: 0.45),
+                            width: 1.2,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.storefront_outlined,
+                              size: 19,
+                              color: context.primary,
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                'متابعة التسوق والعودة للرئيسية',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: context.foreground,
+                                  fontFamily: 'Cairo',
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    );
+
+                    if (isWideBar) {
+                      return Row(
+                        key: const ValueKey('order_success_wide_actions'),
+                        children: [
+                          Expanded(flex: 6, child: trackButton),
+                          const SizedBox(width: 12),
+                          Expanded(flex: 5, child: homeButton),
+                        ],
+                      );
+                    }
+
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          Icons.storefront_outlined,
-                          size: 19,
-                          color: context.primary,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'متابعة التسوق والعودة للرئيسية',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                            color: context.foreground,
-                            fontFamily: 'Cairo',
-                          ),
-                        ),
+                        trackButton,
+                        const SizedBox(height: 10),
+                        homeButton,
                       ],
-                    ),
-                  ),
+                    );
+                  },
                 ),
-              ],
+              ),
             ),
           ),
         ),
         body: SafeArea(
-          child: SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                const SizedBox(height: 16),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final w = constraints.maxWidth;
+              final hPadding = w >= 900 ? 28.0 : (w >= 520 ? 22.0 : 18.0);
+              final isWide = w >= 760;
 
-                // Animated Success Checkmark
-                ScaleTransition(
-                  scale: _scaleAnimation,
-                  child: Container(
-                    width: 96,
-                    height: 96,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: const LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [Color(0xFF10B981), Color(0xFF059669)],
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF10B981)
-                              .withValues(alpha: 0.35),
-                          blurRadius: 22,
-                          offset: const Offset(0, 8),
-                        ),
-                      ],
-                    ),
-                    child: const Center(
-                      child: Icon(
-                        Icons.check_rounded,
-                        color: Colors.white,
-                        size: 54,
-                      ),
-                    ),
+              Widget buildHeroCard() {
+                return Container(
+                  width: double.infinity,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: isWide ? 28 : 20,
+                    vertical: isWide ? 26 : 22,
                   ),
-                ),
-
-                const SizedBox(height: 20),
-
-                // Main Heading
-                FadeTransition(
-                  opacity: _fadeAnimation,
-                  child: Column(
-                    children: [
-                      Text(
-                        'تم استلام طلبك بنجاح',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: context.foreground,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 22,
-                          fontFamily: 'Cairo',
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(24),
+                    gradient: LinearGradient(
+                      begin: AlignmentDirectional.topStart,
+                      end: AlignmentDirectional.bottomEnd,
+                      colors: isDark
+                          ? const [Color(0xFF2B1225), Color(0xFF1D0B19)]
+                          : const [Color(0xFFFFFFFF), Color(0xFFFDF7FA)],
+                    ),
+                    border: Border.all(
+                      color: isDark
+                          ? BrandColors.gold.withValues(alpha: 0.28)
+                          : BrandColors.burgundy.withValues(alpha: 0.12),
+                      width: 1.2,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(
+                          alpha: isDark ? 0.34 : 0.06,
                         ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        isPendingCoordination
-                            ? 'تم استلام طلبك بنظام التنسيق الخاص؛ سيتم مراجعة موقعك واقتراح رسوم التوصيل لاعتمادها من صفحة تتبع الطلب.'
-                            : 'شكراً لاختيارك رَوْنَقُك، تم تأكيد طلبك وجاري تحضيره وتغليفه الفاخر فوراً.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: context.mutedForeground,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          fontFamily: 'Cairo',
-                          height: 1.35,
-                        ),
+                        blurRadius: 20,
+                        offset: const Offset(0, 8),
                       ),
                     ],
                   ),
-                ),
-
-                const SizedBox(height: 20),
-
-                // Order Number Pill with Copy Action
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? const Color(0xFF24111F)
-                        : const Color(0xFFF9F3F6),
-                    borderRadius: BorderRadius.circular(99),
-                    border: Border.all(
-                      color: BrandColors.gold.withValues(alpha: 0.45),
-                      width: 1.1,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                  child: Column(
                     children: [
-                      Text(
-                        'رقم الطلب:',
-                        style: TextStyle(
-                          color: context.mutedForeground,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          fontFamily: 'Cairo',
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      SelectableText(
-                        orderId,
-                        style: TextStyle(
-                          color: isDark
-                              ? BrandColors.gold
-                              : BrandColors.burgundy,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.5,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      InkWell(
-                        onTap: () => _copyOrderId(orderId),
-                        borderRadius: BorderRadius.circular(6),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            minWidth: 44,
-                            minHeight: 44,
+                      ScaleTransition(
+                        scale: _scaleAnimation,
+                        child: Container(
+                          width: 104,
+                          height: 104,
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: const Color(0xFF10B981)
+                                .withValues(alpha: isDark ? 0.14 : 0.10),
                           ),
-                          child: Center(
-                            child: Icon(
-                              Icons.copy_rounded,
-                              size: 15,
-                              color: isDark
-                                  ? BrandColors.gold
-                                  : BrandColors.burgundy,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: const LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [Color(0xFF10B981), Color(0xFF059669)],
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: const Color(0xFF10B981)
+                                      .withValues(alpha: 0.35),
+                                  blurRadius: 20,
+                                  offset: const Offset(0, 6),
+                                ),
+                              ],
+                            ),
+                            child: const Center(
+                              child: Icon(
+                                Icons.check_rounded,
+                                color: Colors.white,
+                                size: 48,
+                              ),
                             ),
                           ),
                         ),
                       ),
+                      const SizedBox(height: 18),
+                      FadeTransition(
+                        opacity: _fadeAnimation,
+                        child: Column(
+                          children: [
+                            Text(
+                              'تم استلام طلبك بنجاح',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: context.foreground,
+                                fontWeight: FontWeight.w900,
+                                fontSize: isWide ? 24 : 21,
+                                fontFamily: 'Cairo',
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 540),
+                              child: Text(
+                                isPendingCoordination
+                                    ? 'تم تسجيل طلبك بنظام التنسيق الخاص؛ سيتم مراجعة عنوانك وإشعارك بتفاصيل التوصيل عبر صفحة تتبع الطلب.'
+                                    : 'شكراً لتسوقك من رَوْنَقُك، تم تسجيل طلبك بنجاح وسنوافيك بتحديثات حالته أولاً بأول عبر صفحة تتبع الطلب.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: context.mutedForeground,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  fontFamily: 'Cairo',
+                                  height: 1.45,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      Container(
+                        padding: const EdgeInsetsDirectional.fromSTEB(
+                          16,
+                          4,
+                          6,
+                          4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF24111F)
+                              : const Color(0xFFF9F3F6),
+                          borderRadius: BorderRadius.circular(99),
+                          border: Border.all(
+                            color: BrandColors.gold.withValues(alpha: 0.45),
+                            width: 1.1,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'رقم الطلب:',
+                              style: TextStyle(
+                                color: context.mutedForeground,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                fontFamily: 'Cairo',
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                orderId,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: isDark
+                                      ? BrandColors.gold
+                                      : BrandColors.burgundy,
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 0.5,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            InkWell(
+                              onTap: () => _copyOrderId(orderId),
+                              borderRadius: BorderRadius.circular(99),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minWidth: 40,
+                                  minHeight: 40,
+                                ),
+                                child: Center(
+                                  child: Icon(
+                                    Icons.copy_rounded,
+                                    size: 16,
+                                    color: isDark
+                                        ? BrandColors.gold
+                                        : BrandColors.burgundy,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
-                ),
+                );
+              }
 
-                const SizedBox(height: 24),
-
-                // Executive Receipt Card
-                Container(
+              Widget buildReceiptCard() {
+                return Container(
                   decoration: BoxDecoration(
                     color: context.card,
-                    borderRadius: BorderRadius.circular(18),
+                    borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color: context.border.withValues(alpha: 0.35),
+                      color: isDark
+                          ? BrandColors.gold.withValues(alpha: 0.20)
+                          : context.border.withValues(alpha: 0.55),
                     ),
                     boxShadow: [
                       BoxShadow(
                         color: context.shadow.withValues(
-                          alpha: isDark ? 0.16 : 0.05,
+                          alpha: isDark ? 0.18 : 0.05,
                         ),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
+                        blurRadius: 14,
+                        offset: const Offset(0, 5),
                       ),
                     ],
                   ),
-                  padding: const EdgeInsets.all(18),
+                  clipBehavior: Clip.antiAlias,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.receipt_rounded,
-                            size: 18,
-                            color: context.primary,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            'تفاصيل الفاتورة السريعة',
-                            style: TextStyle(
-                              color: context.foreground,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 14,
-                              fontFamily: 'Cairo',
+                      Container(
+                        height: 4,
+                        decoration: BoxDecoration(
+                          gradient: isDark
+                              ? const LinearGradient(
+                                  colors: [BrandColors.gold, Color(0xFFD97706)],
+                                )
+                              : BrandGradients.royalBurgundy,
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(18),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.receipt_rounded,
+                                  size: 18,
+                                  color: context.primary,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'تفاصيل الفاتورة السريعة',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: context.foreground,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 14.5,
+                                      fontFamily: 'Cairo',
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color:
+                                        (isPendingCoordination
+                                                ? const Color(0xFFF59E0B)
+                                                : const Color(0xFF10B981))
+                                            .withValues(alpha: 0.15),
+                                    borderRadius: BorderRadius.circular(99),
+                                  ),
+                                  child: Text(
+                                    statusBadgeText,
+                                    style: TextStyle(
+                                      color: isPendingCoordination
+                                          ? const Color(0xFFD97706)
+                                          : const Color(0xFF059669),
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 10.5,
+                                      fontFamily: 'Cairo',
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                          const Spacer(),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
+                            const SizedBox(height: 14),
+                            Divider(
+                              height: 1,
+                              color: context.border.withValues(alpha: 0.25),
                             ),
-                            decoration: BoxDecoration(
-                              color:
-                                  (isPendingCoordination
-                                          ? const Color(0xFFF59E0B)
-                                          : const Color(0xFF10B981))
-                                      .withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(6),
+                            const SizedBox(height: 14),
+                            _ReceiptRow(
+                              label: 'المبلغ الإجمالي:',
+                              value: AppMoneyUtils.riyal(total),
+                              isEmphasized: true,
+                              isDark: isDark,
                             ),
-                            child: Text(
-                              isPendingCoordination
+                            const SizedBox(height: 10),
+                            _ReceiptRow(
+                              label: 'طريقة الدفع:',
+                              value: paymentMethod,
+                              isDark: isDark,
+                            ),
+                            const SizedBox(height: 10),
+                            _ReceiptRow(
+                              label: 'وجهة التوصيل:',
+                              value: address,
+                              isDark: isDark,
+                            ),
+                            const SizedBox(height: 10),
+                            _ReceiptRow(
+                              label: 'طريقة التوصيل:',
+                              value: isPendingCoordination
                                   ? 'تنسيق توصيل خاص'
-                                  : 'قيد التجهيز',
-                              style: TextStyle(
-                                color: isPendingCoordination
-                                    ? const Color(0xFFD97706)
-                                    : const Color(0xFF059669),
-                                fontWeight: FontWeight.w800,
-                                fontSize: 10.5,
-                                fontFamily: 'Cairo',
-                              ),
+                                  : shippingMethod,
+                              isDark: isDark,
                             ),
-                          ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 14),
-                      Divider(
-                        height: 1,
-                        color: context.border.withValues(alpha: 0.25),
-                      ),
-                      const SizedBox(height: 14),
-
-                      _ReceiptRow(
-                        label: 'المبلغ الإجمالي:',
-                        value: AppMoneyUtils.riyal(total),
-                        isEmphasized: true,
-                        isDark: isDark,
-                      ),
-
-                      const SizedBox(height: 10),
-
-                      _ReceiptRow(
-                        label: 'طريقة الدفع:',
-                        value: paymentMethod,
-                        isDark: isDark,
-                      ),
-
-                      const SizedBox(height: 10),
-
-                      _ReceiptRow(
-                        label: 'وجهة التوصيل:',
-                        value: address,
-                        isDark: isDark,
-                      ),
-
-                      const SizedBox(height: 10),
-
-                      _ReceiptRow(
-                        label: 'المدة المقدرة للتوصيل:',
-                        value: isPendingCoordination
-                            ? 'تُحدد بعد التنسيق'
-                            : 'خلال 24 إلى 48 ساعة',
-                        isDark: isDark,
+                          ],
+                        ),
                       ),
                     ],
                   ),
+                );
+              }
+
+              return SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                padding: EdgeInsets.symmetric(
+                  horizontal: hPadding,
+                  vertical: 20,
                 ),
-
-                const SizedBox(height: 20),
-
-                // Next Steps Visual Roadmap
-                Container(
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? const Color(0xFF24111F)
-                        : const Color(0xFFFCF9FB),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: isDark
-                          ? BrandColors.gold.withValues(alpha: 0.16)
-                          : const Color(0xFFEDE3EA),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 640),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        buildHeroCard(),
+                        const SizedBox(height: 18),
+                        buildReceiptCard(),
+                        const SizedBox(height: 28),
+                      ],
                     ),
                   ),
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'ماذا يحدث بعد ذلك؟',
-                        style: TextStyle(
-                          color: context.foreground,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 13.5,
-                          fontFamily: 'Cairo',
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      _StepProgressTile(
-                        number: '1',
-                        title: 'تم استلام وتأكيد الطلب بنجاح',
-                        subtitle: 'تم التحقق من بياناتك وتسجيلها في النظام',
-                        isCompleted: true,
-                        isDark: isDark,
-                      ),
-                      const SizedBox(height: 10),
-                      _StepProgressTile(
-                        number: '2',
-                        title: 'جاري التجهيز والتغليف الملكي الفاخر',
-                        subtitle: 'يتم الآن تحضير وفحص المنتجات بعناية فائقة',
-                        isActive: true,
-                        isDark: isDark,
-                      ),
-                      const SizedBox(height: 10),
-                      _StepProgressTile(
-                        number: '3',
-                        title: 'خروج الشحنة مع مندوب التوصيل',
-                        subtitle:
-                            'سيتواصل معك المندوب هاتفياً لتنسيق موعد الاستلام',
-                        isDark: isDark,
-                      ),
-                    ],
-                  ),
                 ),
-
-                const SizedBox(height: 24),
-              ],
-            ),
+              );
+            },
           ),
         ),
       ),
@@ -567,91 +644,6 @@ class _ReceiptRow extends StatelessWidget {
               fontWeight: isEmphasized ? FontWeight.w800 : FontWeight.w700,
               fontFamily: 'Cairo',
             ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _StepProgressTile extends StatelessWidget {
-  final String number;
-  final String title;
-  final String subtitle;
-  final bool isCompleted;
-  final bool isActive;
-  final bool isDark;
-
-  const _StepProgressTile({
-    required this.number,
-    required this.title,
-    required this.subtitle,
-    this.isCompleted = false,
-    this.isActive = false,
-    required this.isDark,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final circleColor = isCompleted
-        ? const Color(0xFF10B981)
-        : (isActive
-              ? (isDark ? BrandColors.gold : BrandColors.burgundy)
-              : context.border.withValues(alpha: 0.5));
-
-    final circleText = isCompleted ? '✓' : number;
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 24,
-          height: 24,
-          decoration: BoxDecoration(color: circleColor, shape: BoxShape.circle),
-          child: Center(
-            child: Text(
-              circleText,
-              style: TextStyle(
-                color: (isActive && isDark)
-                    ? const Color(0xFF1E0A17)
-                    : Colors.white,
-                fontWeight: FontWeight.w700,
-                fontSize: 11,
-                fontFamily: 'Cairo',
-                height: 1.0,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: TextStyle(
-                  color: isCompleted || isActive
-                      ? context.foreground
-                      : context.mutedForeground,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 12,
-                  fontFamily: 'Cairo',
-                  height: 1.1,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  color: context.mutedForeground,
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w600,
-                  fontFamily: 'Cairo',
-                  height: 1.2,
-                ),
-              ),
-            ],
           ),
         ),
       ],

@@ -108,120 +108,191 @@ class _ShippingScreenState extends ConsumerState<ShippingScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            _ShippingHeader(onBack: () => Navigator.of(context).maybePop()),
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1120),
+                child: _ShippingHeader(
+                  onBack: () => Navigator.of(context).maybePop(),
+                ),
+              ),
+            ),
             const CartCheckoutStepper(currentStep: 2),
             if (quote.isLoading) const LinearProgressIndicator(minHeight: 2),
             Expanded(
               child: cart.isEmpty
                   ? const Center(child: Text('السلة فارغة'))
-                  : ListView(
-                      padding: const EdgeInsetsDirectional.fromSTEB(
-                        16,
-                        12,
-                        16,
-                        120,
-                      ),
-                      children: [
-                        AddressSection(
-                          title: 'عنوان التوصيل',
-                          address: address?.formatted ?? '',
-                          contactPhone: address?.resolveDeliveryPhone(
-                            accountPhone,
-                          ),
-                          contactPhoneHint: address == null
-                              ? null
-                              : (address.hasDedicatedPhone
-                                    ? 'رقم العنوان'
-                                    : 'رقم التواصل'),
-                          actionLabel: 'تغيير',
-                          onEdit: () => AddressPickerSheet.show(
-                            context,
-                            ref,
-                            accountPhone: accountPhone,
-                          ),
-                          allowAddWhenEmpty: true,
-                          emptyHint: 'اختر عنوان التوصيل أو أضف عنواناً',
-                        ),
-                        const SizedBox(height: 20),
-                        _SectionTitle(
-                          title: quote.isCustomCoordination
-                              ? 'خدمة التوصيل إلى منطقتك'
-                              : 'شركات التوصيل وأنواع الخدمة',
-                        ),
-                        const SizedBox(height: 10),
-                        if (addressId == null || addressId <= 0)
-                          const _NoticeCard(
-                            message: 'حدد عنواناً صالحاً لعرض خيارات التوصيل.',
-                          )
-                        else if (quote.isCustomCoordination) ...[
-                          _CustomCoordinationCard(
-                            city: address?.city ?? '',
-                            checked: checkout.customCoordinationAccepted,
-                            onChanged: (value) => ref
-                                .read(checkoutFlowProvider.notifier)
-                                .setCustomCoordinationAccepted(value),
-                          ),
-                          if (options.isNotEmpty) ...[
-                            const SizedBox(height: 16),
-                            const _SectionTitle(
-                              title: 'أو اختر خيار توصيل ثابت متاح يدوياً',
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        final w = constraints.maxWidth;
+                        final hPadding = w >= 900
+                            ? 28.0
+                            : (w >= 520 ? 22.0 : 16.0);
+                        final isWide = w >= 760;
+
+                        Widget buildAddressCard() {
+                          return AddressSection(
+                            title: 'عنوان التوصيل',
+                            address: address?.formatted ?? '',
+                            contactPhone: address?.resolveDeliveryPhone(
+                              accountPhone,
                             ),
-                            const SizedBox(height: 8),
-                            _CarrierGroupedList(
-                              options: options,
-                              selected: selected,
-                              netSubtotal: netProducts,
-                              onSelect: (option) => ref
-                                  .read(cartQuoteProvider.notifier)
-                                  .selectDeliveryType(
-                                    option,
-                                    addressId: addressId,
+                            contactPhoneHint: address == null
+                                ? null
+                                : (address.hasDedicatedPhone
+                                      ? 'رقم العنوان'
+                                      : 'رقم التواصل'),
+                            actionLabel: 'تغيير',
+                            onEdit: () => AddressPickerSheet.show(
+                              context,
+                              ref,
+                              accountPhone: accountPhone,
+                            ),
+                            allowAddWhenEmpty: true,
+                            emptyHint: 'اختر عنوان التوصيل أو أضف عنواناً',
+                          );
+                        }
+
+                        Widget buildDeliveryOptionsSection() {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _SectionTitle(
+                                title: quote.isCustomCoordination
+                                    ? 'خدمة التوصيل إلى منطقتك'
+                                    : 'شركات التوصيل وأنواع الخدمة',
+                              ),
+                              const SizedBox(height: 10),
+                              if (addressId == null || addressId <= 0)
+                                const _NoticeCard(
+                                  message:
+                                      'حدد عنواناً صالحاً لعرض خيارات التوصيل.',
+                                )
+                              else if (quote.isCustomCoordination) ...[
+                                _CustomCoordinationCard(
+                                  city: address?.city ?? '',
+                                  checked: checkout.customCoordinationAccepted,
+                                  onChanged: (value) => ref
+                                      .read(checkoutFlowProvider.notifier)
+                                      .setCustomCoordinationAccepted(value),
+                                ),
+                                if (options.isNotEmpty) ...[
+                                  const SizedBox(height: 16),
+                                  const _SectionTitle(
+                                    title:
+                                        'أو اختر خيار توصيل ثابت متاح يدوياً',
                                   ),
+                                  const SizedBox(height: 8),
+                                  _CarrierGroupedList(
+                                    options: options,
+                                    selected: selected,
+                                    netSubtotal: netProducts,
+                                    onSelect: (option) => ref
+                                        .read(cartQuoteProvider.notifier)
+                                        .selectDeliveryType(
+                                          option,
+                                          addressId: addressId,
+                                        ),
+                                  ),
+                                ],
+                              ] else if (quote.isFailed)
+                                _RetryCard(
+                                  message:
+                                      quote.errorMessage ??
+                                      'تعذر تحميل خيارات التوصيل.',
+                                  onRetry: () => ref
+                                      .read(cartQuoteProvider.notifier)
+                                      .ensureFreshQuote(addressId: addressId),
+                                )
+                              else if (options.isEmpty && !quote.isLoading)
+                                const _NoticeCard(
+                                  message: 'لا تتوفر خيارات توصيل لهذا العنوان حالياً.',
+                                )
+                              else
+                                _CarrierGroupedList(
+                                  options: options,
+                                  selected: selected,
+                                  netSubtotal: netProducts,
+                                  onSelect: (option) => ref
+                                      .read(cartQuoteProvider.notifier)
+                                      .selectDeliveryTypeLocally(option),
+                                ),
+                              if (addresses.errorMessage != null) ...[
+                                const SizedBox(height: 12),
+                                const _NoticeCard(
+                                  message: 'تعذر تحميل العناوين المحفوظة.',
+                                ),
+                              ],
+                            ],
+                          );
+                        }
+
+                        Widget buildInvoiceCard() {
+                          return _ShippingInvoice(
+                            products: netProducts,
+                            coupon: couponDiscount,
+                            shipping:
+                                quote.isValid && !quote.isCustomCoordination
+                                ? quote.shippingFee
+                                : null,
+                            total: quote.isValid && !quote.isCustomCoordination
+                                ? quote.grandTotal
+                                : null,
+                            isLoading: quote.isLoading,
+                            isCustomCoordination: quote.isCustomCoordination,
+                          );
+                        }
+
+                        return SingleChildScrollView(
+                          physics: const BouncingScrollPhysics(),
+                          padding: EdgeInsetsDirectional.fromSTEB(
+                            hPadding,
+                            12,
+                            hPadding,
+                            120,
+                          ),
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 1120),
+                              child: isWide
+                                  ? Row(
+                                      key: const ValueKey(
+                                        'shipping_wide_layout',
+                                      ),
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(
+                                          flex: 6,
+                                          child: buildDeliveryOptionsSection(),
+                                        ),
+                                        const SizedBox(width: 18),
+                                        Expanded(
+                                          flex: 5,
+                                          child: Column(
+                                            children: [
+                                              buildAddressCard(),
+                                              const SizedBox(height: 16),
+                                              buildInvoiceCard(),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    )
+                                  : Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        buildAddressCard(),
+                                        const SizedBox(height: 20),
+                                        buildDeliveryOptionsSection(),
+                                        const SizedBox(height: 18),
+                                        buildInvoiceCard(),
+                                      ],
+                                    ),
                             ),
-                          ],
-                        ] else if (quote.isFailed)
-                          _RetryCard(
-                            message:
-                                quote.errorMessage ??
-                                'تعذر تحميل خيارات التوصيل.',
-                            onRetry: () => ref
-                                .read(cartQuoteProvider.notifier)
-                                .ensureFreshQuote(addressId: addressId),
-                          )
-                        else if (options.isEmpty && !quote.isLoading)
-                          const _NoticeCard(
-                            message:
-                                'لا تتوفر خيارات توصيل لهذا العنوان حالياً.',
-                          )
-                        else
-                          _CarrierGroupedList(
-                            options: options,
-                            selected: selected,
-                            netSubtotal: netProducts,
-                            onSelect: (option) => ref
-                                .read(cartQuoteProvider.notifier)
-                                .selectDeliveryTypeLocally(option),
                           ),
-                        const SizedBox(height: 18),
-                        _ShippingInvoice(
-                          products: netProducts,
-                          coupon: couponDiscount,
-                          shipping: quote.isValid && !quote.isCustomCoordination
-                              ? quote.shippingFee
-                              : null,
-                          total: quote.isValid && !quote.isCustomCoordination
-                              ? quote.grandTotal
-                              : null,
-                          isLoading: quote.isLoading,
-                          isCustomCoordination: quote.isCustomCoordination,
-                        ),
-                        if (addresses.errorMessage != null) ...[
-                          const SizedBox(height: 12),
-                          const _NoticeCard(
-                            message: 'تعذر تحميل العناوين المحفوظة.',
-                          ),
-                        ],
-                      ],
+                        );
+                      },
                     ),
             ),
           ],

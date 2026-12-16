@@ -68,14 +68,19 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                   ),
                 ),
               ),
-              child: ShopTopBar(
-                title: Tk.searchTitle.tr,
-                searchHint: 'ابحث عن منتج، ماركة، أو فئة...',
-                controller: _searchC,
-                onChanged: notifier.onQueryChanged,
-                onSubmitted: (val) =>
-                    notifier.submitSearch(val, navigateToResults: false),
-                padding: EdgeInsets.zero,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1200),
+                  child: ShopTopBar(
+                    title: Tk.searchTitle.tr,
+                    searchHint: 'ابحث عن منتج، ماركة، أو فئة...',
+                    controller: _searchC,
+                    onChanged: notifier.onQueryChanged,
+                    onSubmitted: (val) =>
+                        notifier.submitSearch(val, navigateToResults: false),
+                    padding: EdgeInsets.zero,
+                  ),
+                ),
               ),
             ),
 
@@ -84,174 +89,195 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
               child: LayoutBuilder(
                 builder: (context, c) {
                   final w = c.maxWidth;
-                  final cols = AppBreakpoints.productGridColumns(w);
+                  final isWide = w >= 760;
+                  final contentW = w > 1200 ? 1200.0 : w;
+                  final cols = contentW >= 900
+                      ? 4
+                      : AppBreakpoints.productGridColumns(contentW);
 
-                  return CustomScrollView(
-                    physics: const BouncingScrollPhysics(),
-                    slivers: [
-                      // Results Summary & Filter Toolbar
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsetsDirectional.fromSTEB(
-                            16,
-                            14,
-                            16,
-                            10,
-                          ),
-                          child: Container(
-                            padding: const EdgeInsetsDirectional.fromSTEB(
-                              14,
-                              10,
-                              10,
-                              10,
-                            ),
-                            decoration: BoxDecoration(
-                              color: context.card,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: context.border.withValues(alpha: 0.75),
+                  return Center(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: isWide ? 1200 : double.infinity,
+                      ),
+                      child: CustomScrollView(
+                        physics: const BouncingScrollPhysics(),
+                        slivers: [
+                          // Results Summary & Filter Toolbar
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsetsDirectional.fromSTEB(
+                                16,
+                                14,
+                                16,
+                                10,
                               ),
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Flexible(
-                                            child: Text(
-                                              trimmedQuery.isNotEmpty
-                                                  ? 'نتائج "$trimmedQuery"'
-                                                  : 'نتائج البحث',
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                color: context.foreground,
-                                                fontWeight: FontWeight.w800,
-                                                fontSize: 14.5,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          if (!searchState.isLoading)
-                                            Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                horizontal: 8,
-                                                vertical: 3,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: context.primary
-                                                    .withValues(
-                                                  alpha: context.isDark
-                                                      ? 0.2
-                                                      : 0.1,
-                                                ),
-                                                borderRadius:
-                                                    BorderRadius.circular(999),
-                                              ),
-                                              child: Text(
-                                                '${searchState.results.length}',
-                                                style: TextStyle(
-                                                  color: context.primary,
-                                                  fontWeight: FontWeight.w800,
-                                                  fontSize: 12,
-                                                ),
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                      if (searchState.activeFilters > 0) ...[
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          '${searchState.activeFilters} فلتر مفعّل',
-                                          style: TextStyle(
-                                            color: context.mutedForeground,
-                                            fontWeight: FontWeight.w600,
-                                            fontSize: 11.5,
-                                          ),
-                                        ),
-                                      ],
-                                    ],
+                              child: Container(
+                                padding: const EdgeInsetsDirectional.fromSTEB(
+                                  14,
+                                  10,
+                                  10,
+                                  10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: context.card,
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: context.border.withValues(
+                                      alpha: 0.75,
+                                    ),
                                   ),
                                 ),
-                                const SizedBox(width: 10),
-                                AppFilterButton(
-                                  onTap: () => notifier.openFilters(context),
-                                  activeCount: searchState.activeFilters,
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Flexible(
+                                                child: Text(
+                                                  trimmedQuery.isNotEmpty
+                                                      ? 'نتائج "$trimmedQuery"'
+                                                      : 'نتائج البحث',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    color: context.foreground,
+                                                    fontWeight: FontWeight.w800,
+                                                    fontSize: 14.5,
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              if (!searchState.isLoading)
+                                                Container(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 8,
+                                                        vertical: 3,
+                                                      ),
+                                                  decoration: BoxDecoration(
+                                                    color: context.primary
+                                                        .withValues(
+                                                          alpha: context.isDark
+                                                              ? 0.2
+                                                              : 0.1,
+                                                        ),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          999,
+                                                        ),
+                                                  ),
+                                                  child: Text(
+                                                    '${searchState.results.length}',
+                                                    style: TextStyle(
+                                                      color: context.primary,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      fontSize: 12,
+                                                    ),
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                          if (searchState.activeFilters >
+                                              0) ...[
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              '${searchState.activeFilters} فلتر مفعّل',
+                                              style: TextStyle(
+                                                color: context.mutedForeground,
+                                                fontWeight: FontWeight.w600,
+                                                fontSize: 11.5,
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    AppFilterButton(
+                                      onTap: () =>
+                                          notifier.openFilters(context),
+                                      activeCount: searchState.activeFilters,
+                                    ),
+                                  ],
                                 ),
-                              ],
+                              ),
                             ),
                           ),
-                        ),
+
+                          if (searchState.filterResult != null &&
+                              searchState.activeFilters > 0)
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                ),
+                                child: ActiveFiltersStrip(
+                                  filter: searchState.filterResult!,
+                                  facets: searchState.facets,
+                                  resultsCount: searchState.isLoading
+                                      ? null
+                                      : searchState.results.length,
+                                  onUpdateFilter: notifier.setFilter,
+                                  onClearAll: notifier.clearFilters,
+                                  onOpenFilterSheet: () =>
+                                      notifier.openFilters(context),
+                                  padding: const EdgeInsets.only(bottom: 12),
+                                ),
+                              ),
+                            ),
+
+                          if (searchState.isLoading)
+                            SliverFillRemaining(
+                              hasScrollBody: false,
+                              child: Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: AppPageLoading(
+                                  expanded: false,
+                                  title: Tk.searchLoadingTitle.tr,
+                                  subtitle: Tk.searchLoadingSubtitle.tr,
+                                ),
+                              ),
+                            )
+                          else if (searchState.results.isEmpty)
+                            SliverFillRemaining(
+                              hasScrollBody: false,
+                              child: Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: AppEmptyState(
+                                  title: Tk.searchNoResultsTitle.tr,
+                                  subtitle: Tk.searchNoResultsSubtitle.tr,
+                                ),
+                              ),
+                            )
+                          else
+                            SliverPadding(
+                              padding: const EdgeInsetsDirectional.fromSTEB(
+                                16,
+                                6,
+                                16,
+                                24,
+                              ),
+                              sliver: SliverToBoxAdapter(
+                                child: ProductGridSection(
+                                  items: searchState.results,
+                                  crossAxisCount: cols,
+                                  childAspectRatio: w >= AppBreakpoints.compact
+                                      ? 0.64
+                                      : 0.66,
+                                  onTap: notifier.openProduct,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
-
-                      if (searchState.filterResult != null &&
-                          searchState.activeFilters > 0)
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            child: ActiveFiltersStrip(
-                              filter: searchState.filterResult!,
-                              facets: searchState.facets,
-                              resultsCount: searchState.isLoading
-                                  ? null
-                                  : searchState.results.length,
-                              onUpdateFilter: notifier.setFilter,
-                              onClearAll: notifier.clearFilters,
-                              onOpenFilterSheet: () =>
-                                  notifier.openFilters(context),
-                              padding: const EdgeInsets.only(bottom: 12),
-                            ),
-                          ),
-                        ),
-
-                      if (searchState.isLoading)
-                        SliverFillRemaining(
-                          hasScrollBody: false,
-                          child: Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: AppPageLoading(
-                              expanded: false,
-                              title: Tk.searchLoadingTitle.tr,
-                              subtitle: Tk.searchLoadingSubtitle.tr,
-                            ),
-                          ),
-                        )
-                      else if (searchState.results.isEmpty)
-                        SliverFillRemaining(
-                          hasScrollBody: false,
-                          child: Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: AppEmptyState(
-                              title: Tk.searchNoResultsTitle.tr,
-                              subtitle: Tk.searchNoResultsSubtitle.tr,
-                            ),
-                          ),
-                        )
-                      else
-                        SliverPadding(
-                          padding: const EdgeInsetsDirectional.fromSTEB(
-                            16,
-                            6,
-                            16,
-                            24,
-                          ),
-                          sliver: SliverToBoxAdapter(
-                            child: ProductGridSection(
-                              items: searchState.results,
-                              crossAxisCount: cols,
-                              childAspectRatio: w >= AppBreakpoints.compact
-                                  ? 0.74
-                                  : 0.72,
-                              onTap: notifier.openProduct,
-                            ),
-                          ),
-                        ),
-                    ],
+                    ),
                   );
                 },
               ),

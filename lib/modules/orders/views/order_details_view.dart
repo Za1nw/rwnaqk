@@ -7,6 +7,7 @@ import 'package:rwnaqk_frontend/core/di/core_providers.dart';
 import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
 import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
+import 'package:rwnaqk_frontend/core/utils/app_breakpoints.dart';
 import 'package:rwnaqk_frontend/core/utils/app_date_utils.dart';
 import 'package:rwnaqk_frontend/core/utils/app_money_utils.dart';
 import 'package:rwnaqk_frontend/core/utils/app_order_utils.dart';
@@ -197,72 +198,17 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
     return Scaffold(
       backgroundColor: context.background,
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsetsDirectional.fromSTEB(18, 12, 18, 18),
-          children: [
-            AppBackHeader(
-              title: Tk.ordersDetailsTitle.tr,
-              onBack: AppNav.back,
-              trailingIcon: Icons.local_shipping_outlined,
-              onTrailingTap: canTrackOrder && details != null
-                  ? () => AppNav.toNamed(
-                      AppRoutes.orderTracking,
-                      arguments: order,
-                    )
-                  : null,
-            ),
-            const SizedBox(height: 12),
-            if (details == null && (_isLoadingDetails || _loadError == null))
-              const OrderDetailsSkeleton()
-            else if (details == null)
-              Padding(
-                padding: const EdgeInsets.only(top: 24),
-                child: AppErrorState(
-                  title: 'تعذر تحميل تفاصيل الطلب',
-                  subtitle: _loadError,
-                  buttonText: 'إعادة المحاولة',
-                  expanded: false,
-                  onRetry: () => _fetchOrderDetails(order),
-                ),
-              )
-            else ...[
-              if (_isLoadingDetails)
-                const Padding(
-                  padding: EdgeInsets.only(bottom: 12),
-                  child: LinearProgressIndicator(minHeight: 2.5),
-                ),
-              if (details.isFeeProposed) ...[
-                _CustomDeliveryFeeCard(
-                  details: details,
-                  isBusy: _isBusyAction,
-                  onAccept: () => _handleAcceptCustomDelivery(order),
-                  onCancel: () => _handleCancelOrder(order),
-                ),
-                const SizedBox(height: 12),
-              ],
-              if (details.isReceiptRejected ||
-                  details.isAwaitingReceiptUpload) ...[
-                OrderReceiptActionCard(
-                  details: details,
-                  isBusy: _isBusyAction,
-                  onReupload: () =>
-                      OrderReceiptUploadSheet.show(context, order),
-                ),
-                const SizedBox(height: 12),
-              ],
-              OrderTrackingSummaryCard(
-                id: order.id,
-                status: order.status,
-                createdAt: order.createdAt,
-                itemsCount: order.itemsCount,
-                total: order.total,
-                addressLine: order.addressLine,
-                deliveryName: order.deliveryName,
-                deliveryPhone: order.deliveryPhone,
-              ),
-              const SizedBox(height: 12),
-              OrderDetailsItemsCard(
-                items: details.items,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final w = constraints.maxWidth;
+            final hPadding = w >= AppBreakpoints.large
+                ? 28.0
+                : (w >= AppBreakpoints.compact ? 22.0 : 18.0);
+            final isWide = w >= 820;
+
+            Widget buildItemsCard() {
+              return OrderDetailsItemsCard(
+                items: details!.items,
                 onReviewItem: order.status.trim().toLowerCase() == 'delivered'
                     ? (item) {
                         final productId = item.productId;
@@ -294,16 +240,31 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
                         );
                       }
                     : null,
-              ),
-              const SizedBox(height: 12),
-              OrderDetailsInfoCard(
+              );
+            }
+
+            Widget buildSummaryCard() {
+              return OrderTrackingSummaryCard(
+                id: order.id,
+                status: order.status,
+                createdAt: order.createdAt,
+                itemsCount: order.itemsCount,
+                total: order.total,
+                addressLine: order.addressLine,
+                deliveryName: order.deliveryName,
+                deliveryPhone: order.deliveryPhone,
+              );
+            }
+
+            Widget buildDeliveryInfoCard() {
+              return OrderDetailsInfoCard(
                 title: Tk.ordersDetailsDeliveryInfo.tr,
                 icon: Icons.local_shipping_outlined,
                 rows: [
                   OrderDetailsInfoRow(
                     icon: Icons.person_outline_rounded,
                     label: Tk.addressesContactInformation.tr,
-                    value: '${details.deliveryName}\n${details.deliveryPhone}',
+                    value: '${details!.deliveryName}\n${details.deliveryPhone}',
                   ),
                   OrderDetailsInfoRow(
                     icon: Icons.location_on_outlined,
@@ -321,16 +282,18 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
                     value: AppDateUtils.formatYmd(order.createdAt),
                   ),
                 ],
-              ),
-              const SizedBox(height: 12),
-              OrderDetailsInfoCard(
+              );
+            }
+
+            Widget buildPaymentInfoCard() {
+              return OrderDetailsInfoCard(
                 title: Tk.ordersDetailsPaymentInfo.tr,
                 icon: Icons.payments_outlined,
                 rows: [
                   OrderDetailsInfoRow(
                     icon: Icons.payments_outlined,
                     label: Tk.cartPaymentMethod.tr,
-                    value: details.paymentMethodKey.tr,
+                    value: details!.paymentMethodKey.tr,
                   ),
                   if ((details.paymentStatus ?? '').trim().isNotEmpty)
                     OrderDetailsInfoRow(
@@ -346,18 +309,26 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
                     value: order.id,
                   ),
                 ],
-              ),
-              const SizedBox(height: 12),
-              OrderDetailsSummaryCard(
-                subtotal: details.subtotal,
+              );
+            }
+
+            Widget buildPriceSummaryCard() {
+              return OrderDetailsSummaryCard(
+                subtotal: details!.subtotal,
                 discountAmount: details.discountAmount,
                 productDiscountAmount: details.productDiscountAmount,
                 shippingFee: details.shippingFee,
                 total: details.total,
-              ),
-              if (order.status.trim().toLowerCase() != 'delivered') ...[
+              );
+            }
+
+            List<Widget> buildActionButtons() {
+              if (order.status.trim().toLowerCase() == 'delivered') {
+                return const [];
+              }
+              return [
                 if (AppOrderUtils.canCancel(order.status) &&
-                    !details.isFeeProposed) ...[
+                    !details!.isFeeProposed) ...[
                   const SizedBox(height: 12),
                   SizedBox(
                     width: double.infinity,
@@ -398,9 +369,120 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
                     ),
                   ),
                 ],
-              ],
-            ],
-          ],
+              ];
+            }
+
+            return Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1120),
+                child: ListView(
+                  padding: EdgeInsetsDirectional.fromSTEB(
+                    hPadding,
+                    12,
+                    hPadding,
+                    24,
+                  ),
+                  children: [
+                    AppBackHeader(
+                      title: Tk.ordersDetailsTitle.tr,
+                      onBack: AppNav.back,
+                      trailingIcon: Icons.local_shipping_outlined,
+                      onTrailingTap: canTrackOrder && details != null
+                          ? () => AppNav.toNamed(
+                              AppRoutes.orderTracking,
+                              arguments: order,
+                            )
+                          : null,
+                    ),
+                    const SizedBox(height: 12),
+                    if (details == null &&
+                        (_isLoadingDetails || _loadError == null))
+                      const OrderDetailsSkeleton()
+                    else if (details == null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 24),
+                        child: AppErrorState(
+                          title: 'تعذر تحميل تفاصيل الطلب',
+                          subtitle: _loadError,
+                          buttonText: 'إعادة المحاولة',
+                          expanded: false,
+                          onRetry: () => _fetchOrderDetails(order),
+                        ),
+                      )
+                    else ...[
+                      if (_isLoadingDetails)
+                        const Padding(
+                          padding: EdgeInsets.only(bottom: 12),
+                          child: LinearProgressIndicator(minHeight: 2.5),
+                        ),
+                      if (details.isFeeProposed) ...[
+                        _CustomDeliveryFeeCard(
+                          details: details,
+                          isBusy: _isBusyAction,
+                          onAccept: () => _handleAcceptCustomDelivery(order),
+                          onCancel: () => _handleCancelOrder(order),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      if (details.isReceiptRejected ||
+                          details.isAwaitingReceiptUpload) ...[
+                        OrderReceiptActionCard(
+                          details: details,
+                          isBusy: _isBusyAction,
+                          onReupload: () =>
+                              OrderReceiptUploadSheet.show(context, order),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      if (isWide)
+                        Row(
+                          key: const ValueKey('order_details_wide_layout'),
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              flex: 6,
+                              child: Column(
+                                children: [
+                                  buildSummaryCard(),
+                                  const SizedBox(height: 14),
+                                  buildItemsCard(),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              flex: 5,
+                              child: Column(
+                                children: [
+                                  buildDeliveryInfoCard(),
+                                  const SizedBox(height: 14),
+                                  buildPaymentInfoCard(),
+                                  const SizedBox(height: 14),
+                                  buildPriceSummaryCard(),
+                                  ...buildActionButtons(),
+                                ],
+                              ),
+                            ),
+                          ],
+                        )
+                      else ...[
+                        buildSummaryCard(),
+                        const SizedBox(height: 12),
+                        buildItemsCard(),
+                        const SizedBox(height: 12),
+                        buildDeliveryInfoCard(),
+                        const SizedBox(height: 12),
+                        buildPaymentInfoCard(),
+                        const SizedBox(height: 12),
+                        buildPriceSummaryCard(),
+                        ...buildActionButtons(),
+                      ],
+                    ],
+                  ],
+                ),
+              ),
+            );
+          },
         ),
       ),
     );

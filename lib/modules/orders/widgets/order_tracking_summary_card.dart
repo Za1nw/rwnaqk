@@ -70,30 +70,43 @@ class OrderTrackingSummaryCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          Row(
-            children: [
-              _MiniInfo(
-                icon: Icons.calendar_month_outlined,
-                text: AppDateUtils.formatYmd(createdAt),
-                isDark: isDark,
-              ),
-              const SizedBox(width: 8),
-              _MiniInfo(
-                icon: Icons.shopping_bag_outlined,
-                text: Tk.ordersItemsCount.trParams({'count': '$itemsCount'}),
-                isDark: isDark,
-              ),
-              const Spacer(),
-              Text(
-                AppMoneyUtils.riyal(total),
-                style: TextStyle(
-                  color: isDark ? BrandColors.gold : BrandColors.burgundy,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 15.5,
-                  fontFamily: 'Cairo',
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    _MiniInfo(
+                      icon: Icons.calendar_month_outlined,
+                      text: AppDateUtils.formatYmd(createdAt),
+                      isDark: isDark,
+                    ),
+                    _MiniInfo(
+                      icon: Icons.shopping_bag_outlined,
+                      text: Tk.ordersItemsCount.trParams({
+                        'count': '$itemsCount',
+                      }),
+                      isDark: isDark,
+                    ),
+                  ],
                 ),
-              ),
-            ],
+                Text(
+                  AppMoneyUtils.riyal(total),
+                  style: TextStyle(
+                    color: isDark ? BrandColors.gold : BrandColors.burgundy,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 15.5,
+                    fontFamily: 'Cairo',
+                  ),
+                ),
+              ],
+            ),
           ),
           if ((addressLine ?? '').trim().isNotEmpty) ...[
             const SizedBox(height: 12),

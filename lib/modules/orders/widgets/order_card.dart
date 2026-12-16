@@ -64,342 +64,60 @@ class OrderCard extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                // 1. Top Row: Order ID & Status Badge
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color:
-                            (isDark ? BrandColors.gold : BrandColors.burgundy)
-                                .withValues(alpha: isDark ? 0.20 : 0.10),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(
-                        Icons.receipt_long_rounded,
-                        color: isDark ? BrandColors.gold : BrandColors.burgundy,
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            id,
-                            style: TextStyle(
-                              color: isDark
-                                  ? Colors.white
-                                  : const Color(0xFF1E0A17),
-                              fontWeight: FontWeight.w800,
-                              fontSize: 15,
-                              fontFamily: 'Cairo',
-                              letterSpacing: 0.2,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            AppDateUtils.formatYmd(createdAt),
-                            style: TextStyle(
-                              color: isDark
-                                  ? Colors.white60
-                                  : const Color(0xFF7E6674),
-                              fontWeight: FontWeight.w600,
-                              fontSize: 11.5,
-                              fontFamily: 'Cairo',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    _OrderStatusBadge(
-                      label: statusLabel,
-                      icon: statusIcon,
-                      color: statusColor,
-                      isDark: isDark,
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 12),
-
-                // 2. Product Items Preview (if present)
-                if (firstItemTitle != null) ...[
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? Colors.white.withValues(alpha: 0.04)
-                          : const Color(0xFFF9F5F8),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: isDark
-                            ? Colors.white.withValues(alpha: 0.06)
-                            : BrandColors.burgundy.withValues(alpha: 0.05),
-                      ),
-                    ),
-                    child: Row(
+                    // 1. Top Row: Order ID & Status Badge
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        Icon(
-                          Icons.inventory_2_outlined,
-                          size: 15,
-                          color: isDark
-                              ? BrandColors.gold
-                              : BrandColors.burgundy,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            itemsCount > 1
-                                ? '$firstItemTitle + ${itemsCount - 1} منتجات أخرى'
-                                : firstItemTitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: isDark
-                                  ? Colors.white70
-                                  : const Color(0xFF4A3442),
-                              fontWeight: FontWeight.w700,
-                              fontSize: 12,
-                              fontFamily: 'Cairo',
-                            ),
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color:
+                                (isDark
+                                        ? BrandColors.gold
+                                        : BrandColors.burgundy)
+                                    .withValues(alpha: isDark ? 0.20 : 0.10),
+                            borderRadius: BorderRadius.circular(12),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                ],
-
-                if (order.effectiveReceiptStatus == 'rejected' ||
-                    order.effectiveReceiptStatus == 'awaiting_upload' ||
-                    order.effectiveReceiptStatus == 'pending_review') ...[
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color:
-                          (order.effectiveReceiptStatus == 'rejected'
-                                  ? Colors.red
-                                  : Colors.amber)
-                              .withValues(alpha: 0.10),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          order.effectiveReceiptStatus == 'rejected'
-                              ? Tk.ordersReceiptRejectedTitle.tr
-                              : order.effectiveReceiptStatus == 'pending_review'
-                              ? 'الإيصال قيد المراجعة'
-                              : Tk.ordersReceiptAwaitingTitle.tr,
-                          style: TextStyle(
-                            color: context.foreground,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        if (order.effectiveReceiptStatus == 'rejected' &&
-                            (order.effectiveReceiptRejectionReason
-                                    ?.trim()
-                                    .isNotEmpty ??
-                                false))
-                          Text(
-                            Tk.ordersReceiptRejectionReason.trParams({
-                              'reason': order.effectiveReceiptRejectionReason!,
-                            }),
-                          ),
-                        if (order.effectiveReceiptStatus != 'pending_review')
-                          TextButton.icon(
-                            onPressed: onTap,
-                            icon: const Icon(
-                              Icons.receipt_long_outlined,
-                              size: 18,
-                            ),
-                            label: const Text('مراجعة الإيصال'),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                // 3. Address Info (if available)
-                if ((address ?? '').trim().isNotEmpty) ...[
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.location_on_outlined,
-                        size: 15,
-                        color: isDark
-                            ? BrandColors.gold.withValues(alpha: 0.7)
-                            : BrandColors.burgundy.withValues(alpha: 0.6),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          address!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: isDark
-                                ? Colors.white60
-                                : const Color(0xFF6E5664),
-                            fontWeight: FontWeight.w600,
-                            fontSize: 11.5,
-                            fontFamily: 'Cairo',
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                ],
-
-                // Divider line
-                Divider(
-                  height: 1,
-                  color: isDark
-                      ? Colors.white.withValues(alpha: 0.08)
-                      : BrandColors.burgundy.withValues(alpha: 0.06),
-                ),
-
-                const SizedBox(height: 12),
-
-                // 4. Bottom Row: Total & Action Buttons
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    // Total Amount in Yemeni Rial
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'الإجمالي',
-                          style: TextStyle(
-                            color: isDark
-                                ? Colors.white54
-                                : const Color(0xFF8A7682),
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w600,
-                            fontFamily: 'Cairo',
-                          ),
-                        ),
-                        Text(
-                          AppMoneyUtils.riyal(total),
-                          style: TextStyle(
+                          child: Icon(
+                            Icons.receipt_long_rounded,
                             color: isDark
                                 ? BrandColors.gold
                                 : BrandColors.burgundy,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 15,
-                            fontFamily: 'Cairo',
+                            size: 20,
                           ),
                         ),
-                      ],
-                    ),
-
-                    const Spacer(),
-
-                    // Action: Details Button
-                    InkWell(
-                      onTap: onTap,
-                      borderRadius: BorderRadius.circular(10),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 11,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isDark
-                              ? Colors.white.withValues(alpha: 0.06)
-                              : const Color(0xFFF3EDF1),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          Tk.ordersDetailsTitle.tr,
-                          style: TextStyle(
-                            color: isDark
-                                ? Colors.white
-                                : const Color(0xFF26141E),
-                            fontWeight: FontWeight.w800,
-                            fontSize: 11.5,
-                            fontFamily: 'Cairo',
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(width: 8),
-
-                    // Action: Tracking Button (for active/shipped/pending only)
-                    if (!const {
-                      'delivered',
-                      'cancelled',
-                      'canceled',
-                      'returned',
-                    }.contains(status.trim().toLowerCase()))
-                      InkWell(
-                        onTap: () => AppNav.toNamed(
-                          AppRoutes.orderTracking,
-                          arguments: order,
-                        ),
-                        borderRadius: BorderRadius.circular(10),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: isDark
-                                  ? [
-                                      const Color(0xFFFAAD01),
-                                      const Color(0xFFE59C00),
-                                    ]
-                                  : [
-                                      const Color(0xFF8E0542),
-                                      const Color(0xFF6E0131),
-                                    ],
-                            ),
-                            borderRadius: BorderRadius.circular(10),
-                            boxShadow: [
-                              BoxShadow(
-                                color:
-                                    (isDark
-                                            ? const Color(0xFFFAAD01)
-                                            : const Color(0xFF6E0131))
-                                        .withValues(alpha: 0.30),
-                                blurRadius: 6,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(
-                                Icons.local_shipping_outlined,
-                                size: 14,
-                                color: isDark
-                                    ? const Color(0xFF1E0A17)
-                                    : Colors.white,
-                              ),
-                              const SizedBox(width: 4),
                               Text(
-                                'تتبع الطلب',
+                                id,
                                 style: TextStyle(
                                   color: isDark
-                                      ? const Color(0xFF1E0A17)
-                                      : Colors.white,
+                                      ? Colors.white
+                                      : const Color(0xFF1E0A17),
                                   fontWeight: FontWeight.w800,
+                                  fontSize: 15,
+                                  fontFamily: 'Cairo',
+                                  letterSpacing: 0.2,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                AppDateUtils.formatYmd(createdAt),
+                                style: TextStyle(
+                                  color: isDark
+                                      ? Colors.white60
+                                      : const Color(0xFF7E6674),
+                                  fontWeight: FontWeight.w600,
                                   fontSize: 11.5,
                                   fontFamily: 'Cairo',
                                 ),
@@ -407,7 +125,358 @@ class OrderCard extends StatelessWidget {
                             ],
                           ),
                         ),
+                        _OrderStatusBadge(
+                          label: statusLabel,
+                          icon: statusIcon,
+                          color: statusColor,
+                          isDark: isDark,
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    // 2. Product Items Preview (if present)
+                    if (firstItemTitle != null) ...[
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? Colors.white.withValues(alpha: 0.04)
+                              : const Color(0xFFF9F5F8),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: isDark
+                                ? Colors.white.withValues(alpha: 0.06)
+                                : BrandColors.burgundy.withValues(alpha: 0.05),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.inventory_2_outlined,
+                              size: 15,
+                              color: isDark
+                                  ? BrandColors.gold
+                                  : BrandColors.burgundy,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                itemsCount > 1
+                                    ? '$firstItemTitle + ${itemsCount - 1} منتجات أخرى'
+                                    : firstItemTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: isDark
+                                      ? Colors.white70
+                                      : const Color(0xFF4A3442),
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
+                                  fontFamily: 'Cairo',
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
+                      const SizedBox(height: 10),
+                    ],
+
+                    if (order.effectiveReceiptStatus == 'rejected' ||
+                        order.effectiveReceiptStatus == 'awaiting_upload' ||
+                        order.effectiveReceiptStatus == 'pending_review') ...[
+                      Builder(
+                        builder: (context) {
+                          final isRejected =
+                              order.effectiveReceiptStatus == 'rejected';
+                          final isPendingReview =
+                              order.effectiveReceiptStatus == 'pending_review';
+                          final accentColor = isRejected
+                              ? const Color(0xFFDC2626)
+                              : const Color(0xFFD97706);
+                          final hasReason =
+                              isRejected &&
+                              (order.effectiveReceiptRejectionReason
+                                      ?.trim()
+                                      .isNotEmpty ??
+                                  false);
+
+                          return Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: accentColor.withValues(
+                                alpha: isDark ? 0.16 : 0.08,
+                              ),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: accentColor.withValues(alpha: 0.24),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  isRejected
+                                      ? Icons.error_outline_rounded
+                                      : Icons.receipt_long_outlined,
+                                  size: 14,
+                                  color: accentColor,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  isRejected
+                                      ? Tk.ordersReceiptRejectedTitle.tr
+                                      : isPendingReview
+                                      ? 'الإيصال قيد المراجعة'
+                                      : Tk.ordersReceiptAwaitingTitle.tr,
+                                  style: TextStyle(
+                                    color: accentColor,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 11,
+                                    fontFamily: 'Cairo',
+                                  ),
+                                ),
+                                if (hasReason) ...[
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 5,
+                                    ),
+                                    child: Text(
+                                      '•',
+                                      style: TextStyle(
+                                        color: accentColor.withValues(
+                                          alpha: 0.7,
+                                        ),
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: Text(
+                                      Tk.ordersReceiptRejectionReason.trParams({
+                                        'reason': order
+                                            .effectiveReceiptRejectionReason!,
+                                      }),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: context.mutedForeground,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        fontFamily: 'Cairo',
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                    // 3. Address Info (if available)
+                    if ((address ?? '').trim().isNotEmpty) ...[
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.location_on_outlined,
+                            size: 15,
+                            color: isDark
+                                ? BrandColors.gold.withValues(alpha: 0.7)
+                                : BrandColors.burgundy.withValues(alpha: 0.6),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              address!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: isDark
+                                    ? Colors.white60
+                                    : const Color(0xFF6E5664),
+                                fontWeight: FontWeight.w600,
+                                fontSize: 11.5,
+                                fontFamily: 'Cairo',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                  ],
+                ),
+
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Divider line
+                    Divider(
+                      height: 1,
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.08)
+                          : BrandColors.burgundy.withValues(alpha: 0.06),
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    // 4. Bottom Row: Total & Action Buttons
+                    SizedBox(
+                      width: double.infinity,
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          // Total Amount in Yemeni Rial
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'الإجمالي',
+                                style: TextStyle(
+                                  color: isDark
+                                      ? Colors.white54
+                                      : const Color(0xFF8A7682),
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  fontFamily: 'Cairo',
+                                ),
+                              ),
+                              Text(
+                                AppMoneyUtils.riyal(total),
+                                style: TextStyle(
+                                  color: isDark
+                                      ? BrandColors.gold
+                                      : BrandColors.burgundy,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 15,
+                                  fontFamily: 'Cairo',
+                                ),
+                              ),
+                            ],
+                          ),
+
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              // Action: Details Button
+                              InkWell(
+                                onTap: onTap,
+                                borderRadius: BorderRadius.circular(10),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 11,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isDark
+                                        ? Colors.white.withValues(alpha: 0.06)
+                                        : const Color(0xFFF3EDF1),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Text(
+                                    Tk.ordersDetailsTitle.tr,
+                                    style: TextStyle(
+                                      color: isDark
+                                          ? Colors.white
+                                          : const Color(0xFF26141E),
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 11.5,
+                                      fontFamily: 'Cairo',
+                                    ),
+                                  ),
+                                ),
+                              ),
+
+                              if (!const {
+                                'delivered',
+                                'cancelled',
+                                'canceled',
+                                'returned',
+                              }.contains(status.trim().toLowerCase())) ...[
+                                const SizedBox(width: 8),
+                                InkWell(
+                                  onTap: () => AppNav.toNamed(
+                                    AppRoutes.orderTracking,
+                                    arguments: order,
+                                  ),
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 6,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        colors: isDark
+                                            ? [
+                                                const Color(0xFFFAAD01),
+                                                const Color(0xFFE59C00),
+                                              ]
+                                            : [
+                                                const Color(0xFF8E0542),
+                                                const Color(0xFF6E0131),
+                                              ],
+                                      ),
+                                      borderRadius: BorderRadius.circular(10),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color:
+                                              (isDark
+                                                      ? const Color(0xFFFAAD01)
+                                                      : const Color(0xFF6E0131))
+                                                  .withValues(alpha: 0.30),
+                                          blurRadius: 6,
+                                          offset: const Offset(0, 2),
+                                        ),
+                                      ],
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.local_shipping_outlined,
+                                          size: 14,
+                                          color: isDark
+                                              ? const Color(0xFF1E0A17)
+                                              : Colors.white,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          'تتبع الطلب',
+                                          style: TextStyle(
+                                            color: isDark
+                                                ? const Color(0xFF1E0A17)
+                                                : Colors.white,
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 11.5,
+                                            fontFamily: 'Cairo',
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ],

@@ -116,55 +116,60 @@ class _CollectionsListViewState extends ConsumerState<CollectionsListView> {
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOutCubic,
             child: searchVisible
-                ? Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-                    child: TextField(
-                      controller: _searchController,
-                      onChanged: notifier.updateSearch,
-                      textInputAction: TextInputAction.search,
-                      autofocus: _showSearch && state.search.isEmpty,
-                      decoration: InputDecoration(
-                        hintText: Tk.collectionsSearchHint.tr,
-                        prefixIcon: Icon(
-                          Icons.search_rounded,
-                          color: context.primary,
-                        ),
-                        suffixIcon: state.search.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(Icons.close_rounded),
-                                onPressed: () {
-                                  _searchController.clear();
-                                  notifier.updateSearch('');
-                                },
-                              )
-                            : null,
-                        filled: true,
-                        fillColor: context.card,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 12,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide(
-                            color: context.isDark
-                                ? BrandColors.gold.withValues(alpha: 0.28)
-                                : context.border,
-                          ),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide(
-                            color: context.isDark
-                                ? BrandColors.gold.withValues(alpha: 0.28)
-                                : context.border,
-                          ),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide(
-                            color: context.primary,
-                            width: 1.4,
+                ? Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1160),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+                        child: TextField(
+                          controller: _searchController,
+                          onChanged: notifier.updateSearch,
+                          textInputAction: TextInputAction.search,
+                          autofocus: _showSearch && state.search.isEmpty,
+                          decoration: InputDecoration(
+                            hintText: Tk.collectionsSearchHint.tr,
+                            prefixIcon: Icon(
+                              Icons.search_rounded,
+                              color: context.primary,
+                            ),
+                            suffixIcon: state.search.isNotEmpty
+                                ? IconButton(
+                                    icon: const Icon(Icons.close_rounded),
+                                    onPressed: () {
+                                      _searchController.clear();
+                                      notifier.updateSearch('');
+                                    },
+                                  )
+                                : null,
+                            filled: true,
+                            fillColor: context.card,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 12,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: BorderSide(
+                                color: context.isDark
+                                    ? BrandColors.gold.withValues(alpha: 0.28)
+                                    : context.border,
+                              ),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: BorderSide(
+                                color: context.isDark
+                                    ? BrandColors.gold.withValues(alpha: 0.28)
+                                    : context.border,
+                              ),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: BorderSide(
+                                color: context.primary,
+                                width: 1.4,
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -206,7 +211,18 @@ class _CollectionsListViewState extends ConsumerState<CollectionsListView> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isCompact = AppBreakpoints.isCompact(constraints.maxWidth);
+        final maxW = constraints.maxWidth;
+        final isCompact = AppBreakpoints.isCompact(maxW);
+        final isWide = maxW >= 760;
+        final wideColumns = maxW >= 1080 ? 4 : 3;
+        final padH = maxW >= 900
+            ? 28.0
+            : maxW >= 600
+            ? 22.0
+            : 16.0;
+
+        final leadItem = state.items.first;
+        final restItems = state.items.skip(1).toList(growable: false);
 
         return RefreshIndicator(
           color: context.primary,
@@ -214,41 +230,84 @@ class _CollectionsListViewState extends ConsumerState<CollectionsListView> {
           onRefresh: () => notifier.loadInitial(isRefresh: true),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 920),
+              constraints: const BoxConstraints(maxWidth: 1160),
               child: CustomScrollView(
                 controller: _scrollController,
                 physics: const AlwaysScrollableScrollPhysics(
                   parent: BouncingScrollPhysics(),
                 ),
                 slivers: [
-                  const SliverToBoxAdapter(child: _EditorialIntroHeader()),
                   SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                    sliver: SliverList.separated(
-                      itemCount: rows.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 14),
-                      itemBuilder: (context, index) {
-                        final row = rows[index];
-                        return switch (row) {
-                          _LeadCoverRow(:final item, :final isFirst) =>
-                            _LeadEditorialCoverCard(
-                              item: item,
-                              isCompact: isCompact,
-                              heroTag: isFirst
-                                  ? 'collection-hero-${item.slug}'
-                                  : null,
-                              onTap: () => _openCollection(item),
-                            ),
-                          _SquarePairRow(:final first, :final second) =>
-                            _SquareEditorialPair(
-                              first: first,
-                              second: second,
-                              onTap: _openCollection,
-                            ),
-                        };
-                      },
+                    padding: EdgeInsets.symmetric(horizontal: padH - 16),
+                    sliver: const SliverToBoxAdapter(
+                      child: _EditorialIntroHeader(),
                     ),
                   ),
+                  if (isWide) ...[
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(padH, 4, padH, 16),
+                      sliver: SliverToBoxAdapter(
+                        child: _LeadEditorialCoverCard(
+                          item: leadItem,
+                          isCompact: false,
+                          heroTag: 'collection-hero-${leadItem.slug}',
+                          onTap: () => _openCollection(leadItem),
+                        ),
+                      ),
+                    ),
+                    if (restItems.isNotEmpty)
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(padH, 0, padH, 16),
+                        sliver: SliverGrid(
+                          key: const ValueKey('collections_wide_grid'),
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: wideColumns,
+                                mainAxisSpacing: 16,
+                                crossAxisSpacing: 16,
+                                childAspectRatio: 0.94,
+                              ),
+                          delegate: SliverChildBuilderDelegate((
+                            context,
+                            index,
+                          ) {
+                            final item = restItems[index];
+                            return _SquareEditorialTile(
+                              item: item,
+                              aspectRatio: 0.94,
+                              onTap: () => _openCollection(item),
+                            );
+                          }, childCount: restItems.length),
+                        ),
+                      ),
+                  ] else
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(padH, 4, padH, 16),
+                      sliver: SliverList.separated(
+                        itemCount: rows.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 14),
+                        itemBuilder: (context, index) {
+                          final row = rows[index];
+                          return switch (row) {
+                            _LeadCoverRow(:final item, :final isFirst) =>
+                              _LeadEditorialCoverCard(
+                                item: item,
+                                isCompact: isCompact,
+                                heroTag: isFirst
+                                    ? 'collection-hero-${item.slug}'
+                                    : null,
+                                onTap: () => _openCollection(item),
+                              ),
+                            _SquarePairRow(:final first, :final second) =>
+                              _SquareEditorialPair(
+                                first: first,
+                                second: second,
+                                onTap: _openCollection,
+                              ),
+                          };
+                        },
+                      ),
+                    ),
                   if (state.isLoadingMore)
                     SliverToBoxAdapter(
                       child: Padding(
@@ -585,8 +644,13 @@ class _SquareEditorialPair extends StatelessWidget {
 class _SquareEditorialTile extends StatelessWidget {
   final ProductCollectionItem item;
   final VoidCallback onTap;
+  final double aspectRatio;
 
-  const _SquareEditorialTile({required this.item, required this.onTap});
+  const _SquareEditorialTile({
+    required this.item,
+    required this.onTap,
+    this.aspectRatio = 0.84,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -625,7 +689,7 @@ class _SquareEditorialTile extends StatelessWidget {
             child: ClipRRect(
               borderRadius: BorderRadius.circular(19),
               child: AspectRatio(
-                aspectRatio: 0.84,
+                aspectRatio: aspectRatio,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [

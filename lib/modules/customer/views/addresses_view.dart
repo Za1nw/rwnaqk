@@ -53,11 +53,17 @@ class _AddressesScreenState extends ConsumerState<AddressesScreen> {
         try {
           await ref.read(addressesProvider.notifier).addAddress(newAddress);
           if (mounted) {
-            AppToast.success('تمت إضافة العنوان بنجاح', title: 'عناوين التوصيل');
+            AppToast.success(
+              'تمت إضافة العنوان بنجاح',
+              title: 'عناوين التوصيل',
+            );
           }
           return true;
         } catch (e) {
-          AppToast.error('فشل حفظ العنوان على الخادم: $e', title: 'عناوين التوصيل');
+          AppToast.error(
+            'فشل حفظ العنوان على الخادم: $e',
+            title: 'عناوين التوصيل',
+          );
           return false;
         }
       },
@@ -70,13 +76,21 @@ class _AddressesScreenState extends ConsumerState<AddressesScreen> {
       initialAddress: item,
       onSave: (updatedAddress) async {
         try {
-          await ref.read(addressesProvider.notifier).updateAddress(updatedAddress);
+          await ref
+              .read(addressesProvider.notifier)
+              .updateAddress(updatedAddress);
           if (mounted) {
-            AppToast.success('تم تحديث بيانات العنوان بنجاح', title: 'عناوين التوصيل');
+            AppToast.success(
+              'تم تحديث بيانات العنوان بنجاح',
+              title: 'عناوين التوصيل',
+            );
           }
           return true;
         } catch (e) {
-          AppToast.error('فشل تحديث العنوان على الخادم: $e', title: 'عناوين التوصيل');
+          AppToast.error(
+            'فشل تحديث العنوان على الخادم: $e',
+            title: 'عناوين التوصيل',
+          );
           return false;
         }
       },
@@ -91,7 +105,10 @@ class _AddressesScreenState extends ConsumerState<AddressesScreen> {
         title: 'العنوان الافتراضي',
       );
     } catch (_) {
-      AppToast.error('تعذر تعيين العنوان الافتراضي', title: 'العنوان الافتراضي');
+      AppToast.error(
+        'تعذر تعيين العنوان الافتراضي',
+        title: 'العنوان الافتراضي',
+      );
     }
   }
 
@@ -122,9 +139,7 @@ class _AddressesScreenState extends ConsumerState<AddressesScreen> {
       return const Center(child: CircularProgressIndicator());
     }
     if (state.errorMessage != null && addresses.isEmpty) {
-      return _AddressLoadFailure(
-        onRetry: () => unawaited(_loadAddresses()),
-      );
+      return _AddressLoadFailure(onRetry: () => unawaited(_loadAddresses()));
     }
     if (addresses.isEmpty) {
       return AddressEmptyState(onAdd: () => _openAdd(context));
@@ -141,19 +156,70 @@ class _AddressesScreenState extends ConsumerState<AddressesScreen> {
             ),
           ),
         Expanded(
-          child: ListView.builder(
-            physics: const AlwaysScrollableScrollPhysics(
-              parent: BouncingScrollPhysics(),
-            ),
-            padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 16, 100),
-            itemCount: addresses.length,
-            itemBuilder: (context, index) {
-              final item = addresses[index];
-              return AddressCard(
-                address: item,
-                onSetDefault: () => _setDefault(item.id),
-                onEdit: () => _openEdit(context, item),
-                onDelete: () => _confirmDelete(item),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final w = constraints.maxWidth;
+              final hPad = w >= 900 ? 28.0 : (w >= 520 ? 22.0 : 16.0);
+              final cols = w >= 760 ? 2 : 1;
+
+              if (cols == 1) {
+                return ListView.builder(
+                  physics: const AlwaysScrollableScrollPhysics(
+                    parent: BouncingScrollPhysics(),
+                  ),
+                  padding: EdgeInsetsDirectional.fromSTEB(hPad, 6, hPad, 100),
+                  itemCount: addresses.length,
+                  itemBuilder: (context, index) {
+                    final item = addresses[index];
+                    return AddressCard(
+                      address: item,
+                      onSetDefault: () => _setDefault(item.id),
+                      onEdit: () => _openEdit(context, item),
+                      onDelete: () => _confirmDelete(item),
+                    );
+                  },
+                );
+              }
+
+              return ListView.separated(
+                key: const ValueKey('addresses_wide_rows'),
+                physics: const AlwaysScrollableScrollPhysics(
+                  parent: BouncingScrollPhysics(),
+                ),
+                padding: EdgeInsetsDirectional.fromSTEB(hPad, 6, hPad, 100),
+                itemCount: (addresses.length / cols).ceil(),
+                separatorBuilder: (_, _) => const SizedBox(height: 12),
+                itemBuilder: (context, rowIndex) {
+                  final start = rowIndex * cols;
+                  return IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: List.generate(cols, (colIndex) {
+                        final itemIndex = start + colIndex;
+                        return Expanded(
+                          child: Padding(
+                            padding: EdgeInsetsDirectional.only(
+                              end: colIndex == cols - 1 ? 0 : 14,
+                            ),
+                            child: itemIndex < addresses.length
+                                ? AddressCard(
+                                    address: addresses[itemIndex],
+                                    onSetDefault: () =>
+                                        _setDefault(addresses[itemIndex].id),
+                                    onEdit: () => _openEdit(
+                                      context,
+                                      addresses[itemIndex],
+                                    ),
+                                    onDelete: () =>
+                                        _confirmDelete(addresses[itemIndex]),
+                                  )
+                                : const SizedBox.shrink(),
+                          ),
+                        );
+                      }),
+                    ),
+                  );
+                },
               );
             },
           ),
@@ -170,59 +236,65 @@ class _AddressesScreenState extends ConsumerState<AddressesScreen> {
     return Scaffold(
       backgroundColor: context.background,
       body: SafeArea(
-        child: Column(
-          children: [
-            // ترويسة الصفحة مع زر الرجوع وزر إضافة عنوان جديد
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              child: Row(
-                children: [
-                  _TopCircleButton(
-                    icon: Icons.arrow_back_rounded,
-                    tooltip: 'الرجوع',
-                    onTap: AppNav.back,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1120),
+            child: Column(
+              children: [
+                // ترويسة الصفحة مع زر الرجوع وزر إضافة عنوان جديد
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          Tk.addressesShippingAddress.tr,
-                          style: AppTextTheme.cairo(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w900,
-                            color: isDark
-                                ? Colors.white
-                                : AppColors.textPrimaryLight,
-                          ),
+                  child: Row(
+                    children: [
+                      _TopCircleButton(
+                        icon: Icons.arrow_back_rounded,
+                        tooltip: 'الرجوع',
+                        onTap: AppNav.back,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              Tk.addressesShippingAddress.tr,
+                              style: AppTextTheme.cairo(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w900,
+                                color: isDark
+                                    ? Colors.white
+                                    : AppColors.textPrimaryLight,
+                              ),
+                            ),
+                            Text(
+                              'إدارة مواقع استلام طلباتك وشحناتك',
+                              style: AppTextTheme.cairo(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: isDark
+                                    ? AppColors.textSecondaryDark
+                                    : AppColors.textSecondaryLight,
+                              ),
+                            ),
+                          ],
                         ),
-                        Text(
-                          'إدارة مواقع استلام طلباتك وشحناتك',
-                          style: AppTextTheme.cairo(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: isDark
-                                ? AppColors.textSecondaryDark
-                                : AppColors.textSecondaryLight,
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                      _TopCircleButton(
+                        icon: Icons.add_location_alt_rounded,
+                        tooltip: 'إضافة عنوان',
+                        onTap: () => _openAdd(context),
+                      ),
+                    ],
                   ),
-                  _TopCircleButton(
-                    icon: Icons.add_location_alt_rounded,
-                    tooltip: 'إضافة عنوان',
-                    onTap: () => _openAdd(context),
-                  ),
-                ],
-              ),
-            ),
+                ),
 
-            Expanded(
-              child: _buildAddressContent(context, addressesState),
+                Expanded(child: _buildAddressContent(context, addressesState)),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

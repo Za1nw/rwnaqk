@@ -33,50 +33,59 @@ class ProfileScreen extends ConsumerWidget {
         child: Column(
           children: [
             // 1. ترويسة الصفحة الراقية مع زر الرجوع وتعديل الملف
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              child: Row(
-                children: [
-                  _TopCircleButton(
-                    icon: Icons.arrow_back_rounded,
-                    tooltip: 'الرجوع',
-                    onTap: () => AppNav.back(),
+            Center(
+              heightFactor: 1.0,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 860),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          Tk.settingsProfile.tr, // 'الملف الشخصي'
-                          style: AppTextTheme.cairo(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w900,
-                            color: isDark
-                                ? Colors.white
-                                : AppColors.textPrimaryLight,
-                          ),
+                  child: Row(
+                    children: [
+                      _TopCircleButton(
+                        icon: Icons.arrow_back_rounded,
+                        tooltip: 'الرجوع',
+                        onTap: () => AppNav.back(),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              Tk.settingsProfile.tr, // 'الملف الشخصي'
+                              style: AppTextTheme.cairo(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w900,
+                                color: isDark
+                                    ? Colors.white
+                                    : AppColors.textPrimaryLight,
+                              ),
+                            ),
+                            Text(
+                              'إدارة معلوماتك الشخصية وتفاصيل حسابك',
+                              style: AppTextTheme.cairo(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: isDark
+                                    ? AppColors.textSecondaryDark
+                                    : AppColors.textSecondaryLight,
+                              ),
+                            ),
+                          ],
                         ),
-                        Text(
-                          'إدارة معلوماتك الشخصية وتفاصيل حسابك',
-                          style: AppTextTheme.cairo(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: isDark
-                                ? AppColors.textSecondaryDark
-                                : AppColors.textSecondaryLight,
-                          ),
+                      ),
+                      if (isAuthenticated)
+                        _TopCircleButton(
+                          icon: Icons.edit_note_rounded,
+                          tooltip: Tk.profileEditTitle.tr,
+                          onTap: () => AppNav.toNamed(AppRoutes.editProfile),
                         ),
-                      ],
-                    ),
+                    ],
                   ),
-                  if (isAuthenticated)
-                    _TopCircleButton(
-                      icon: Icons.edit_note_rounded,
-                      tooltip: Tk.profileEditTitle.tr,
-                      onTap: () => AppNav.toNamed(AppRoutes.editProfile),
-                    ),
-                ],
+                ),
               ),
             ),
 
@@ -124,58 +133,68 @@ class ProfileScreen extends ConsumerWidget {
                               16,
                               90,
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                // بطاقة المستخدم والاسم
-                                SettingsUserHeader(
-                                  name: data.name,
-                                  phone: data.phone,
-                                  avatarPath: '',
-                                  avatarUrl: data.avatarUrl,
-                                  onTap: () {},
-                                  onEdit: () =>
-                                      AppNav.toNamed(AppRoutes.editProfile),
+                            child: Center(
+                              heightFactor: 1.0,
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 860,
                                 ),
-                                const SizedBox(height: 14),
-
-                                // شريط المؤشرات التفاعلي (الطلبات، العناوين، المفضلة)
-                                ProfileStatsStrip(items: data.stats),
-                                const SizedBox(height: 20),
-
-                                // عنوان قسم البيانات الشخصية
-                                Row(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Container(
-                                      width: 3.5,
-                                      height: 15,
-                                      decoration: BoxDecoration(
-                                        color: isDark
-                                            ? BrandColors.gold
-                                            : BrandColors.burgundy,
-                                        borderRadius: BorderRadius.circular(2),
-                                      ),
+                                    // بطاقة المستخدم والاسم
+                                    SettingsUserHeader(
+                                      name: data.name,
+                                      phone: data.phone,
+                                      avatarPath: '',
+                                      avatarUrl: data.avatarUrl,
+                                      onTap: () {},
+                                      onEdit: () =>
+                                          AppNav.toNamed(AppRoutes.editProfile),
                                     ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      Tk.profileViewPersonalInfo.tr,
-                                      style: AppTextTheme.cairo(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w900,
-                                        color: isDark
-                                            ? Colors.white
-                                            : AppColors.textPrimaryLight,
-                                      ),
+                                    const SizedBox(height: 14),
+
+                                    // شريط المؤشرات التفاعلي (الطلبات، العناوين، المفضلة)
+                                    ProfileStatsStrip(items: data.stats),
+                                    const SizedBox(height: 20),
+
+                                    // عنوان قسم البيانات الشخصية
+                                    Row(
+                                      children: [
+                                        Container(
+                                          width: 3.5,
+                                          height: 15,
+                                          decoration: BoxDecoration(
+                                            color: isDark
+                                                ? BrandColors.gold
+                                                : BrandColors.burgundy,
+                                            borderRadius: BorderRadius.circular(
+                                              2,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          Tk.profileViewPersonalInfo.tr,
+                                          style: AppTextTheme.cairo(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w900,
+                                            color: isDark
+                                                ? Colors.white
+                                                : AppColors.textPrimaryLight,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 12),
+
+                                    // قائمة البيانات الشخصية بطريقة ديناميكية آمنة
+                                    ...data.infoItems.map(
+                                      (item) => ProfileInfoTile(item: item),
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 12),
-
-                                // قائمة البيانات الشخصية بطريقة ديناميكية آمنة
-                                ...data.infoItems.map(
-                                  (item) => ProfileInfoTile(item: item),
-                                ),
-                              ],
+                              ),
                             ),
                           )),
             ),

@@ -26,6 +26,7 @@ class _ListingBannersSliderState extends State<ListingBannersSlider>
     with WidgetsBindingObserver, BannerAutoPlayMixin {
   PageController? _controller;
   int _currentIndex = 0;
+  double _lastViewportFraction = 1.0;
 
   bool get _hasMultiple => widget.banners.length > 1;
 
@@ -44,15 +45,16 @@ class _ListingBannersSliderState extends State<ListingBannersSlider>
   @override
   void initState() {
     super.initState();
-    _initController();
+    _initController(viewportFraction: _hasMultiple ? 0.92 : 1.0);
     restartAutoPlay();
   }
 
-  void _initController() {
+  void _initController({required double viewportFraction}) {
     _controller?.dispose();
+    _lastViewportFraction = viewportFraction;
     _controller = PageController(
-      initialPage: 0,
-      viewportFraction: _hasMultiple ? 0.92 : 1.0,
+      initialPage: _currentIndex.clamp(0, widget.banners.length - 1),
+      viewportFraction: viewportFraction,
     );
   }
 
@@ -62,7 +64,7 @@ class _ListingBannersSliderState extends State<ListingBannersSlider>
     final oldMultiple = oldWidget.banners.length > 1;
     if (oldMultiple != _hasMultiple) {
       _currentIndex = 0;
-      _initController();
+      _initController(viewportFraction: _lastViewportFraction);
     } else if (_currentIndex >= widget.banners.length) {
       _currentIndex = 0;
     }
@@ -84,67 +86,87 @@ class _ListingBannersSliderState extends State<ListingBannersSlider>
       return const SizedBox.shrink();
     }
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          height: 148,
-          child: NotificationListener<ScrollNotification>(
-            onNotification: handleBannerScrollNotification,
-            child: PageView.builder(
-              controller: _controller,
-              itemCount: widget.banners.length,
-              padEnds: false,
-              physics: _hasMultiple
-                  ? const BouncingScrollPhysics()
-                  : const NeverScrollableScrollPhysics(),
-              onPageChanged: (index) {
-                if (mounted) {
-                  setState(() => _currentIndex = index);
-                }
-                restartAutoPlay();
-              },
-              itemBuilder: (context, index) {
-                return Padding(
-                  padding: EdgeInsetsDirectional.only(
-                    start: index == 0 ? 16 : 6,
-                    end: index == widget.banners.length - 1 ? 16 : 4,
-                  ),
-                  child: _WideVisualBannerCard(banner: widget.banners[index]),
-                );
-              },
-            ),
-          ),
-        ),
-        if (_hasMultiple) ...[
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: List.generate(widget.banners.length, (index) {
-              final active = index == _currentIndex;
-              return AnimatedContainer(
-                duration: const Duration(milliseconds: 240),
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                height: 5,
-                width: active ? 18 : 5,
-                decoration: BoxDecoration(
-                  color: active
-                      ? context.primary
-                      : context.mutedForeground.withValues(alpha: 0.28),
-                  borderRadius: BorderRadius.circular(99),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= 720;
+        final targetFraction = isWide
+            ? (_hasMultiple ? 0.49 : 0.78)
+            : (_hasMultiple ? 0.92 : 1.0);
+
+        if ((_lastViewportFraction - targetFraction).abs() > 0.01) {
+          _initController(viewportFraction: targetFraction);
+        }
+
+        final bannerHeight = isWide ? 192.0 : 148.0;
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              height: bannerHeight,
+              child: NotificationListener<ScrollNotification>(
+                onNotification: handleBannerScrollNotification,
+                child: PageView.builder(
+                  controller: _controller,
+                  itemCount: widget.banners.length,
+                  padEnds: false,
+                  physics: _hasMultiple
+                      ? const BouncingScrollPhysics()
+                      : const NeverScrollableScrollPhysics(),
+                  onPageChanged: (index) {
+                    if (mounted) {
+                      setState(() => _currentIndex = index);
+                    }
+                    restartAutoPlay();
+                  },
+                  itemBuilder: (context, index) {
+                    return Padding(
+                      padding: EdgeInsetsDirectional.only(
+                        start: index == 0 ? 16 : 6,
+                        end: index == widget.banners.length - 1 ? 16 : 6,
+                      ),
+                      child: _WideVisualBannerCard(
+                        banner: widget.banners[index],
+                        isWide: isWide,
+                      ),
+                    );
+                  },
                 ),
-              );
-            }),
-          ),
-        ],
-      ],
+              ),
+            ),
+            if (_hasMultiple) ...[
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: List.generate(widget.banners.length, (index) {
+                  final active = index == _currentIndex;
+                  return AnimatedContainer(
+                    duration: const Duration(milliseconds: 240),
+                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    height: 5,
+                    width: active ? 18 : 5,
+                    decoration: BoxDecoration(
+                      color: active
+                          ? context.primary
+                          : context.mutedForeground.withValues(alpha: 0.28),
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                  );
+                }),
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 }
 
 class _WideVisualBannerCard extends StatelessWidget {
   final HomeBannerItem banner;
-  const _WideVisualBannerCard({required this.banner});
+  final bool isWide;
+
+  const _WideVisualBannerCard({required this.banner, this.isWide = false});
 
   @override
   Widget build(BuildContext context) {
@@ -197,8 +219,8 @@ class _WideVisualBannerCard extends StatelessWidget {
                       begin: AlignmentDirectional.centerStart,
                       end: AlignmentDirectional.centerEnd,
                       colors: [
-                        Colors.black.withValues(alpha: 0.72),
-                        Colors.black.withValues(alpha: 0.38),
+                        Colors.black.withValues(alpha: isWide ? 0.56 : 0.68),
+                        Colors.black.withValues(alpha: isWide ? 0.22 : 0.34),
                         Colors.transparent,
                       ],
                       stops: const [0.0, 0.58, 1.0],
@@ -240,14 +262,16 @@ class _WideVisualBannerCard extends StatelessWidget {
                         children: [
                           if (title.isNotEmpty)
                             ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 230),
+                              constraints: BoxConstraints(
+                                maxWidth: isWide ? 310 : 230,
+                              ),
                               child: Text(
                                 title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   color: Colors.white,
-                                  fontSize: 15.5,
+                                  fontSize: isWide ? 17 : 15.5,
                                   height: 1.2,
                                   fontWeight: FontWeight.w900,
                                 ),
@@ -256,14 +280,16 @@ class _WideVisualBannerCard extends StatelessWidget {
                           if (subtitle.isNotEmpty) ...[
                             const SizedBox(height: 3),
                             ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 220),
+                              constraints: BoxConstraints(
+                                maxWidth: isWide ? 300 : 220,
+                              ),
                               child: Text(
                                 subtitle,
-                                maxLines: 1,
+                                maxLines: isWide ? 2 : 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   color: Colors.white.withValues(alpha: 0.88),
-                                  fontSize: 11.5,
+                                  fontSize: isWide ? 12 : 11.5,
                                   fontWeight: FontWeight.w500,
                                 ),
                               ),

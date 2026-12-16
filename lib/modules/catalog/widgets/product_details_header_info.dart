@@ -120,9 +120,10 @@ class _ProductDetailsHeaderInfoState extends State<ProductDetailsHeaderInfo> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 10,
+                    runSpacing: 6,
                     children: [
                       Text(
                         widget.priceText,
@@ -134,7 +135,6 @@ class _ProductDetailsHeaderInfoState extends State<ProductDetailsHeaderInfo> {
                         ),
                       ),
                       if (hasDiscount) ...[
-                        const SizedBox(width: 10),
                         Text(
                           widget.oldPriceText!,
                           style: TextStyle(
@@ -145,7 +145,6 @@ class _ProductDetailsHeaderInfoState extends State<ProductDetailsHeaderInfo> {
                             decorationThickness: 1.8,
                           ),
                         ),
-                        const SizedBox(width: 8),
                         _DiscountBadge(text: widget.discountText!),
                       ],
                     ],

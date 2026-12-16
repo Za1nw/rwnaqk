@@ -7,6 +7,7 @@ import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
 import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/modules/support/controllers/support_contact_actions.dart';
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
+import 'package:rwnaqk_frontend/core/utils/app_breakpoints.dart';
 import 'package:rwnaqk_frontend/core/utils/app_order_utils.dart';
 import 'package:rwnaqk_frontend/core/widgets/common/app_error_state.dart';
 import 'package:rwnaqk_frontend/core/widgets/feedback/app_toast.dart';
@@ -196,46 +197,16 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
     return Scaffold(
       backgroundColor: context.background,
       body: SafeArea(
-        child: ListView(
-          physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsetsDirectional.fromSTEB(18, 12, 18, 30),
-          children: [
-            // 1. Prestigious Top Bar (Back + Title + Order ID + Status Pill)
-            OrderTrackingHeader(orderId: order.id, status: order.status),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final w = constraints.maxWidth;
+            final hPadding = w >= AppBreakpoints.large
+                ? 28.0
+                : (w >= AppBreakpoints.compact ? 22.0 : 18.0);
+            final isWide = w >= 820;
 
-            const SizedBox(height: 14),
-
-            if (details == null && (_isLoadingDetails || _loadError == null))
-              const OrderTrackingSkeleton()
-            else if (details == null)
-              Padding(
-                padding: const EdgeInsets.only(top: 24),
-                child: AppErrorState(
-                  title: 'تعذر تحميل بيانات تتبع الطلب',
-                  subtitle: _loadError,
-                  buttonText: 'إعادة المحاولة',
-                  expanded: false,
-                  onRetry: () => _fetchOrderDetails(order),
-                ),
-              )
-            else ...[
-              if (details.isReceiptRejected ||
-                  details.isAwaitingReceiptUpload) ...[
-                OrderReceiptActionCard(
-                  details: details,
-                  isBusy: _isCancelling,
-                  onReupload: () =>
-                      OrderReceiptUploadSheet.show(context, order),
-                ),
-                const SizedBox(height: 14),
-              ],
-              // 2. Horizontal 4-Stage Connected Milestones Bar
-              OrderTrackingHorizontalProgress(status: order.status),
-
-              const SizedBox(height: 14),
-
-              // 3. Real Logistic / Status Info Card (بدون أي بيانات مندوب وهمية)
-              Container(
+            Widget buildLogisticCard() {
+              return Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: context.card,
@@ -299,12 +270,11 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                     ),
                   ],
                 ),
-              ),
+              );
+            }
 
-              const SizedBox(height: 14),
-
-              // 4. Order Information & Destination Summary Card
-              OrderTrackingSummaryCard(
+            Widget buildSummaryCard() {
+              return OrderTrackingSummaryCard(
                 id: order.id,
                 status: order.status,
                 createdAt: order.createdAt,
@@ -313,70 +283,73 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                 addressLine: order.addressLine,
                 deliveryName: order.deliveryName,
                 deliveryPhone: order.deliveryPhone,
-              ),
+              );
+            }
 
-              const SizedBox(height: 18),
-
-              // 5. Timeline Heading
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 4,
-                      height: 16,
-                      decoration: BoxDecoration(
-                        color: context.isDark
-                            ? BrandColors.gold
-                            : BrandColors.burgundy,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
+            Widget buildTimelineSection() {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 4,
+                          height: 16,
+                          decoration: BoxDecoration(
+                            color: context.isDark
+                                ? BrandColors.gold
+                                : BrandColors.burgundy,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          Tk.ordersTrackingStatus.tr,
+                          style: TextStyle(
+                            color: context.foreground,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 14.5,
+                            fontFamily: 'Cairo',
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      Tk.ordersTrackingStatus.tr,
-                      style: TextStyle(
-                        color: context.foreground,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 14.5,
-                        fontFamily: 'Cairo',
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 10),
-
-              // 6. Chronological Checkpoints Timeline
-              Container(
-                decoration: BoxDecoration(
-                  color: context.card,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: context.border.withValues(
-                      alpha: context.isDark ? 0.35 : 0.45,
-                    ),
-                    width: 1.0,
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: context.shadow.withValues(
-                        alpha: context.isDark ? 0.16 : 0.04,
+                  const SizedBox(height: 10),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: context.card,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: context.border.withValues(
+                          alpha: context.isDark ? 0.35 : 0.45,
+                        ),
+                        width: 1.0,
                       ),
-                      blurRadius: 14,
-                      offset: const Offset(0, 4),
+                      boxShadow: [
+                        BoxShadow(
+                          color: context.shadow.withValues(
+                            alpha: context.isDark ? 0.16 : 0.04,
+                          ),
+                          blurRadius: 14,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-                padding: const EdgeInsets.all(16),
-                child: OrderTimeline(steps: steps, currentStatus: order.status),
-              ),
+                    padding: const EdgeInsets.all(16),
+                    child: OrderTimeline(
+                      steps: steps,
+                      currentStatus: order.status,
+                    ),
+                  ),
+                ],
+              );
+            }
 
-              const SizedBox(height: 20),
-
-              // 7. Order Tracking Actions (Cancel, Reorder, Help, Share, Invoice)
-              OrderTrackingActions(
+            Widget buildActions() {
+              return OrderTrackingActions(
                 canCancel:
                     AppOrderUtils.canCancel(order.status) && !_isCancelling,
                 canReorder: AppOrderUtils.canReorder(order.status),
@@ -396,9 +369,95 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
                 onReview: () {
                   AppNav.toNamed(AppRoutes.orderDetails, arguments: order);
                 },
+              );
+            }
+
+            return Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1120),
+                child: ListView(
+                  physics: const BouncingScrollPhysics(),
+                  padding: EdgeInsetsDirectional.fromSTEB(
+                    hPadding,
+                    12,
+                    hPadding,
+                    30,
+                  ),
+                  children: [
+                    // 1. Prestigious Top Bar (Back + Title + Order ID + Status Pill)
+                    OrderTrackingHeader(
+                      orderId: order.id,
+                      status: order.status,
+                    ),
+
+                    const SizedBox(height: 14),
+
+                    if (details == null &&
+                        (_isLoadingDetails || _loadError == null))
+                      const OrderTrackingSkeleton()
+                    else if (details == null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 24),
+                        child: AppErrorState(
+                          title: 'تعذر تحميل بيانات تتبع الطلب',
+                          subtitle: _loadError,
+                          buttonText: 'إعادة المحاولة',
+                          expanded: false,
+                          onRetry: () => _fetchOrderDetails(order),
+                        ),
+                      )
+                    else ...[
+                      if (details.isReceiptRejected ||
+                          details.isAwaitingReceiptUpload) ...[
+                        OrderReceiptActionCard(
+                          details: details,
+                          isBusy: _isCancelling,
+                          onReupload: () =>
+                              OrderReceiptUploadSheet.show(context, order),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                      // 2. Horizontal 4-Stage Connected Milestones Bar
+                      OrderTrackingHorizontalProgress(status: order.status),
+
+                      const SizedBox(height: 16),
+
+                      if (isWide)
+                        Row(
+                          key: const ValueKey('order_tracking_wide_layout'),
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(flex: 6, child: buildTimelineSection()),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              flex: 5,
+                              child: Column(
+                                children: [
+                                  buildLogisticCard(),
+                                  const SizedBox(height: 14),
+                                  buildSummaryCard(),
+                                  const SizedBox(height: 16),
+                                  buildActions(),
+                                ],
+                              ),
+                            ),
+                          ],
+                        )
+                      else ...[
+                        buildLogisticCard(),
+                        const SizedBox(height: 14),
+                        buildSummaryCard(),
+                        const SizedBox(height: 18),
+                        buildTimelineSection(),
+                        const SizedBox(height: 20),
+                        buildActions(),
+                      ],
+                    ],
+                  ],
+                ),
               ),
-            ],
-          ],
+            );
+          },
         ),
       ),
     );

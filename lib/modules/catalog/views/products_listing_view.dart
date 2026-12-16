@@ -86,14 +86,11 @@ class _ProductsListingScreenState extends ConsumerState<ProductsListingScreen> {
         ),
         onResolveCategoryAncestors: (categoryId) =>
             AppFilterUtils.loadCategoryAncestors(
-          repo,
-          categoryId,
-          facetCounts: state.facets?.categories,
-        ),
-        onLoadBrands: (query) => AppFilterUtils.loadBrands(
-          repo,
-          search: query,
-        ),
+              repo,
+              categoryId,
+              facetCounts: state.facets?.categories,
+            ),
+        onLoadBrands: (query) => AppFilterUtils.loadBrands(repo, search: query),
       ),
     );
 
@@ -142,8 +139,9 @@ class _ProductsListingScreenState extends ConsumerState<ProductsListingScreen> {
       excludeCategoryId: state.categoryId,
     );
 
-    final currentCategoryInt =
-        state.categoryId != null ? int.tryParse(state.categoryId!) : null;
+    final currentCategoryInt = state.categoryId != null
+        ? int.tryParse(state.categoryId!)
+        : null;
     final subcategoriesAsync = currentCategoryInt != null
         ? ref.watch(listingSubcategoriesProvider(currentCategoryInt))
         : null;
@@ -163,101 +161,127 @@ class _ProductsListingScreenState extends ConsumerState<ProductsListingScreen> {
 
     return Scaffold(
       backgroundColor: context.background,
-      body: SafeArea(
-        top: !hasExperienceHeader,
-        bottom: false,
-        child: RefreshIndicator(
-          color: context.primary,
-          backgroundColor: context.card,
-          onRefresh: () => notifier.refreshList(forceRefresh: true),
-          child: CustomScrollView(
-            controller: _scrollController,
-            physics: const AlwaysScrollableScrollPhysics(
-              parent: BouncingScrollPhysics(),
-            ),
-            slivers: [
-              if (hasExperienceHeader)
-                ListingExperienceHeader(
-                  state: state,
-                  cartCount: cartCount,
-                  onBack: () => Navigator.of(context).pop(),
-                  onSearch: () => AppNav.toNamed(AppRoutes.search),
-                  onCart: () => AppNav.toNamed(AppRoutes.cart),
-                )
-              else
-                ListingTopBar(
-                  title: state.title,
-                  cartCount: cartCount,
-                  onBack: () => Navigator.of(context).pop(),
-                  onSearch: () => AppNav.toNamed(AppRoutes.search),
-                  onCart: () => AppNav.toNamed(AppRoutes.cart),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final isWide = constraints.maxWidth >= 760;
+
+          return SafeArea(
+            top: !hasExperienceHeader,
+            bottom: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: isWide ? 1200 : double.infinity,
                 ),
-              if (subcategories.isNotEmpty)
-                SliverToBoxAdapter(
-                  child: ListingSubcategoriesBar(
-                    categories: subcategories,
-                    onSelect: (cat) {
-                      notifier.selectCategory(
-                        cat.id.toString(),
-                        title: cat.name,
-                      );
-                    },
+                child: RefreshIndicator(
+                  color: context.primary,
+                  backgroundColor: context.card,
+                  onRefresh: () => notifier.refreshList(forceRefresh: true),
+                  child: CustomScrollView(
+                    controller: _scrollController,
+                    physics: const AlwaysScrollableScrollPhysics(
+                      parent: BouncingScrollPhysics(),
+                    ),
+                    slivers: [
+                      if (hasExperienceHeader)
+                        ListingExperienceHeader(
+                          state: state,
+                          cartCount: cartCount,
+                          isWide: isWide,
+                          onBack: () => Navigator.of(context).pop(),
+                          onSearch: () => AppNav.toNamed(AppRoutes.search),
+                          onCart: () => AppNav.toNamed(AppRoutes.cart),
+                        )
+                      else
+                        ListingTopBar(
+                          title: state.title,
+                          cartCount: cartCount,
+                          onBack: () => Navigator.of(context).pop(),
+                          onSearch: () => AppNav.toNamed(AppRoutes.search),
+                          onCart: () => AppNav.toNamed(AppRoutes.cart),
+                        ),
+                      if (subcategories.isNotEmpty)
+                        SliverToBoxAdapter(
+                          child: ListingSubcategoriesBar(
+                            categories: subcategories,
+                            onSelect: (cat) {
+                              notifier.selectCategory(
+                                cat.id.toString(),
+                                title: cat.name,
+                              );
+                            },
+                          ),
+                        ),
+                      SliverToBoxAdapter(
+                        child: ListingControlsBar(
+                          count: displayCount,
+                          isLoading: isLoading,
+                          sort: state.sort,
+                          filterCount: state.activeFilterCount,
+                          contextLabel: hasExperienceHeader
+                              ? null
+                              : _contextLabelForSource(state.source),
+                          onSortTap: () => _openSort(context),
+                          onFilterTap: () => _openFilters(context),
+                        ),
+                      ),
+                      if (state.filterResult != null &&
+                          state.activeFilterCount > 0)
+                        SliverToBoxAdapter(
+                          child: ActiveFiltersStrip(
+                            filter: state.filterResult!,
+                            facets: state.facets,
+                            resultsCount: isLoading ? null : displayCount,
+                            onUpdateFilter: notifier.setFilter,
+                            onClearAll: notifier.clearFilters,
+                            onOpenFilterSheet: () => _openFilters(context),
+                            padding: const EdgeInsetsDirectional.fromSTEB(
+                              16,
+                              4,
+                              16,
+                              6,
+                            ),
+                          ),
+                        ),
+                      const SliverToBoxAdapter(child: SizedBox(height: 8)),
+                      if (showListingBanners)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 14),
+                            child: ListingBannersSlider(
+                              banners: listingBanners,
+                            ),
+                          ),
+                        ),
+                      if (isLoading)
+                        const ListingSkeletonSliver()
+                      else if (error != null)
+                        ListingErrorSliver(
+                          message: error,
+                          onRetry: () =>
+                              notifier.refreshList(forceRefresh: true),
+                        )
+                      else if (items.isEmpty)
+                        ListingEmptySliver(
+                          hasActiveFilters: state.activeFilterCount > 0,
+                          onClearFilters: notifier.clearFilters,
+                          onRefresh: () =>
+                              notifier.refreshList(forceRefresh: true),
+                        )
+                      else
+                        ListingGridSliver(items: items, source: state.source),
+                      if (showGrid)
+                        ListingLoadingMoreSliver(
+                          isLoadingMore: state.isLoadingMore,
+                        ),
+                      const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                    ],
                   ),
-                ),
-              SliverToBoxAdapter(
-                child: ListingControlsBar(
-                  count: displayCount,
-                  isLoading: isLoading,
-                  sort: state.sort,
-                  filterCount: state.activeFilterCount,
-                  contextLabel: hasExperienceHeader
-                      ? null
-                      : _contextLabelForSource(state.source),
-                  onSortTap: () => _openSort(context),
-                  onFilterTap: () => _openFilters(context),
                 ),
               ),
-              if (state.filterResult != null && state.activeFilterCount > 0)
-                SliverToBoxAdapter(
-                  child: ActiveFiltersStrip(
-                    filter: state.filterResult!,
-                    facets: state.facets,
-                    resultsCount: isLoading ? null : displayCount,
-                    onUpdateFilter: notifier.setFilter,
-                    onClearAll: notifier.clearFilters,
-                    onOpenFilterSheet: () => _openFilters(context),
-                    padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 6),
-                  ),
-                ),
-              const SliverToBoxAdapter(child: SizedBox(height: 8)),
-              if (showListingBanners)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 14),
-                    child: ListingBannersSlider(banners: listingBanners),
-                  ),
-                ),
-              if (isLoading)
-                const ListingSkeletonSliver()
-              else if (error != null)
-                ListingErrorSliver(
-                  message: error,
-                  onRetry: () => notifier.refreshList(forceRefresh: true),
-                )
-              else if (items.isEmpty)
-                ListingEmptySliver(
-                  hasActiveFilters: state.activeFilterCount > 0,
-                  onClearFilters: notifier.clearFilters,
-                  onRefresh: () => notifier.refreshList(forceRefresh: true),
-                )
-              else
-                ListingGridSliver(items: items, source: state.source),
-              if (showGrid)
-                ListingLoadingMoreSliver(isLoadingMore: state.isLoadingMore),
-              const SliverToBoxAdapter(child: SizedBox(height: 24)),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }
