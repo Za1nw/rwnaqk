@@ -20,7 +20,9 @@ class GeoLookupApiService {
                 headers: const {'Accept': 'application/json'},
               ),
             ) {
-    FirebaseAppCheckInterceptor.attach(_dio);
+    if (AppEnv.enableAppCheck) {
+      FirebaseAppCheckInterceptor.attach(_dio);
+    }
   }
 
   final Dio _dio;

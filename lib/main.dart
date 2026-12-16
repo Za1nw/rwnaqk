@@ -34,7 +34,13 @@ Future<void> main() async {
   // ضبط سياسة كاش الذاكرة (RAM) لمحرك فلاتر لحماية الأجهزة الضعيفة من استهلاك الذاكرة
   AppImageStorageService.instance.configureImageMemoryCache();
 
-  // تهيئة خدمات Firebase الأساسية وتفعيل App Check مع انتظار اكتمالهما قبل بدء طلبات API
+  try {
+    await dotenv.load(fileName: ".env");
+  } catch (e) {
+    debugPrint('Could not load .env file: $e');
+  }
+
+  // تهيئة خدمات Firebase الأساسية وتفعيل App Check (عند تفعيله) قبل بدء طلبات API
   try {
     await AppFirebaseService.initialize();
   } catch (e) {
@@ -42,12 +48,6 @@ Future<void> main() async {
   }
 
   _configureGlobalErrorHandlers();
-
-  try {
-    await dotenv.load(fileName: ".env");
-  } catch (e) {
-    debugPrint('Could not load .env file: $e');
-  }
 
   final prefs = await SharedPreferences.getInstance();
   final hasSeenOnboarding =

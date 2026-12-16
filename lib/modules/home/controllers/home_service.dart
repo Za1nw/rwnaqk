@@ -108,13 +108,12 @@ class HomeService {
     _placementCache.clear();
   }
 
+  /// قراءة بيانات الرئيسية المخزنة محلياً لعرضها فوراً قبل انتهاء طلب الشبكة.
+  Future<HomeBootstrapPayload?> getCachedBootstrap() {
+    return _localCache.getCachedPayload();
+  }
+
   /// جلب بيانات الشاشة الرئيسية كاملة مع دعم HTTP ETag والتخزين المؤقت المحلي
-  /// يدعم:
-  /// - إرسال ترويسة If-None-Match عند توفر ETag محلياً
-  /// - قبول كود HTTP 304 واسترجاع البيانات المخزنة محلياً بسرعة فائقة (0 بايت شبكة)
-  /// - إرسال Cache-Control: no-cache عند السحب للتحديث (Pull-to-Refresh)
-  /// - تحديث الكاش المحلي والـ ETag عند استلام 200 OK
-  /// - توفير البيانات المخزنة محلياً عند انقطاع الاتصال بالإنترنت
   Future<HomeBootstrapPayload?> fetchHomeBootstrap(
     ApiClient apiClient, {
     CancelToken? cancelToken,

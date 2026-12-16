@@ -63,7 +63,9 @@ class CustomerAuthApiService {
               validateStatus: (status) => true,
             ),
           ) {
-    FirebaseAppCheckInterceptor.attach(_dio);
+    if (AppEnv.enableAppCheck) {
+      FirebaseAppCheckInterceptor.attach(_dio);
+    }
   }
 
   final Dio _dio;

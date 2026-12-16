@@ -6,6 +6,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:rwnaqk_frontend/core/constants/app_env.dart';
 
 import 'app_check_diagnostics_queue.dart';
 import 'device_diagnostics_collector.dart';
@@ -234,6 +235,7 @@ class AppCheckDiagnosticsService {
 
   /// Flushes queued offline reports when a remote uploader is available.
   Future<void> flushOfflineQueue() async {
+    if (!AppEnv.enableAppCheck) return;
     final uploader = _remoteUploader;
     if (uploader == null) return;
 
@@ -261,6 +263,7 @@ class AppCheckDiagnosticsService {
   }
 
   Future<void> _dispatchOrQueue(Map<String, dynamic> report) async {
+    if (!AppEnv.enableAppCheck) return;
     final uploader = _remoteUploader;
     if (uploader != null) {
       try {

@@ -333,8 +333,10 @@ class ApiClient {
       ),
     );
 
-    // ربط معترض Firebase App Check الموحد لمنع الطلبات غير الموثقة ومعالجة التجديد التلقائي
-    FirebaseAppCheckInterceptor.attach(_dio, appCheckService);
+    // ربط معترض Firebase App Check عند تفعيله في الإعدادات فقط
+    if (AppEnv.enableAppCheck) {
+      FirebaseAppCheckInterceptor.attach(_dio, appCheckService);
+    }
   }
 
   ApiException _mapDioException(DioException error) {

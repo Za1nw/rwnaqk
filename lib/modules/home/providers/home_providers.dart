@@ -235,9 +235,35 @@ class HomeContentNotifier extends Notifier<HomeContentState> {
     state = state.copyWith(bannerIndex: index);
   }
 
+  void _applyBootstrap(
+    HomeBootstrapPayload bootstrap, {
+    bool isRefreshing = false,
+  }) {
+    final topProductsList = bootstrap.topProducts.isNotEmpty
+        ? bootstrap.topProducts
+        : (bootstrap.popularItems.isNotEmpty
+              ? bootstrap.popularItems
+              : bootstrap.newItems);
+
+    state = state.copyWith(
+      isLoading: false,
+      isRefreshing: isRefreshing,
+      hasLoaded: true,
+      hasError: false,
+      banners: bootstrap.banners,
+      bannerPlacements: bootstrap.bannerPlacements,
+      categories: bootstrap.categories,
+      collections: bootstrap.collections,
+      topProducts: topProductsList,
+      newItems: bootstrap.newItems,
+      flashSale: bootstrap.flashSale,
+      mostPopular: bootstrap.popularItems,
+      justForYou: bootstrap.newItems,
+    );
+  }
+
   /// جلب البيانات الحقيقية من الكتالوج وقاعدة بيانات Laravel
-  /// يطبق أفضل الممارسات: محاولة جلب نقطة النهاية المجمعة أولاً (BFF Composite API)
-  /// لتقليص 5 اتصالات إلى طلب واحد، مع بديل متوازٍ بـ Dart 3 Records مع إلغاء الطلبات القديمة (CancelToken)
+  /// يطبق أفضل الممارسات: عرض الكاش المحلي فوراً (Stale-While-Revalidate) ثم التحديث عبر BFF Composite API
   Future<void> loadHomeData({bool isRefresh = false}) async {
     _cancelToken?.cancel('New home request started');
     _cancelToken = CancelToken();
@@ -255,6 +281,15 @@ class HomeContentNotifier extends Notifier<HomeContentState> {
       final service = ref.read(homeServiceProvider);
       final apiClient = ref.read(apiClientProvider);
 
+      // 0. عرض الكاش المحلي فوراً أثناء التحقق من السيرفر لتقليص زمن الانتظار المرئي إلى ~0ms
+      if (!isRefresh && !state.hasLoaded) {
+        final cached = await service.getCachedBootstrap();
+        if (_disposed || (cancelToken?.isCancelled ?? false)) return;
+        if (cached != null) {
+          _applyBootstrap(cached);
+        }
+      }
+
       // 1. محاولة جلب نقطة النهاية المجمعة (Composite Bootstrap Endpoint) أولاً
       // لتقليل 5 إلى 6 طلبات إلى طلب واحد فقط فائق السرعة
       final bootstrap = await service.fetchHomeBootstrap(
@@ -265,28 +300,7 @@ class HomeContentNotifier extends Notifier<HomeContentState> {
 
       if (bootstrap != null) {
         if (_disposed) return;
-
-        final topProductsList = bootstrap.topProducts.isNotEmpty
-            ? bootstrap.topProducts
-            : (bootstrap.popularItems.isNotEmpty
-                  ? bootstrap.popularItems
-                  : bootstrap.newItems);
-
-        state = state.copyWith(
-          isLoading: false,
-          isRefreshing: false,
-          hasLoaded: true,
-          hasError: false,
-          banners: bootstrap.banners,
-          bannerPlacements: bootstrap.bannerPlacements,
-          categories: bootstrap.categories,
-          collections: bootstrap.collections,
-          topProducts: topProductsList,
-          newItems: bootstrap.newItems,
-          flashSale: bootstrap.flashSale,
-          mostPopular: bootstrap.popularItems,
-          justForYou: bootstrap.newItems,
-        );
+        _applyBootstrap(bootstrap);
         return;
       }
 
