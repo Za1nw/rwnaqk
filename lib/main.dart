@@ -37,10 +37,7 @@ Future<void> main() async {
   AppImageStorageService.instance.configureImageMemoryCache();
   _configureGlobalErrorHandlers();
   runApp(
-    AppStartup(
-      initialize: _initializeApplication,
-      onReady: _scheduleFirstLaunchNotificationPermissionRequest,
-    ),
+    AppStartup(initialize: _initializeApplication, onReady: _onAppStartupReady),
   );
 }
 
@@ -65,14 +62,23 @@ Future<Widget> _initializeApplication() async {
     if (hasSeenOnboarding) {
       await container.read(authSessionProvider.notifier).bootstrapSession();
     }
+    final session = container.read(authSessionProvider);
     final initialRoute = resolveInitialRoute(
       hasSeenOnboarding: hasSeenOnboarding,
-      session: container.read(authSessionProvider),
+      session: session,
     );
+    final deepLinks = container.read(appDeepLinkServiceProvider);
+    await deepLinks.captureInitialLink();
+    final initialShareCode = deepLinks.takePendingShareCode(session);
     globalProviderContainer = container;
     return UncontrolledProviderScope(
       container: container,
-      child: NotificationLifecycle(child: MyApp(initialRoute: initialRoute)),
+      child: NotificationLifecycle(
+        child: MyApp(
+          initialRoute: initialRoute,
+          initialShareCode: initialShareCode,
+        ),
+      ),
     );
   } catch (error) {
     // A retry must never retain providers from a failed startup attempt.
@@ -98,6 +104,21 @@ void _configureGlobalErrorHandlers() {
     }
     return true;
   };
+}
+
+void _onAppStartupReady() {
+  _scheduleFirstLaunchNotificationPermissionRequest();
+  _scheduleDeepLinkHandling(globalProviderContainer);
+}
+
+void _scheduleDeepLinkHandling(ProviderContainer container) {
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final deepLinks = container.read(appDeepLinkServiceProvider);
+    deepLinks.startListening(
+      readSession: () => container.read(authSessionProvider),
+    );
+    deepLinks.consumePendingNavigation(container.read(authSessionProvider));
+  });
 }
 
 void _scheduleFirstLaunchNotificationPermissionRequest() {
@@ -150,9 +171,14 @@ String resolveInitialRoute({
 }
 
 class MyApp extends ConsumerWidget {
-  const MyApp({super.key, this.initialRoute = AppRoutes.onboarding});
+  const MyApp({
+    super.key,
+    this.initialRoute = AppRoutes.onboarding,
+    this.initialShareCode,
+  });
 
   final String initialRoute;
+  final String? initialShareCode;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -165,6 +191,20 @@ class MyApp extends ConsumerWidget {
       title: AppEnv.appName,
       debugShowCheckedModeBanner: false,
       initialRoute: initialRoute,
+      onGenerateInitialRoutes: initialShareCode == null
+          ? null
+          : (String _) {
+              final baseRoute = AppRouter.onGenerateRoute(
+                RouteSettings(name: initialRoute),
+              );
+              final productRoute = AppRouter.onGenerateRoute(
+                RouteSettings(
+                  name: AppRoutes.product,
+                  arguments: initialShareCode,
+                ),
+              );
+              return [?baseRoute, ?productRoute];
+            },
       navigatorObservers: [
         FirebaseAnalyticsService.instance.observer,
         AppNav.routeObserver,

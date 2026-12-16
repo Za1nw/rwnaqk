@@ -159,7 +159,7 @@ flutter {
 }
 
 dependencies {
-    implementation("com.google.android.libraries.places:places:4.1.0")
+    implementation("com.google.android.libraries.places:places:6.1.0")
     constraints {
         implementation("com.google.guava:guava") {
             version {

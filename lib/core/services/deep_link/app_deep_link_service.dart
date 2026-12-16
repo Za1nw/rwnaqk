@@ -30,8 +30,10 @@ class AppDeepLinkService {
   StreamSubscription<Uri>? _linkSubscription;
 
   String? _pendingShareCode;
+  String? _suppressedInitialReplayCode;
   String? _lastHandledCode;
   DateTime? _lastHandledAt;
+  DateTime? _listeningStartedAt;
   bool _initialized = false;
 
   @visibleForTesting
@@ -45,15 +47,18 @@ class AppDeepLinkService {
     final host = uri.host.toLowerCase();
 
     final isProdMatch = scheme == 'https' && _allowedHosts.contains(host);
-    final configuredDevHost = Uri.tryParse(AppEnv.webBaseUrl)?.host.toLowerCase();
-    final isDevLocalHost = host == '10.0.2.2' ||
+    final configuredDevHost = Uri.tryParse(AppEnv.webBaseUrl)?.host
+        .toLowerCase();
+    final isDevLocalHost =
+        host == '10.0.2.2' ||
         host == 'localhost' ||
         host == '127.0.0.1' ||
         (configuredDevHost != null &&
             configuredDevHost.isNotEmpty &&
             !_allowedHosts.contains(configuredDevHost) &&
             host == configuredDevHost);
-    final isDevAllowed = !kReleaseMode &&
+    final isDevAllowed =
+        !kReleaseMode &&
         AppEnv.isDevelopment &&
         (scheme == 'https' || scheme == 'http') &&
         isDevLocalHost;
@@ -99,17 +104,43 @@ class AppDeepLinkService {
 
   /// بدء الاستماع للروابط الواردة أثناء عمل التطبيق (Foreground / Background).
   void startListening({required AuthSessionState Function() readSession}) {
-    _linkSubscription ??= _appLinks.uriLinkStream.listen(
+    if (_linkSubscription != null) return;
+    _listeningStartedAt = DateTime.now();
+    _linkSubscription = _appLinks.uriLinkStream.listen(
       (uri) {
         debugPrint('[AppDeepLinkService] Incoming link: $uri');
         final code = extractShareCodeFromUri(uri);
         if (code == null) return;
+
+        // Ignore the cold-start initial link if app_links replays it on listen.
+        final startedAt = _listeningStartedAt;
+        if (_suppressedInitialReplayCode == code &&
+            startedAt != null &&
+            DateTime.now().difference(startedAt) < const Duration(seconds: 2)) {
+          _suppressedInitialReplayCode = null;
+          return;
+        }
+        _suppressedInitialReplayCode = null;
+
         _navigateToProduct(code, readSession());
       },
       onError: (Object error) {
         debugPrint('[AppDeepLinkService] Stream error: $error');
       },
     );
+  }
+
+  /// استهلاك رمز المشاركة المعلّق مرة واحدة إذا كانت الجلسة تسمح بفتح المنتج مباشرة عند الإقلاع.
+  String? takePendingShareCode(AuthSessionState session) {
+    final pending = _pendingShareCode;
+    if (pending == null || !_canOpenPublicProduct(session)) {
+      return null;
+    }
+    _pendingShareCode = null;
+    _suppressedInitialReplayCode = pending;
+    _lastHandledCode = pending;
+    _lastHandledAt = DateTime.now();
+    return pending;
   }
 
   /// تنفيذ التنقل المعلق مرة واحدة فقط بعد جاهزية الـ Navigator وحالة الجلسة.
@@ -138,6 +169,10 @@ class AppDeepLinkService {
 
   void _navigateToProduct(String shareCode, AuthSessionState session) {
     if (!_canOpenPublicProduct(session)) return;
+    if (AppNav.currentRoute == AppRoutes.product &&
+        AppNav.currentArguments == shareCode) {
+      return;
+    }
     if (appNavigatorKey.currentState == null) {
       _pendingShareCode = shareCode;
       return;
