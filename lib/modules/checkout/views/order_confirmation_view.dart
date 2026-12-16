@@ -150,62 +150,102 @@ class OrderConfirmationScreen extends ConsumerWidget {
 
             // Main Content
             Expanded(
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 16, 120),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Security & Quality Guarantee Banner
-                    _buildSecurityBanner(context),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final w = constraints.maxWidth;
+                  final hPadding = w >= 900 ? 28.0 : (w >= 520 ? 22.0 : 16.0);
+                  final isWide = w >= 840;
 
-                    const SizedBox(height: 14),
+                  Widget buildReviewColumn() {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildSecurityBanner(context),
+                        const SizedBox(height: 14),
+                        _ReviewSummaryCard(
+                          address: address.formatted,
+                          contactPhone: address.resolveDeliveryPhone(
+                            contact.phone,
+                          ),
+                          contactPhoneHint: address.hasDedicatedPhone
+                              ? 'رقم العنوان'
+                              : 'رقم التواصل',
+                          shipping: shippingTitle,
+                          duration: durationText,
+                          shippingFee: isCustomCoord ? null : quote.shippingFee,
+                          payment: checkout.isWalletPayment
+                              ? 'محفظة إلكترونية'
+                              : 'الدفع عند الاستلام',
+                          receiptAttached: checkout.hasReceipt,
+                          onEditShipping: () =>
+                              AppNav.toNamed(AppRoutes.shipping),
+                          onEditPayment: () =>
+                              AppNav.toNamed(AppRoutes.payment),
+                        ),
+                        const SizedBox(height: 14),
+                        _buildItemsReviewCard(context, cart),
+                      ],
+                    );
+                  }
 
-                    _ReviewSummaryCard(
-                      address: address.formatted,
-                      contactPhone: address.resolveDeliveryPhone(contact.phone),
-                      contactPhoneHint: address.hasDedicatedPhone
-                          ? 'رقم العنوان'
-                          : 'رقم التواصل',
-                      shipping: shippingTitle,
-                      duration: durationText,
-                      shippingFee: isCustomCoord ? null : quote.shippingFee,
-                      payment: checkout.isWalletPayment
-                          ? 'محفظة إلكترونية'
-                          : 'الدفع عند الاستلام',
-                      receiptAttached: checkout.hasReceipt,
-                      onEditShipping: () => AppNav.toNamed(AppRoutes.shipping),
-                      onEditPayment: () => AppNav.toNamed(AppRoutes.payment),
+                  Widget buildInvoiceColumn() {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildOrderNotesCard(context, ref),
+                        const SizedBox(height: 14),
+                        _buildInvoiceSummaryCard(
+                          context,
+                          subtotal: subtotal,
+                          productDiscount: productDiscount,
+                          hasCoupon: quote.discountAmount > 0,
+                          couponCode: quote.couponCode ?? '',
+                          couponDiscount: quote.discountAmount,
+                          shippingFee: quote.shippingFee,
+                          finalTotal: finalTotal,
+                          isCustomCoordination: isCustomCoord,
+                        ),
+                      ],
+                    );
+                  }
+
+                  return SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    padding: EdgeInsetsDirectional.fromSTEB(
+                      hPadding,
+                      6,
+                      hPadding,
+                      120,
                     ),
-
-                    const SizedBox(height: 14),
-
-                    // 4. Ordered Items Preview Card
-                    _buildItemsReviewCard(context, cart),
-
-                    const SizedBox(height: 14),
-
-                    // 5. Order Notes (Optional)
-                    _buildOrderNotesCard(context, ref),
-
-                    const SizedBox(height: 14),
-
-                    // 6. Final Financial Invoice Breakdown
-                    _buildInvoiceSummaryCard(
-                      context,
-                      subtotal: subtotal,
-                      productDiscount: productDiscount,
-                      hasCoupon: quote.discountAmount > 0,
-                      couponCode: quote.couponCode ?? '',
-                      couponDiscount: quote.discountAmount,
-                      shippingFee: quote.shippingFee,
-                      finalTotal: finalTotal,
-                      isCustomCoordination: isCustomCoord,
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 1120),
+                        child: isWide
+                            ? Row(
+                                key: const ValueKey('confirmation_wide_layout'),
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(flex: 6, child: buildReviewColumn()),
+                                  const SizedBox(width: 18),
+                                  Expanded(
+                                    flex: 5,
+                                    child: buildInvoiceColumn(),
+                                  ),
+                                ],
+                              )
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  buildReviewColumn(),
+                                  const SizedBox(height: 14),
+                                  buildInvoiceColumn(),
+                                  const SizedBox(height: 24),
+                                ],
+                              ),
+                      ),
                     ),
-
-                    const SizedBox(height: 24),
-                  ],
-                ),
+                  );
+                },
               ),
             ),
           ],

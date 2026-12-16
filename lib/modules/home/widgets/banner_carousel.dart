@@ -24,35 +24,41 @@ class BannerCarousel extends StatefulWidget {
 }
 
 class _BannerCarouselState extends State<BannerCarousel> {
-  late final PageController _pageController;
+  PageController? _pageController;
+  double? _lastFraction;
   bool _ownsController = false;
 
-  @override
-  void initState() {
-    super.initState();
+  PageController _ensureController(double viewportFraction) {
     if (widget.controller != null) {
-      _pageController = widget.controller!;
-    } else {
-      _ownsController = true;
-      _pageController = PageController(
-        initialPage: widget.index,
-        viewportFraction: 1.0,
-      );
+      return widget.controller!;
     }
+    if (_pageController != null && _lastFraction == viewportFraction) {
+      return _pageController!;
+    }
+    _pageController?.dispose();
+    _ownsController = true;
+    _lastFraction = viewportFraction;
+    final maxIndex = widget.items.isEmpty ? 0 : widget.items.length - 1;
+    _pageController = PageController(
+      initialPage: widget.index.clamp(0, maxIndex),
+      viewportFraction: viewportFraction,
+    );
+    return _pageController!;
   }
 
   @override
   void didUpdateWidget(covariant BannerCarousel oldWidget) {
     super.didUpdateWidget(oldWidget);
 
+    final controller = widget.controller ?? _pageController;
     final maxIndex = widget.items.isEmpty ? 0 : widget.items.length - 1;
     final safeIndex = widget.index.clamp(0, maxIndex);
 
-    if (safeIndex != oldWidget.index &&
-        _pageController.hasClients &&
-        (_pageController.page?.round() ?? _pageController.initialPage) !=
-            safeIndex) {
-      _pageController.animateToPage(
+    if (controller != null &&
+        safeIndex != oldWidget.index &&
+        controller.hasClients &&
+        (controller.page?.round() ?? controller.initialPage) != safeIndex) {
+      controller.animateToPage(
         safeIndex,
         duration: const Duration(milliseconds: 320),
         curve: Curves.easeOutCubic,
@@ -63,9 +69,16 @@ class _BannerCarouselState extends State<BannerCarousel> {
   @override
   void dispose() {
     if (_ownsController) {
-      _pageController.dispose();
+      _pageController?.dispose();
     }
     super.dispose();
+  }
+
+  double _viewportFractionForWidth(double width) {
+    if (widget.items.length <= 1) return 1.0;
+    if (width >= 960) return 0.50;
+    if (width >= 600) return 0.62;
+    return 0.86;
   }
 
   @override
@@ -75,74 +88,89 @@ class _BannerCarouselState extends State<BannerCarousel> {
     return LayoutBuilder(
       builder: (context, c) {
         final w = c.maxWidth;
-        final h = (w * 0.50).clamp(180.0, 225.0);
+        final isSingle = widget.items.length == 1;
+        final viewportFraction = _viewportFractionForWidth(w);
+        final controller = _ensureController(viewportFraction);
+        final cardWidth = isSingle ? w.clamp(0.0, 680.0) : w * viewportFraction;
+        final h = (cardWidth * 0.48).clamp(180.0, 270.0);
+
+        Widget pageView = SizedBox(
+          height: h,
+          child: PageView.builder(
+            controller: controller,
+            itemCount: widget.items.length,
+            onPageChanged: widget.onChanged,
+            padEnds: true,
+            clipBehavior: Clip.none,
+            physics: const BouncingScrollPhysics(),
+            itemBuilder: (context, i) {
+              return AnimatedBuilder(
+                animation: controller,
+                builder: (context, child) {
+                  double diff = 0.0;
+                  if (controller.hasClients &&
+                      controller.position.haveDimensions) {
+                    diff =
+                        (controller.page ?? controller.initialPage.toDouble()) -
+                        i;
+                  } else {
+                    diff = (widget.index - i).toDouble();
+                  }
+
+                  final clamped = diff.clamp(-1.0, 1.0);
+                  final absDiff = clamped.abs();
+                  final isRtl = Directionality.of(context) == TextDirection.rtl;
+                  final rtlMultiplier = isRtl ? -1.0 : 1.0;
+
+                  final scale = (1.0 - (absDiff * 0.14)).clamp(0.84, 1.0);
+                  final rotationY = clamped * -0.26 * rtlMultiplier;
+                  final pullOffset = cardWidth * 0.065;
+                  final translationX = clamped * pullOffset * rtlMultiplier;
+
+                  final matrix = Matrix4.identity()
+                    ..setEntry(3, 2, 0.0014)
+                    ..multiply(
+                      Matrix4.translationValues(translationX, 0.0, 0.0),
+                    )
+                    ..multiply(Matrix4.rotationY(rotationY))
+                    ..multiply(Matrix4.diagonal3Values(scale, scale, 1.0));
+
+                  final opacity = (1.0 - (absDiff * 0.28)).clamp(0.68, 1.0);
+
+                  return Padding(
+                    padding: EdgeInsets.symmetric(horizontal: isSingle ? 0 : 2),
+                    child: Transform(
+                      transform: matrix,
+                      alignment: Alignment.center,
+                      child: Opacity(opacity: opacity, child: child),
+                    ),
+                  );
+                },
+                child: _BannerCard(item: widget.items[i]),
+              );
+            },
+          ),
+        );
+
+        if (isSingle && w > 680) {
+          pageView = Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: pageView,
+            ),
+          );
+        }
 
         return Column(
           children: [
-            SizedBox(
-              height: h,
-              child: PageView.builder(
-                controller: _pageController,
-                itemCount: widget.items.length,
-                onPageChanged: widget.onChanged,
-                clipBehavior: Clip.none,
-                physics: const BouncingScrollPhysics(),
-                itemBuilder: (context, i) {
-                  return AnimatedBuilder(
-                    animation: _pageController,
-                    builder: (context, child) {
-                      double diff = 0.0;
-                      if (_pageController.position.haveDimensions) {
-                        diff =
-                            (_pageController.page ??
-                                _pageController.initialPage.toDouble()) -
-                            i;
-                      } else {
-                        diff = (widget.index - i).toDouble();
-                      }
-
-                      final clamped = diff.clamp(-1.0, 1.0);
-                      final isRtl =
-                          Directionality.of(context) == TextDirection.rtl;
-                      final rtlMultiplier = isRtl ? -1.0 : 1.0;
-
-                      final scale = (1.0 - (clamped.abs() * 0.10)).clamp(
-                        0.88,
-                        1.0,
-                      );
-                      final rotationY =
-                          clamped * -0.22 * rtlMultiplier; // 3D Y-Rotation
-                      final translationX = clamped * -8.0 * rtlMultiplier;
-
-                      final matrix = Matrix4.identity()
-                        ..setEntry(3, 2, 0.0012) // 3D Perspective
-                        ..multiply(
-                          Matrix4.translationValues(translationX, 0.0, 0.0),
-                        )
-                        ..multiply(Matrix4.rotationY(rotationY))
-                        ..multiply(Matrix4.diagonal3Values(scale, scale, 1.0));
-
-                      final opacity = (1.0 - (clamped.abs() * 0.22)).clamp(
-                        0.75,
-                        1.0,
-                      );
-
-                      return Transform(
-                        transform: matrix,
-                        alignment: Alignment.center,
-                        child: Opacity(opacity: opacity, child: child),
-                      );
-                    },
-                    child: _BannerCard(item: widget.items[i]),
-                  );
-                },
+            pageView,
+            if (widget.items.length > 1) ...[
+              const SizedBox(height: 12),
+              _Dots(
+                count: widget.items.length,
+                activeIndex: widget.index.clamp(0, widget.items.length - 1),
               ),
-            ),
-            const SizedBox(height: 12),
-            _Dots(
-              count: widget.items.length,
-              activeIndex: widget.index.clamp(0, widget.items.length - 1),
-            ),
+            ],
           ],
         );
       },
@@ -162,7 +190,7 @@ class _BannerCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = context.isDark;
     final isRtl = Directionality.of(context) == TextDirection.rtl;
-    final radius = BorderRadius.circular(8);
+    final radius = BorderRadius.circular(18);
 
     final title = item.titleKey.tr;
     final subtitle = item.subtitleKey.tr;
@@ -202,7 +230,7 @@ class _BannerCard extends StatelessWidget {
               if (item.imageUrl.isNotEmpty)
                 AppNetworkImage(
                   url: item.imageUrl,
-                  fit: BoxFit.fill,
+                  fit: BoxFit.cover,
                   width: double.infinity,
                   height: double.infinity,
                   filterQuality: FilterQuality.high,
@@ -241,12 +269,12 @@ class _BannerCard extends StatelessWidget {
                             : Alignment.centerRight,
                         colors: [
                           (isDark ? Colors.black : const Color(0xFF220010))
-                              .withValues(alpha: 0.82),
+                              .withValues(alpha: 0.58),
                           (isDark ? Colors.black : const Color(0xFF220010))
-                              .withValues(alpha: 0.50),
+                              .withValues(alpha: 0.22),
                           Colors.transparent,
                         ],
-                        stops: const [0.0, 0.55, 1.0],
+                        stops: const [0.0, 0.34, 0.62],
                       ),
                     ),
                   ),

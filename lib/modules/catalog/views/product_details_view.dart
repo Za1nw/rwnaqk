@@ -193,171 +193,222 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
             ),
       body: SafeArea(
         top: false,
-        child: state.isLoading
-            ? ProductDetailsSkeleton(
-                crossAxisCount: justCols,
-                hasVariations: hasVars,
-                hasSizeGuide: hasGuide,
-              )
-            : state.product == null
-            ? Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24.0),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.error_outline_rounded,
-                        size: 64,
-                        color: context.primary,
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        state.errorMessage ??
-                            'المنتج غير متاح حالياً أو تعذر الاتصال بالخادم',
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 16),
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: context.primary,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 24,
-                            vertical: 12,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        onPressed: () {
-                          notifier.loadProduct(initialItem: _initialItem);
-                        },
-                        icon: const Icon(Icons.refresh_rounded),
-                        label: const Text('إعادة المحاولة'),
-                      ),
-                    ],
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final maxW = constraints.maxWidth;
+            final isWideLayout = maxW >= 860;
+            final padH = maxW >= 900
+                ? 28.0
+                : maxW >= 600
+                ? 22.0
+                : 14.0;
+
+            if (state.isLoading) {
+              return Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1180),
+                  child: ProductDetailsSkeleton(
+                    crossAxisCount: justCols,
+                    hasVariations: hasVars,
+                    hasSizeGuide: hasGuide,
                   ),
                 ),
-              )
-            : ListView(
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 18),
-                children: [
-                  // 1. Header Card (معرض الصور، البيانات الأساسية، والخصائص والكمية المباشرة)
-                  ProductDetailsHeaderCard(
-                    images: state.images,
-                    title: state.title,
-                    shortDescription: state.shortDescription,
-                    description: state.description,
-                    brand: state.brand,
-                    priceText: AppMoneyUtils.riyal(state.unitPrice),
-                    oldPriceText: state.hasDiscount
-                        ? AppMoneyUtils.riyal(state.price)
-                        : null,
-                    discountText: state.discountBadgeText,
-                    timerWidget: null,
-                    rating: state.hasReviews ? state.averageRating : null,
-                    reviewsCount: state.hasReviews ? state.reviewsCount : null,
-                    infoText: state.stockText,
-                    isFavorite: state.isFavorite,
-                    onFavorite: () => notifier.toggleFavorite(context),
-                    hasVariations: state.hasVariations,
-                    selectedChips: state.selectedOptionChips,
-                    attributeGroups: state.attributeGroups,
-                    selectedAttributes: state.selectedAttributes,
-                    onSelectAttribute: notifier.selectAttribute,
-                    isOptionCompatible: state.isOptionCompatible,
-                    isOptionInStock: state.isOptionInStock,
-                    hasSizeGuide: state.hasSizeGuide,
-                    onSizeGuideTap: state.hasSizeGuide
-                        ? () => ProductSizeGuideSheet.show(
-                            context,
-                            sizeGuide: state.sizeGuide,
-                            currentSelectedSize: state.selectedSize,
-                          )
-                        : null,
-                    quantity: state.quantity,
-                    maxQuantity: state.availableQuantity,
-                    onIncrementQuantity:
-                        state.availableQuantity == null ||
-                            state.quantity < state.availableQuantity!
-                        ? notifier.incrementQuantity
-                        : null,
-                    onDecrementQuantity: notifier.decrementQuantity,
-                    totalPriceText: AppMoneyUtils.riyal(state.totalPrice),
-                    onOpenVariantsSheet: () => ProductVariantsSheet.show(
-                      context,
-                      productId: _productId,
-                    ),
-                    onShare: notifier.shareProduct,
-                  ),
+              );
+            }
 
-                  const SizedBox(height: _sectionGap),
-
-                  // 2. Specifications Card (المواصفات - محتوى الوصف والخصائص التفصيلية)
-                  ProductSpecificationsCard(description: state.description),
-                  const SizedBox(height: _sectionGap),
-
-                  // 4. Product Reviews (Display only; reviews are submitted from delivered orders)
-                  ProductReviewsSection(
-                    reviews: state.reviews,
-                    onViewAll: () => AppNav.toNamed(
-                      AppRoutes.reviews,
-                      arguments: {'reviews': state.reviews},
-                    ),
-                  ),
-
-                  const SizedBox(height: _sectionGap),
-
-                  // 5. Similar Products
-                  if (state.recommended.isNotEmpty) ...[
-                    Row(
+            if (state.product == null) {
+              return Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 520),
+                  child: Padding(
+                    padding: const EdgeInsets.all(24.0),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Container(
-                          width: 4,
-                          height: 18,
-                          decoration: BoxDecoration(
-                            color: context.primary,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
+                        Icon(
+                          Icons.error_outline_rounded,
+                          size: 64,
+                          color: context.primary,
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(height: 16),
                         Text(
-                          Tk.productDetailsSimilarProducts.tr,
-                          style: TextStyle(
-                            color: context.foreground,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 16.5,
+                          state.errorMessage ??
+                              'المنتج غير متاح حالياً أو تعذر الاتصال بالخادم',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
                           ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 16),
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: context.primary,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 24,
+                              vertical: 12,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onPressed: () {
+                            notifier.loadProduct(initialItem: _initialItem);
+                          },
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: const Text('إعادة المحاولة'),
                         ),
                       ],
                     ),
-                    const SizedBox(height: _innerGap),
-                    ProductGridSection(
-                      items: state.recommended,
-                      crossAxisCount: justCols,
-                      crossAxisSpacing: _gridSpacing,
-                      mainAxisSpacing: _gridSpacing,
-                      onTap: (p) => AppNav.toNamed(
-                        AppRoutes.product,
-                        arguments: {
-                          'item': p,
-                          'mostPopular': state.mostPopular,
-                          'recommended': state.recommended,
-                          'reviews': state.reviews,
-                        },
-                      ),
-                      childAspectRatio: 1.0,
-                    ),
-                    const SizedBox(height: _sectionGap),
-                  ],
-                ],
+                  ),
+                ),
+              );
+            }
+
+            final specsCard = ProductSpecificationsCard(
+              description: state.description,
+            );
+            final reviewsSection = ProductReviewsSection(
+              reviews: state.reviews,
+              onViewAll: () => AppNav.toNamed(
+                AppRoutes.reviews,
+                arguments: {'reviews': state.reviews},
               ),
+            );
+
+            return SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              padding: EdgeInsets.fromLTRB(padH, 12, padH, 24),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1180),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // 1. Header Card (معرض الصور، البيانات الأساسية، والخصائص والكمية المباشرة)
+                      ProductDetailsHeaderCard(
+                        images: state.images,
+                        title: state.title,
+                        shortDescription: state.shortDescription,
+                        description: state.description,
+                        brand: state.brand,
+                        priceText: AppMoneyUtils.riyal(state.unitPrice),
+                        oldPriceText: state.hasDiscount
+                            ? AppMoneyUtils.riyal(state.price)
+                            : null,
+                        discountText: state.discountBadgeText,
+                        timerWidget: null,
+                        rating: state.hasReviews ? state.averageRating : null,
+                        reviewsCount: state.hasReviews
+                            ? state.reviewsCount
+                            : null,
+                        infoText: state.stockText,
+                        isFavorite: state.isFavorite,
+                        onFavorite: () => notifier.toggleFavorite(context),
+                        hasVariations: state.hasVariations,
+                        selectedChips: state.selectedOptionChips,
+                        attributeGroups: state.attributeGroups,
+                        selectedAttributes: state.selectedAttributes,
+                        onSelectAttribute: notifier.selectAttribute,
+                        isOptionCompatible: state.isOptionCompatible,
+                        isOptionInStock: state.isOptionInStock,
+                        hasSizeGuide: state.hasSizeGuide,
+                        onSizeGuideTap: state.hasSizeGuide
+                            ? () => ProductSizeGuideSheet.show(
+                                context,
+                                sizeGuide: state.sizeGuide,
+                                currentSelectedSize: state.selectedSize,
+                              )
+                            : null,
+                        quantity: state.quantity,
+                        maxQuantity: state.availableQuantity,
+                        onIncrementQuantity:
+                            state.availableQuantity == null ||
+                                state.quantity < state.availableQuantity!
+                            ? notifier.incrementQuantity
+                            : null,
+                        onDecrementQuantity: notifier.decrementQuantity,
+                        totalPriceText: AppMoneyUtils.riyal(state.totalPrice),
+                        onOpenVariantsSheet: () => ProductVariantsSheet.show(
+                          context,
+                          productId: _productId,
+                        ),
+                        onShare: notifier.shareProduct,
+                      ),
+
+                      const SizedBox(height: _sectionGap),
+
+                      // 2 & 3. Specifications + Reviews (جنباً إلى جنب على الشاشات الكبيرة)
+                      if (isWideLayout)
+                        Row(
+                          key: const ValueKey(
+                            'product_details_specs_reviews_row',
+                          ),
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(flex: 5, child: specsCard),
+                            const SizedBox(width: _sectionGap),
+                            Expanded(flex: 6, child: reviewsSection),
+                          ],
+                        )
+                      else ...[
+                        specsCard,
+                        const SizedBox(height: _sectionGap),
+                        reviewsSection,
+                      ],
+
+                      const SizedBox(height: _sectionGap),
+
+                      // 4. Similar Products
+                      if (state.recommended.isNotEmpty) ...[
+                        Row(
+                          children: [
+                            Container(
+                              width: 4,
+                              height: 18,
+                              decoration: BoxDecoration(
+                                color: context.primary,
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              Tk.productDetailsSimilarProducts.tr,
+                              style: TextStyle(
+                                color: context.foreground,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 16.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: _innerGap),
+                        ProductGridSection(
+                          items: state.recommended,
+                          crossAxisCount: justCols,
+                          crossAxisSpacing: _gridSpacing,
+                          mainAxisSpacing: _gridSpacing,
+                          onTap: (p) => AppNav.toNamed(
+                            AppRoutes.product,
+                            arguments: {
+                              'item': p,
+                              'mostPopular': state.mostPopular,
+                              'recommended': state.recommended,
+                              'reviews': state.reviews,
+                            },
+                          ),
+                          childAspectRatio: 1.0,
+                        ),
+                        const SizedBox(height: _sectionGap),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -535,143 +586,153 @@ class _BottomBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return SafeArea(
       top: false,
-      child: Container(
-        height: 70,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: context.background,
-          border: Border(
-            top: BorderSide(color: context.border.withValues(alpha: 0.40)),
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: context.shadow.withValues(
-                alpha: context.isDark ? 0.25 : 0.06,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final w = constraints.maxWidth;
+          final padH = w > 760 ? (w - 760) / 2 + 16.0 : 14.0;
+          return Container(
+            height: 70,
+            padding: EdgeInsets.symmetric(horizontal: padH, vertical: 10),
+            decoration: BoxDecoration(
+              color: context.background,
+              border: Border(
+                top: BorderSide(color: context.border.withValues(alpha: 0.40)),
               ),
-              blurRadius: 16,
-              offset: const Offset(0, -4),
+              boxShadow: [
+                BoxShadow(
+                  color: context.shadow.withValues(
+                    alpha: context.isDark ? 0.25 : 0.06,
+                  ),
+                  blurRadius: 16,
+                  offset: const Offset(0, -4),
+                ),
+              ],
             ),
-          ],
-        ),
-        child: Row(
-          children: [
-            // Wishlist Favorite Button
-            InkWell(
-              onTap: () {
-                HapticFeedback.selectionClick();
-                onFavorite();
-              },
-              borderRadius: BorderRadius.circular(14),
-              child: Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: isFavorite
-                      ? context.destructive.withValues(alpha: 0.08)
-                      : context.card,
+            child: Row(
+              children: [
+                // Wishlist Favorite Button
+                InkWell(
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    onFavorite();
+                  },
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: isFavorite
-                        ? context.destructive.withValues(alpha: 0.3)
-                        : context.border.withValues(alpha: 0.5),
+                  child: Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: isFavorite
+                          ? context.destructive.withValues(alpha: 0.08)
+                          : context.card,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: isFavorite
+                            ? context.destructive.withValues(alpha: 0.3)
+                            : context.border.withValues(alpha: 0.5),
+                      ),
+                    ),
+                    child: Icon(
+                      isFavorite
+                          ? Icons.favorite_rounded
+                          : Icons.favorite_border_rounded,
+                      color: isFavorite
+                          ? context.destructive
+                          : context.foreground,
+                      size: 22,
+                    ),
                   ),
                 ),
-                child: Icon(
-                  isFavorite
-                      ? Icons.favorite_rounded
-                      : Icons.favorite_border_rounded,
-                  color: isFavorite ? context.destructive : context.foreground,
-                  size: 22,
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
+                const SizedBox(width: 10),
 
-            // Add to Cart Button (Flexible, secondary outlined style)
-            Expanded(
-              flex: 5,
-              child: OutlinedButton.icon(
-                onPressed: isOutOfStock
-                    ? null
-                    : () {
-                        HapticFeedback.mediumImpact();
-                        onAdd();
-                      },
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  side: BorderSide(
-                    color: isOutOfStock
-                        ? context.border.withValues(alpha: 0.6)
-                        : context.primary,
-                    width: 1.5,
+                // Add to Cart Button (Flexible, secondary outlined style)
+                Expanded(
+                  flex: 5,
+                  child: OutlinedButton.icon(
+                    onPressed: isOutOfStock
+                        ? null
+                        : () {
+                            HapticFeedback.mediumImpact();
+                            onAdd();
+                          },
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      side: BorderSide(
+                        color: isOutOfStock
+                            ? context.border.withValues(alpha: 0.6)
+                            : context.primary,
+                        width: 1.5,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      backgroundColor: isOutOfStock
+                          ? context.muted.withValues(alpha: 0.4)
+                          : context.primary.withValues(alpha: 0.06),
+                    ),
+                    icon: Icon(
+                      Icons.add_shopping_cart_rounded,
+                      size: 19,
+                      color: isOutOfStock
+                          ? context.mutedForeground
+                          : context.primary,
+                    ),
+                    label: Text(
+                      isOutOfStock
+                          ? 'غير متوفر'
+                          : Tk.productDetailsAddToCart.tr,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: isOutOfStock
+                            ? context.mutedForeground
+                            : context.primary,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                      ),
+                    ),
                   ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  backgroundColor: isOutOfStock
-                      ? context.muted.withValues(alpha: 0.4)
-                      : context.primary.withValues(alpha: 0.06),
                 ),
-                icon: Icon(
-                  Icons.add_shopping_cart_rounded,
-                  size: 19,
-                  color: isOutOfStock
-                      ? context.mutedForeground
-                      : context.primary,
-                ),
-                label: Text(
-                  isOutOfStock ? 'غير متوفر' : Tk.productDetailsAddToCart.tr,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: isOutOfStock
-                        ? context.mutedForeground
-                        : context.primary,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13.5,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
+                const SizedBox(width: 10),
 
-            // Buy Now Button (Flexible, primary solid style)
-            Expanded(
-              flex: 5,
-              child: ElevatedButton.icon(
-                onPressed: isOutOfStock
-                    ? null
-                    : () {
-                        HapticFeedback.heavyImpact();
-                        onBuy();
-                      },
-                style: ElevatedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  backgroundColor: context.primary,
-                  foregroundColor: context.primaryForeground,
-                  disabledBackgroundColor: context.muted,
-                  disabledForegroundColor: context.mutedForeground,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+                // Buy Now Button (Flexible, primary solid style)
+                Expanded(
+                  flex: 5,
+                  child: ElevatedButton.icon(
+                    onPressed: isOutOfStock
+                        ? null
+                        : () {
+                            HapticFeedback.heavyImpact();
+                            onBuy();
+                          },
+                    style: ElevatedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      backgroundColor: context.primary,
+                      foregroundColor: context.primaryForeground,
+                      disabledBackgroundColor: context.muted,
+                      disabledForegroundColor: context.mutedForeground,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    icon: const Icon(Icons.flash_on_rounded, size: 19),
+                    label: Text(
+                      Tk.productDetailsBuyNow.tr,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                      ),
+                    ),
                   ),
                 ),
-                icon: const Icon(Icons.flash_on_rounded, size: 19),
-                label: Text(
-                  Tk.productDetailsBuyNow.tr,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14,
-                  ),
-                ),
-              ),
+              ],
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }

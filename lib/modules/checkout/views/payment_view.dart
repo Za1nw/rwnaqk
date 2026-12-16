@@ -294,168 +294,213 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
 
                   // Scrollable content
                   Expanded(
-                    child: SingleChildScrollView(
-                      physics: const BouncingScrollPhysics(),
-                      padding: const EdgeInsetsDirectional.fromSTEB(
-                        16,
-                        6,
-                        16,
-                        120,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _PaymentShippingSummary(
-                            address: address?.formatted ?? '',
-                            delivery:
-                                quote.selectedDeliveryType?.displayName ??
-                                (quote.isCustomCoordination
-                                    ? 'التوصيل بالتنسيق الخاص'
-                                    : 'لم يحدد'),
-                            onChange: () => AppNav.toNamed(AppRoutes.shipping),
-                          ),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final w = constraints.maxWidth;
+                        final hPadding = w >= 900
+                            ? 28.0
+                            : (w >= 520 ? 22.0 : 16.0);
+                        final isWide = w >= 840;
 
-                          const SizedBox(height: 16),
-
-                          // 3. طريقة الدفع (COD vs Wallets)
-                          PaymentMethodSection(
-                            titleText: '3. ${Tk.cartPaymentMethod.tr}',
-                            cashTitle: Tk.cartPaymentCodTitle.tr,
-                            cashSubtitle: Tk.cartPaymentCodSubtitle.tr,
-                            walletTitle: Tk.cartPaymentWalletTitle.tr,
-                            walletSubtitle: Tk.cartPaymentWalletSubtitle.tr,
-                            receiverNameLabel: Tk.cartPaymentReceiverName.tr,
-                            walletNumberLabel: Tk.cartPaymentWalletNumber.tr,
-                            walletAccounts: paymentMethods.walletAccounts,
-                            selectedId: checkout.paymentMethodId,
-                            onChanged: checkoutNotifier.setPaymentMethod,
-                            selectedWalletAccountIndex:
-                                checkout.selectedWalletAccountIndex,
-                            onWalletAccountChanged:
-                                checkoutNotifier.selectWalletAccount,
-                            codEnabled: codAllowed,
-                            codDisabledReason: codDisabledReason,
-                            walletEnabled: paymentMethods.isWalletMethodEnabled,
-                            walletDisabledReason:
-                                paymentMethods.walletDisabledReason,
-                            isLoadingMethods: paymentMethods.isLoading,
-                            methodsErrorMessage: paymentMethods.hasError
-                                ? paymentMethods.errorMessage
-                                : null,
-                            onRetryLoadMethods: () => ref
-                                .read(paymentMethodsProvider.notifier)
-                                .loadPaymentMethods(forceRefresh: true),
-                            infoMessage: checkout.isWalletPayment
-                                ? (isCustomCoord
-                                      ? 'يُطلب رفع إيصال التحويل لاحقاً بعد تحديد رسوم التوصيل والموافقة عليها.'
-                                      : Tk.cartPaymentWalletInfoMessage.tr)
-                                : Tk.cartPaymentCodInfoMessage.tr,
-                          ),
-
-                          // Upload Receipt Card (فقط عند الدفع بالمحفظة في التغطية القياسية)
-                          if (checkout.isWalletPayment && !isCustomCoord)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 16.0),
-                              child: PaymentReceiptUploadCard(
-                                imageFile: checkout.receiptImage,
-                                isUploaded: checkout.hasUploadedReceipt,
-                                isUploading: checkout.isReceiptUploading,
-                                uploadProgress: checkout.receiptUploadProgress,
-                                uploadError: checkout.receiptUploadError,
-                                onPickImage: _pickReceipt,
-                                onRetryUpload: checkoutNotifier.uploadReceipt,
-                                onRemoveImage: checkoutNotifier.clearReceipt,
+                        Widget buildPaymentSection() {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _PaymentShippingSummary(
+                                address: address?.formatted ?? '',
+                                delivery:
+                                    quote.selectedDeliveryType?.displayName ??
+                                    (quote.isCustomCoordination
+                                        ? 'التوصيل بالتنسيق الخاص'
+                                        : 'لم يحدد'),
+                                onChange: () =>
+                                    AppNav.toNamed(AppRoutes.shipping),
                               ),
-                            )
-                          else if (checkout.isWalletPayment && isCustomCoord)
-                            Container(
-                              width: double.infinity,
-                              margin: const EdgeInsets.only(top: 14),
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFF59E0B)
-                                    .withValues(alpha: isDark ? 0.14 : 0.08),
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: const Color(0xFFF59E0B)
-                                      .withValues(alpha: 0.35),
-                                ),
+                              const SizedBox(height: 16),
+                              PaymentMethodSection(
+                                titleText: '3. ${Tk.cartPaymentMethod.tr}',
+                                cashTitle: Tk.cartPaymentCodTitle.tr,
+                                cashSubtitle: Tk.cartPaymentCodSubtitle.tr,
+                                walletTitle: Tk.cartPaymentWalletTitle.tr,
+                                walletSubtitle: Tk.cartPaymentWalletSubtitle.tr,
+                                receiverNameLabel:
+                                    Tk.cartPaymentReceiverName.tr,
+                                walletNumberLabel:
+                                    Tk.cartPaymentWalletNumber.tr,
+                                walletAccounts: paymentMethods.walletAccounts,
+                                selectedId: checkout.paymentMethodId,
+                                onChanged: checkoutNotifier.setPaymentMethod,
+                                selectedWalletAccountIndex:
+                                    checkout.selectedWalletAccountIndex,
+                                onWalletAccountChanged:
+                                    checkoutNotifier.selectWalletAccount,
+                                codEnabled: codAllowed,
+                                codDisabledReason: codDisabledReason,
+                                walletEnabled:
+                                    paymentMethods.isWalletMethodEnabled,
+                                walletDisabledReason:
+                                    paymentMethods.walletDisabledReason,
+                                isLoadingMethods: paymentMethods.isLoading,
+                                methodsErrorMessage: paymentMethods.hasError
+                                    ? paymentMethods.errorMessage
+                                    : null,
+                                onRetryLoadMethods: () => ref
+                                    .read(paymentMethodsProvider.notifier)
+                                    .loadPaymentMethods(forceRefresh: true),
+                                infoMessage: checkout.isWalletPayment
+                                    ? (isCustomCoord
+                                          ? 'يُطلب رفع إيصال التحويل لاحقاً بعد تحديد رسوم التوصيل والموافقة عليها.'
+                                          : Tk.cartPaymentWalletInfoMessage.tr)
+                                    : Tk.cartPaymentCodInfoMessage.tr,
                               ),
-                              child: Row(
-                                children: [
-                                  const Icon(
-                                    Icons.schedule_send_rounded,
-                                    size: 18,
-                                    color: Color(0xFFD97706),
+                              if (checkout.isWalletPayment && !isCustomCoord)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 16.0),
+                                  child: PaymentReceiptUploadCard(
+                                    imageFile: checkout.receiptImage,
+                                    isUploaded: checkout.hasUploadedReceipt,
+                                    isUploading: checkout.isReceiptUploading,
+                                    uploadProgress:
+                                        checkout.receiptUploadProgress,
+                                    uploadError: checkout.receiptUploadError,
+                                    onPickImage: _pickReceipt,
+                                    onRetryUpload:
+                                        checkoutNotifier.uploadReceipt,
+                                    onRemoveImage:
+                                        checkoutNotifier.clearReceipt,
                                   ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      'لا يلزم رفع إيصال التحويل الآن؛ بعد مراجعة العنوان واقتراح رسوم التوصيل وموافقتك عليها يمكنك رفع الإيصال من صفحة تفاصيل الطلب.',
-                                      style: TextStyle(
-                                        color: isDark
-                                            ? Colors.white
-                                            : const Color(0xFF78350F),
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        fontFamily: 'Cairo',
-                                        height: 1.35,
-                                      ),
+                                )
+                              else if (checkout.isWalletPayment &&
+                                  isCustomCoord)
+                                Container(
+                                  width: double.infinity,
+                                  margin: const EdgeInsets.only(top: 14),
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: const Color(
+                                      0xFFF59E0B,
+                                    ).withValues(alpha: isDark ? 0.14 : 0.08),
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: const Color(0xFFF59E0B)
+                                          .withValues(alpha: 0.35),
                                     ),
                                   ),
-                                ],
+                                  child: Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.schedule_send_rounded,
+                                        size: 18,
+                                        color: Color(0xFFD97706),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          'لا يلزم رفع إيصال التحويل الآن؛ بعد مراجعة العنوان واقتراح رسوم التوصيل وموافقتك عليها يمكنك رفع الإيصال من صفحة تفاصيل الطلب.',
+                                          style: TextStyle(
+                                            color: isDark
+                                                ? Colors.white
+                                                : const Color(0xFF78350F),
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                            fontFamily: 'Cairo',
+                                            height: 1.35,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          );
+                        }
+
+                        Widget buildSummaryColumn() {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              PaymentContactSection(
+                                lines: contact.lines,
+                                onEdit: () =>
+                                    AppNav.toNamed(AppRoutes.editProfile),
                               ),
+                              const SizedBox(height: 16),
+                              PaymentItemsHeader(
+                                title: Tk.cartPaymentItems.tr,
+                                count: cart.totalQuantity,
+                              ),
+                              const SizedBox(height: 10),
+                              _buildItemsPreviewCard(context, cart),
+                              const SizedBox(height: 16),
+                              _buildSecurityBanner(context),
+                              const SizedBox(height: 18),
+                              _PaymentSummaryCard(
+                                subtotal: subtotal,
+                                productDiscount: productDiscount,
+                                hasCoupon: quote.discountAmount > 0,
+                                couponCode: quote.couponCode ?? '',
+                                couponDiscountAmount: quote.discountAmount,
+                                shippingFeeText: isCustomCoord
+                                    ? 'يُحدد بعد التنسيق'
+                                    : (quote.shippingFee <= 0
+                                          ? 'مجاني'
+                                          : AppMoneyUtils.riyal(
+                                              quote.shippingFee,
+                                            )),
+                                shippingFee: quote.shippingFee,
+                                total: finalTotal,
+                                shippingTitle: shippingTitle,
+                                paymentMethod: checkout.paymentMethodLabel,
+                                isCustomCoordination: isCustomCoord,
+                              ),
+                            ],
+                          );
+                        }
+
+                        return SingleChildScrollView(
+                          physics: const BouncingScrollPhysics(),
+                          padding: EdgeInsetsDirectional.fromSTEB(
+                            hPadding,
+                            6,
+                            hPadding,
+                            120,
+                          ),
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 1120),
+                              child: isWide
+                                  ? Row(
+                                      key: const ValueKey(
+                                        'payment_wide_layout',
+                                      ),
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(
+                                          flex: 6,
+                                          child: buildPaymentSection(),
+                                        ),
+                                        const SizedBox(width: 18),
+                                        Expanded(
+                                          flex: 5,
+                                          child: buildSummaryColumn(),
+                                        ),
+                                      ],
+                                    )
+                                  : Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        buildPaymentSection(),
+                                        const SizedBox(height: 16),
+                                        buildSummaryColumn(),
+                                        const SizedBox(height: 30),
+                                      ],
+                                    ),
                             ),
-
-                          const SizedBox(height: 16),
-
-                          // Contact Information Section
-                          PaymentContactSection(
-                            lines: contact.lines,
-                            onEdit: () => AppNav.toNamed(AppRoutes.editProfile),
                           ),
-
-                          const SizedBox(height: 16),
-
-                          // Order Items Preview Section
-                          PaymentItemsHeader(
-                            title: Tk.cartPaymentItems.tr,
-                            count: cart.totalQuantity,
-                          ),
-
-                          const SizedBox(height: 10),
-
-                          _buildItemsPreviewCard(context, cart),
-
-                          const SizedBox(height: 16),
-
-                          // Security Guarantee Banner
-                          _buildSecurityBanner(context),
-
-                          const SizedBox(height: 18),
-
-                          // Final Order Payment Summary Card
-                          _PaymentSummaryCard(
-                            subtotal: subtotal,
-                            productDiscount: productDiscount,
-                            hasCoupon: quote.discountAmount > 0,
-                            couponCode: quote.couponCode ?? '',
-                            couponDiscountAmount: quote.discountAmount,
-                            shippingFeeText: isCustomCoord
-                                ? 'يُحدد بعد التنسيق'
-                                : (quote.shippingFee <= 0
-                                      ? 'مجاني'
-                                      : AppMoneyUtils.riyal(quote.shippingFee)),
-                            shippingFee: quote.shippingFee,
-                            total: finalTotal,
-                            shippingTitle: shippingTitle,
-                            paymentMethod: checkout.paymentMethodLabel,
-                            isCustomCoordination: isCustomCoord,
-                          ),
-
-                          const SizedBox(height: 30),
-                        ],
-                      ),
+                        );
+                      },
                     ),
                   ),
                 ],

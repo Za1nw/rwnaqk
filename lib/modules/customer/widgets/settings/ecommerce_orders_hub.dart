@@ -73,17 +73,21 @@ class EcommerceOrdersHub extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Text(
-                    Tk.settingsOrders.tr,
-                    style: AppTextTheme.cairo(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w800,
-                      color: isDark
-                          ? AppColors.textPrimaryDark
-                          : AppColors.textPrimaryLight,
+                  Expanded(
+                    child: Text(
+                      Tk.settingsOrders.tr,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextTheme.cairo(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                        color: isDark
+                            ? AppColors.textPrimaryDark
+                            : AppColors.textPrimaryLight,
+                      ),
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 8),
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -123,32 +127,39 @@ class EcommerceOrdersHub extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                _OrderStatusItem(
-                  icon: Icons.hourglass_top_rounded,
-                  label: 'قيد الانتظار',
-                  badgeCount: pendingCount,
-                  onTap: () => AppNav.toNamed(AppRoutes.orders),
+                Expanded(
+                  child: _OrderStatusItem(
+                    icon: Icons.hourglass_top_rounded,
+                    label: 'قيد الانتظار',
+                    badgeCount: pendingCount,
+                    onTap: () => AppNav.toNamed(AppRoutes.orders),
+                  ),
                 ),
-                _OrderStatusItem(
-                  icon: Icons.inventory_2_outlined,
-                  label: 'قيد التجهيز',
-                  badgeCount: processingCount,
-                  onTap: () => AppNav.toNamed(AppRoutes.orders),
+                Expanded(
+                  child: _OrderStatusItem(
+                    icon: Icons.inventory_2_outlined,
+                    label: 'قيد التجهيز',
+                    badgeCount: processingCount,
+                    onTap: () => AppNav.toNamed(AppRoutes.orders),
+                  ),
                 ),
-                _OrderStatusItem(
-                  icon: Icons.local_shipping_outlined,
-                  label: 'في الطريق',
-                  badgeCount: shippingCount,
-                  isHighlighted: shippingCount > 0,
-                  onTap: () => AppNav.toNamed(AppRoutes.orders),
+                Expanded(
+                  child: _OrderStatusItem(
+                    icon: Icons.local_shipping_outlined,
+                    label: 'في الطريق',
+                    badgeCount: shippingCount,
+                    isHighlighted: shippingCount > 0,
+                    onTap: () => AppNav.toNamed(AppRoutes.orders),
+                  ),
                 ),
-                _OrderStatusItem(
-                  icon: Icons.rate_review_outlined,
-                  label: 'بانتظار التقييم',
-                  badgeCount: reviewCount,
-                  onTap: () => AppNav.toNamed(AppRoutes.orders),
+                Expanded(
+                  child: _OrderStatusItem(
+                    icon: Icons.rate_review_outlined,
+                    label: 'بانتظار التقييم',
+                    badgeCount: reviewCount,
+                    onTap: () => AppNav.toNamed(AppRoutes.orders),
+                  ),
                 ),
               ],
             ),

@@ -62,11 +62,18 @@ class HomeScreen extends ConsumerWidget {
         child: LayoutBuilder(
           builder: (context, c) {
             final w = c.maxWidth;
+            final hPadding = HomeLayout.horizontalPadding(w);
+            final contentW = (w - (hPadding * 2)).clamp(
+              0.0,
+              HomeLayout.maxContentWidth,
+            );
 
-            final productW = AppBreakpoints.isCompact(w) ? 156.0 : 172.0;
+            final productW = AppBreakpoints.isCompact(contentW)
+                ? 156.0
+                : (AppBreakpoints.isLarge(contentW) ? 184.0 : 172.0);
             final horizontalListH = (productW / 0.84) + 128.0;
 
-            final justCols = AppBreakpoints.productGridColumns(w);
+            final justCols = AppBreakpoints.productGridColumns(contentW);
 
             return RefreshIndicator(
               color: context.primary,
@@ -80,113 +87,124 @@ class HomeScreen extends ConsumerWidget {
                 ),
                 // Bottom padding ensures floating bottom nav bar never obscures last items
                 padding: EdgeInsets.fromLTRB(
-                  HomeLayout.pageHPadding,
+                  hPadding,
                   10,
-                  HomeLayout.pageHPadding,
+                  hPadding,
                   110 + bottomInset,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // 1. Prestigious Top Header (Brand, Location, Search, Actions)
-                    ShopTopBar(
-                      title: Tk.homeTitle.tr,
-                      searchHint: Tk.homeSearchProductsHint.tr,
-                      controller: notifier.searchController,
-                      onTapField: () {
-                        ref.read(productSearchProvider.notifier).clearQuery();
-                        AppNav.toNamed(AppRoutes.search);
-                      },
-                      showBrandHeader: true,
-                      locationText: () {
-                        final activeAddress =
-                            ref.watch(selectedAddressProvider) ??
-                            ref.watch(defaultAddressProvider);
-                        if (activeAddress == null || activeAddress.isEmpty) {
-                          return Tk.homeSelectDeliveryAddress.tr;
-                        }
-                        final addressSummary =
-                            activeAddress.address.trim().isNotEmpty
-                            ? activeAddress.address.trim()
-                            : activeAddress.formatted.trim();
-                        return Tk.homeDeliverTo.trParams({
-                          'address': addressSummary,
-                        });
-                      }(),
-                      onLocationTap: () => AppNav.toNamed(AppRoutes.addresses),
-                      onNotifications: () =>
-                          AppNav.toNamed(AppRoutes.notifications),
-                      unreadNotificationsCount:
-                          ref
-                              .watch(notificationsProvider)
-                              .asData
-                              ?.value
-                              .unreadCount ??
-                          0,
-                      onCart: () => AppNav.toNamed(AppRoutes.cart),
-                      cartCount: cartCount,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: HomeLayout.maxContentWidth,
                     ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // 1. Prestigious Top Header (Brand, Location, Search, Actions)
+                        ShopTopBar(
+                          title: Tk.homeTitle.tr,
+                          searchHint: Tk.homeSearchProductsHint.tr,
+                          controller: notifier.searchController,
+                          onTapField: () {
+                            ref
+                                .read(productSearchProvider.notifier)
+                                .clearQuery();
+                            AppNav.toNamed(AppRoutes.search);
+                          },
+                          showBrandHeader: true,
+                          locationText: () {
+                            final activeAddress =
+                                ref.watch(selectedAddressProvider) ??
+                                ref.watch(defaultAddressProvider);
+                            if (activeAddress == null ||
+                                activeAddress.isEmpty) {
+                              return Tk.homeSelectDeliveryAddress.tr;
+                            }
+                            final addressSummary =
+                                activeAddress.address.trim().isNotEmpty
+                                ? activeAddress.address.trim()
+                                : activeAddress.formatted.trim();
+                            return Tk.homeDeliverTo.trParams({
+                              'address': addressSummary,
+                            });
+                          }(),
+                          onLocationTap: () =>
+                              AppNav.toNamed(AppRoutes.addresses),
+                          onNotifications: () =>
+                              AppNav.toNamed(AppRoutes.notifications),
+                          unreadNotificationsCount:
+                              ref
+                                  .watch(notificationsProvider)
+                                  .asData
+                                  ?.value
+                                  .unreadCount ??
+                              0,
+                          onCart: () => AppNav.toNamed(AppRoutes.cart),
+                          cartCount: cartCount,
+                        ),
 
-                    if (hasTopBanners) ...[
-                      const SizedBox(height: 14),
+                        if (hasTopBanners) ...[
+                          const SizedBox(height: 14),
 
-                      // 2. Promotional Banners Carousel (Hero Stage)
-                      const HomeBannerSection(),
-                    ],
+                          // 2. Promotional Banners Carousel (Hero Stage)
+                          const HomeBannerSection(),
+                        ],
 
-                    const SizedBox(height: 14),
+                        const SizedBox(height: 14),
 
-                    // 4. Quick Category Story Pills
-                    const HomeCategoriesSection(),
+                        // 4. Quick Category Story Pills
+                        const HomeCategoriesSection(),
 
-                    if (hasCollections) ...[
-                      const SizedBox(height: 18),
-                      const HomeCollectionsSection(),
-                    ],
+                        if (hasCollections) ...[
+                          const SizedBox(height: 18),
+                          const HomeCollectionsSection(),
+                        ],
 
-                    const SizedBox(height: 18),
+                        const SizedBox(height: 18),
 
-                    // 5. Flash Sale (يظهر فقط في حال وجود عروض تخفيضات سريعة)
-                    if (hasFlashSale) ...[
-                      HomeFlashSaleSection(
-                        itemWidth: productW,
-                        height: horizontalListH,
-                      ),
-                      const SizedBox(height: 22),
-                    ],
+                        // 5. Flash Sale (يظهر فقط في حال وجود عروض تخفيضات سريعة)
+                        if (hasFlashSale) ...[
+                          HomeFlashSaleSection(
+                            itemWidth: productW,
+                            height: horizontalListH,
+                          ),
+                          const SizedBox(height: 22),
+                        ],
 
-                    // 6. Top Ranked Products Showcase (Ranked #1, #2, #3 Best Products)
-                    HomeTopProductsSection(
-                      itemWidth: productW,
-                      height: horizontalListH,
+                        // 6. Top Ranked Products Showcase (Ranked #1, #2, #3 Best Products)
+                        HomeTopProductsSection(
+                          itemWidth: productW,
+                          height: horizontalListH,
+                        ),
+
+                        const SizedBox(height: 20),
+
+                        // 9. New Arrivals
+                        HomeNewItemsSection(
+                          itemWidth: productW,
+                          height: horizontalListH,
+                        ),
+
+                        if (hasSectionBanners) ...[
+                          const SizedBox(height: 22),
+                          const HomeInlineBannersSection(),
+                        ],
+
+                        const SizedBox(height: 22),
+
+                        // 10. Most Popular Items
+                        HomeMostPopularSection(
+                          itemWidth: productW,
+                          height: horizontalListH,
+                        ),
+
+                        const SizedBox(height: 22),
+
+                        // 11. Personalized Recommendations Grid
+                        HomeJustForYouSection(crossAxisCount: justCols),
+                      ],
                     ),
-
-                    const SizedBox(height: 20),
-
-                    // 9. New Arrivals
-                    HomeNewItemsSection(
-                      itemWidth: productW,
-                      height: horizontalListH,
-                    ),
-
-                    if (hasSectionBanners) ...[
-                      const SizedBox(height: 22),
-                      const HomeInlineBannersSection(),
-                    ],
-
-                    const SizedBox(height: 22),
-
-                    // 10. Most Popular Items
-                    HomeMostPopularSection(
-                      itemWidth: productW,
-                      height: horizontalListH,
-                    ),
-
-                    const SizedBox(height: 22),
-
-                    // 11. Personalized Recommendations Grid (2 Columns)
-                    HomeJustForYouSection(crossAxisCount: justCols),
-                  ],
+                  ),
                 ),
               ),
             );

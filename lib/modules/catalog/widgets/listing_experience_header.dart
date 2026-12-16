@@ -14,6 +14,7 @@ import 'package:rwnaqk_frontend/modules/catalog/models/products_listing_state.da
 class ListingExperienceHeader extends StatelessWidget {
   final ProductsListingState state;
   final int cartCount;
+  final bool isWide;
   final VoidCallback onBack;
   final VoidCallback onSearch;
   final VoidCallback onCart;
@@ -22,6 +23,7 @@ class ListingExperienceHeader extends StatelessWidget {
     super.key,
     required this.state,
     required this.cartCount,
+    this.isWide = false,
     required this.onBack,
     required this.onSearch,
     required this.onCart,
@@ -39,7 +41,9 @@ class ListingExperienceHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isOffer = state.source == 'banner_offer';
-    final expandedHeight = isOffer ? 196.0 : 146.0;
+    final expandedHeight = isWide
+        ? (isOffer ? 280.0 : 172.0)
+        : (isOffer ? 196.0 : 146.0);
     final style = _ExperienceStyle.fromState(context, state);
 
     return SliverAppBar(
@@ -110,7 +114,313 @@ class ListingExperienceHeader extends StatelessWidget {
           end: 108,
           bottom: 14,
         ),
-        background: _ExperienceHeroBackground(state: state, style: style),
+        background: _ExperienceHeroBackground(
+          state: state,
+          style: style,
+          isWide: isWide,
+        ),
+      ),
+    );
+  }
+}
+
+/// بطاقة ترويسة عرضية متجاوبة للشاشات الكبيرة (تدعم العرض الجانبي في لوحتين أو العرض الأفقي).
+class ListingExperienceBannerCard extends StatelessWidget {
+  final ProductsListingState state;
+  final bool isSidebar;
+
+  const ListingExperienceBannerCard({
+    super.key,
+    required this.state,
+    this.isSidebar = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final style = _ExperienceStyle.fromState(context, state);
+    final imageUrl = state.contextBannerImageUrl?.trim() ?? '';
+    final hasImage = state.source == 'banner_offer' && imageUrl.isNotEmpty;
+    final subtitle = state.contextSubtitle?.trim() ?? '';
+
+    if (isSidebar) {
+      return Container(
+        key: const ValueKey('listing_wide_banner_sidebar'),
+        decoration: BoxDecoration(
+          color: context.card,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(
+            color: context.isDark
+                ? BrandColors.gold.withValues(alpha: 0.28)
+                : context.border.withValues(alpha: 0.75),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: context.shadow.withValues(
+                alpha: context.isDark ? 0.22 : 0.06,
+              ),
+              blurRadius: 18,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (hasImage)
+              AspectRatio(
+                aspectRatio: 1.12,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    AppNetworkImage(
+                      url: imageUrl,
+                      fit: BoxFit.cover,
+                      backgroundColor: Colors.transparent,
+                      errorWidget: const SizedBox.shrink(),
+                    ),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          stops: const [0.45, 1.0],
+                          colors: [
+                            Colors.transparent,
+                            context.card.withValues(alpha: 0.92),
+                          ],
+                        ),
+                      ),
+                    ),
+                    PositionedDirectional(
+                      top: 12,
+                      start: 12,
+                      child: _ExperiencePillBadge(style: style),
+                    ),
+                  ],
+                ),
+              ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(18, hasImage ? 6 : 18, 18, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (!hasImage) ...[
+                    _ExperiencePillBadge(style: style),
+                    const SizedBox(height: 10),
+                  ],
+                  Text(
+                    state.title,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: context.foreground,
+                      fontSize: 21,
+                      fontWeight: FontWeight.w900,
+                      height: 1.25,
+                    ),
+                  ),
+                  if (subtitle.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsetsDirectional.only(start: 10),
+                      decoration: const BoxDecoration(
+                        border: BorderDirectional(
+                          start: BorderSide(color: BrandColors.gold, width: 3),
+                        ),
+                      ),
+                      child: Text(
+                        subtitle,
+                        style: TextStyle(
+                          color: context.mutedForeground,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          height: 1.45,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      key: const ValueKey('listing_wide_banner_card'),
+      decoration: BoxDecoration(
+        gradient: style.gradient,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: style.pillBorderColor.withValues(alpha: 0.45),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: context.shadow.withValues(
+              alpha: context.isDark ? 0.24 : 0.08,
+            ),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: hasImage
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  flex: 6,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 20,
+                    ),
+                    child: _ExperiencePillAndTitle(
+                      state: state,
+                      style: style,
+                      subtitle: subtitle,
+                      titleSize: 23,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  flex: 5,
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                      0,
+                      12,
+                      12,
+                      12,
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: AspectRatio(
+                        aspectRatio: 16 / 9,
+                        child: AppNetworkImage(
+                          url: imageUrl,
+                          fit: BoxFit.cover,
+                          backgroundColor: Colors.transparent,
+                          errorWidget: const SizedBox.shrink(),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+              child: _ExperiencePillAndTitle(
+                state: state,
+                style: style,
+                subtitle: subtitle,
+                titleSize: 22,
+              ),
+            ),
+    );
+  }
+}
+
+class _ExperiencePillAndTitle extends StatelessWidget {
+  final ProductsListingState state;
+  final _ExperienceStyle style;
+  final String subtitle;
+  final double titleSize;
+
+  const _ExperiencePillAndTitle({
+    required this.state,
+    required this.style,
+    required this.subtitle,
+    this.titleSize = 20,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _ExperiencePillBadge(style: style),
+            if (state.source == 'top_products') ...[
+              const SizedBox(width: 8),
+              const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.star_rounded, size: 14, color: BrandColors.gold),
+                  Icon(Icons.star_rounded, size: 14, color: BrandColors.gold),
+                  Icon(Icons.star_rounded, size: 14, color: BrandColors.gold),
+                  Icon(Icons.star_rounded, size: 14, color: BrandColors.gold),
+                  Icon(Icons.star_rounded, size: 14, color: BrandColors.gold),
+                ],
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          state.title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: style.foreground,
+            fontSize: titleSize,
+            fontWeight: FontWeight.w900,
+            height: 1.2,
+          ),
+        ),
+        if (state.source == 'banner_offer' && subtitle.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            subtitle,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: style.foreground.withValues(alpha: 0.86),
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _ExperiencePillBadge extends StatelessWidget {
+  final _ExperienceStyle style;
+
+  const _ExperiencePillBadge({required this.style});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: style.pillBackground,
+        borderRadius: BorderRadius.circular(99),
+        border: Border.all(color: style.pillBorderColor, width: 0.8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(style.icon, size: 13, color: style.pillForeground),
+          const SizedBox(width: 5),
+          Text(
+            style.pillLabel,
+            style: TextStyle(
+              color: style.pillForeground,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -148,8 +458,13 @@ class _HeaderIconPill extends StatelessWidget {
 class _ExperienceHeroBackground extends StatelessWidget {
   final ProductsListingState state;
   final _ExperienceStyle style;
+  final bool isWide;
 
-  const _ExperienceHeroBackground({required this.state, required this.style});
+  const _ExperienceHeroBackground({
+    required this.state,
+    required this.style,
+    this.isWide = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -174,9 +489,13 @@ class _ExperienceHeroBackground extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
+                stops: const [0.0, 0.45, 1.0],
                 colors: [
-                  Colors.black.withValues(alpha: 0.35),
-                  BrandColors.burgundyDark.withValues(alpha: 0.88),
+                  Colors.transparent,
+                  Colors.black.withValues(alpha: isWide ? 0.12 : 0.25),
+                  BrandColors.burgundyDark.withValues(
+                    alpha: isWide ? 0.58 : 0.78,
+                  ),
                 ],
               ),
             ),
@@ -204,10 +523,17 @@ class _ExperienceHeroBackground extends StatelessWidget {
         SafeArea(
           bottom: false,
           child: Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(18, 52, 18, 16),
+            padding: EdgeInsetsDirectional.fromSTEB(
+              isWide ? 32 : 18,
+              52,
+              isWide ? 32 : 18,
+              isWide ? 22 : 16,
+            ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.end,
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: isWide
+                  ? CrossAxisAlignment.center
+                  : CrossAxisAlignment.start,
               children: [
                 Row(
                   mainAxisSize: MainAxisSize.min,
@@ -285,22 +611,26 @@ class _ExperienceHeroBackground extends StatelessWidget {
                   state.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
+                  textAlign: isWide ? TextAlign.center : TextAlign.start,
                   style: TextStyle(
                     color: style.foreground,
-                    fontSize: state.source == 'banner_offer' ? 21 : 19,
+                    fontSize: isWide
+                        ? (state.source == 'banner_offer' ? 25 : 22)
+                        : (state.source == 'banner_offer' ? 21 : 19),
                     fontWeight: FontWeight.w900,
                     height: 1.18,
                   ),
                 ),
                 if (state.source == 'banner_offer' && subtitle.isNotEmpty) ...[
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 6),
                   Text(
                     subtitle,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
+                    textAlign: isWide ? TextAlign.center : TextAlign.start,
                     style: TextStyle(
-                      color: style.foreground.withValues(alpha: 0.86),
-                      fontSize: 12.5,
+                      color: style.foreground.withValues(alpha: 0.90),
+                      fontSize: isWide ? 14 : 12.5,
                       fontWeight: FontWeight.w600,
                     ),
                   ),

@@ -70,27 +70,59 @@ class _WishlistTabContent extends ConsumerWidget {
 
         const SizedBox(height: 10),
 
-        // Products List
+        // Products List / Responsive Grid
         Expanded(
-          child: ListView.separated(
-            key: const ValueKey('wishlist_list'),
-            physics: const BouncingScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(
-              0,
-              4,
-              0,
-              110 + MediaQuery.paddingOf(context).bottom,
-            ),
-            itemCount: items.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 12),
-            itemBuilder: (_, i) {
-              final item = items[i];
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final w = constraints.maxWidth;
+              final listPadding = EdgeInsets.fromLTRB(
+                0,
+                4,
+                0,
+                110 + MediaQuery.paddingOf(context).bottom,
+              );
 
-              return WishlistItemTile(
-                item: item,
-                onTap: () => notifier.openProduct(item),
-                onRemove: () => notifier.removeFromWishlist(item.id),
-                onAddToCart: () => notifier.addToCart(item),
+              if (w >= 680) {
+                final cols = w >= 1060 ? 3 : 2;
+                return GridView.builder(
+                  key: const ValueKey('wishlist_grid'),
+                  physics: const BouncingScrollPhysics(),
+                  padding: listPadding,
+                  itemCount: items.length,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: cols,
+                    crossAxisSpacing: 14,
+                    mainAxisSpacing: 14,
+                    mainAxisExtent: 168,
+                  ),
+                  itemBuilder: (_, i) {
+                    final item = items[i];
+                    return WishlistItemTile(
+                      item: item,
+                      onTap: () => notifier.openProduct(item),
+                      onRemove: () => notifier.removeFromWishlist(item.id),
+                      onAddToCart: () => notifier.addToCart(item),
+                    );
+                  },
+                );
+              }
+
+              return ListView.separated(
+                key: const ValueKey('wishlist_list'),
+                physics: const BouncingScrollPhysics(),
+                padding: listPadding,
+                itemCount: items.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 12),
+                itemBuilder: (_, i) {
+                  final item = items[i];
+
+                  return WishlistItemTile(
+                    item: item,
+                    onTap: () => notifier.openProduct(item),
+                    onRemove: () => notifier.removeFromWishlist(item.id),
+                    onAddToCart: () => notifier.addToCart(item),
+                  );
+                },
               );
             },
           ),

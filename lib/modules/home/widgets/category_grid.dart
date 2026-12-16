@@ -89,26 +89,40 @@ class CategoryGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     if (items.isEmpty) return const SizedBox.shrink();
 
-    return SizedBox(
-      height: 98,
-      child: ListView.separated(
-        clipBehavior: Clip.none,
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        itemCount: items.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 14),
-        itemBuilder: (context, i) {
-          final item = items[i];
-          final icon = _categoryIcon(item.name);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final w = constraints.maxWidth;
+        final isLarge = w >= 900;
+        final isMedium = w >= 600;
+        final circleSize = isLarge ? 74.0 : (isMedium ? 68.0 : 60.0);
+        final pillWidth = isLarge ? 90.0 : (isMedium ? 82.0 : 72.0);
+        final itemSpacing = isLarge ? 18.0 : (isMedium ? 16.0 : 14.0);
+        final listHeight = circleSize + 40.0;
 
-          return _CategoryPill(
-            item: item,
-            icon: icon,
-            onTap: () => onTap(item),
-            index: i,
-          );
-        },
-      ),
+        return SizedBox(
+          height: listHeight,
+          child: ListView.separated(
+            clipBehavior: Clip.none,
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            itemCount: items.length,
+            separatorBuilder: (_, _) => SizedBox(width: itemSpacing),
+            itemBuilder: (context, i) {
+              final item = items[i];
+              final icon = _categoryIcon(item.name);
+
+              return _CategoryPill(
+                item: item,
+                icon: icon,
+                onTap: () => onTap(item),
+                index: i,
+                pillWidth: pillWidth,
+                circleSize: circleSize,
+              );
+            },
+          ),
+        );
+      },
     );
   }
 }
@@ -118,12 +132,16 @@ class _CategoryPill extends StatefulWidget {
   final IconData icon;
   final VoidCallback onTap;
   final int index;
+  final double pillWidth;
+  final double circleSize;
 
   const _CategoryPill({
     required this.item,
     required this.icon,
     required this.onTap,
     required this.index,
+    required this.pillWidth,
+    required this.circleSize,
   });
 
   @override
@@ -147,14 +165,14 @@ class _CategoryPillState extends State<_CategoryPill> {
         scale: _pressed ? 0.94 : 1.0,
         duration: const Duration(milliseconds: 140),
         child: SizedBox(
-          width: 72,
+          width: widget.pillWidth,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               // Circular / Squircle Icon Card
               Container(
-                width: 60,
-                height: 60,
+                width: widget.circleSize,
+                height: widget.circleSize,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: isFirst

@@ -118,146 +118,110 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
       backgroundColor: context.background,
       body: SafeArea(
         bottom: false,
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(
-            parent: BouncingScrollPhysics(),
-          ),
-          // مساحة سفلية تكفي لشريط التنقل السفلي العائم مع تقليل الفراغ الزائد.
-          padding: EdgeInsets.fromLTRB(
-            16,
-            12,
-            16,
-            88 + MediaQuery.paddingOf(context).bottom,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // 1. ترويسة المتجر الراقية لصفحة الحساب
-              Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: Row(
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final w = constraints.maxWidth;
+            final hPadding = w >= 900 ? 28.0 : (w >= 520 ? 22.0 : 16.0);
+            final isWide = w >= 820;
+
+            final preferencesGroup = SettingsGroupCard(
+              title: 'تفضيلات ومظهر التطبيق',
+              icon: Icons.tune_rounded,
+              children: [
+                // الإشعارات العامة
+                SettingsListTile(
+                  icon: Icons.notifications_none_rounded,
+                  title: 'الإشعارات العامة',
+                  subtitle: 'إشعارات العروض الخاصة وحالة الشحنات',
+                  showChevron: false,
+                  trailing: notificationPermission.when(
+                    data: (isEnabled) => _BrandNotificationSwitch(
+                      value: isEnabled,
+                      isDark: isDark,
+                      onChanged: settings.isUpdatingNotifications
+                          ? null
+                          : settingsNotifier.updateNotificationsPermission,
+                    ),
+                    loading: () => _BrandNotificationSwitch(
+                      value: false,
+                      isDark: isDark,
+                      onChanged: null,
+                    ),
+                    error: (error, stackTrace) => IconButton(
+                      tooltip:
+                          'تعذر التحقق من إذن الإشعارات. اضغط لإعادة المحاولة.',
+                      onPressed: () =>
+                          ref.invalidate(notificationPermissionProvider),
+                      icon: const Icon(Icons.refresh_rounded),
+                    ),
+                  ),
+                ),
+
+                // مظهر التطبيق (ثيم)
+                SettingsListTile(
+                  icon: currentTheme == ThemeMode.dark
+                      ? Icons.dark_mode_outlined
+                      : (currentTheme == ThemeMode.light
+                            ? Icons.light_mode_outlined
+                            : Icons.brightness_auto_outlined),
+                  title: Tk.settingsDarkMode.tr,
+                  subtitle: currentTheme == ThemeMode.dark
+                      ? 'الوضع الليلي (داكن)'
+                      : (currentTheme == ThemeMode.light
+                            ? 'الوضع النهاري (فاتح)'
+                            : 'تلقائي (حسب الجهاز)'),
+                  onTap: () => ThemeModeSelectionSheet.show(context),
+                  trailing: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: (isDark ? BrandColors.gold : BrandColors.burgundy)
+                          .withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color:
+                            (isDark ? BrandColors.gold : BrandColors.burgundy)
+                                .withValues(alpha: 0.30),
+                        width: 1,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          Tk.navAccount.tr, // 'حسابي'
+                          themeBadge,
                           style: AppTextTheme.cairo(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w900,
-                            color: context.foreground,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: isDark
+                                ? BrandColors.gold
+                                : BrandColors.burgundy,
                           ),
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'أهلاً بك في عالم رَوْنَقُك الفاخر',
-                          style: AppTextTheme.cairo(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: isDark
-                                ? AppColors.textSecondaryDark
-                                : AppColors.textSecondaryLight,
-                          ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.chevron_left_rounded,
+                          size: 16,
+                          color: isDark
+                              ? BrandColors.gold
+                              : BrandColors.burgundy,
                         ),
                       ],
                     ),
-                    const Spacer(),
-
-                    // زر التواصل عبر واتساب
-                    _TopActionButton(
-                      icon: Icons.chat_bubble_outline_rounded,
-                      tooltip: 'تواصل مع خدمة العملاء عبر واتساب',
-                      onTap: SupportContactActions.launchWhatsApp,
-                    ),
-                    const SizedBox(width: 8),
-
-                    // زر مركز المساعدة
-                    _TopActionButton(
-                      icon: Icons.help_outline_rounded,
-                      tooltip: Tk.settingsHelpCenter.tr,
-                      onTap: () => AppNav.toNamed(AppRoutes.helpCenter),
-                    ),
-                  ],
-                ),
-              ),
-
-              // 2. بطاقة العضوية أو حالة التحقق أو الزائر
-              if (isCheckingSession)
-                const _CheckingSessionProfileHeader()
-              else if (isAuthenticated && customer != null)
-                SettingsUserHeader(
-                  name: displayName,
-                  phone: phone,
-                  avatarPath: '',
-                  avatarUrl: customer.avatarUrl ?? '',
-                  isVerified: customer.phoneVerifiedAt != null,
-                  onTap: () => AppNav.toNamed(AppRoutes.profile),
-                  onEdit: () => AppNav.toNamed(AppRoutes.editProfile),
-                )
-              else if (isAuthenticated)
-                _OfflineProfileHeader(
-                  onRetry: () =>
-                      ref.read(authSessionProvider.notifier).bootstrapSession(),
-                )
-              else
-                _GuestProfileHeader(
-                  onLogin: () => AppNav.toNamed(AppRoutes.login),
-                ),
-
-              // 3-5. أقسام التجارة والحساب للمستخدم المسجل والمؤكد فقط
-              if (isAuthenticated) ...[
-                const SizedBox(height: 16),
-                const _AuthenticatedCommerceSections(),
-              ],
-              const SizedBox(height: 16),
-
-              // 6. تفضيلات التطبيق (الثيم، اللغة، الإشعارات) — متاحة للجميع
-              SettingsGroupCard(
-                title: 'تفضيلات ومظهر التطبيق',
-                icon: Icons.tune_rounded,
-                children: [
-                  // الإشعارات العامة
-                  SettingsListTile(
-                    icon: Icons.notifications_none_rounded,
-                    title: 'الإشعارات العامة',
-                    subtitle: 'إشعارات العروض الخاصة وحالة الشحنات',
-                    showChevron: false,
-                    trailing: notificationPermission.when(
-                      data: (isEnabled) => _BrandNotificationSwitch(
-                        value: isEnabled,
-                        isDark: isDark,
-                        onChanged: settings.isUpdatingNotifications
-                            ? null
-                            : settingsNotifier.updateNotificationsPermission,
-                      ),
-                      loading: () => _BrandNotificationSwitch(
-                        value: false,
-                        isDark: isDark,
-                        onChanged: null,
-                      ),
-                      error: (error, stackTrace) => IconButton(
-                        tooltip: 'تعذر التحقق من إذن الإشعارات. اضغط لإعادة المحاولة.',
-                        onPressed: () =>
-                            ref.invalidate(notificationPermissionProvider),
-                        icon: const Icon(Icons.refresh_rounded),
-                      ),
-                    ),
                   ),
+                ),
 
-                  // مظهر التطبيق (ثيم)
+                // لغة التطبيق (مخفية مؤقتاً حتى التحديث القادم)
+                if (false)
                   SettingsListTile(
-                    icon: currentTheme == ThemeMode.dark
-                        ? Icons.dark_mode_outlined
-                        : (currentTheme == ThemeMode.light
-                              ? Icons.light_mode_outlined
-                              : Icons.brightness_auto_outlined),
-                    title: Tk.settingsDarkMode.tr,
-                    subtitle: currentTheme == ThemeMode.dark
-                        ? 'الوضع الليلي (داكن)'
-                        : (currentTheme == ThemeMode.light
-                              ? 'الوضع النهاري (فاتح)'
-                              : 'تلقائي (حسب الجهاز)'),
-                    onTap: () => ThemeModeSelectionSheet.show(context),
+                    icon: Icons.language_rounded,
+                    title: Tk.settingsLanguage.tr,
+                    subtitle: isArabic
+                        ? 'العربية (اليمن)'
+                        : 'English (International)',
+                    onTap: () => LanguageSelectionSheet.show(context),
                     trailing: Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
@@ -279,7 +243,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            themeBadge,
+                            isArabic ? 'العربية' : 'English',
                             style: AppTextTheme.cairo(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w800,
@@ -300,159 +264,257 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                       ),
                     ),
                   ),
+              ],
+            );
 
-                  // لغة التطبيق (مخفية مؤقتاً حتى التحديث القادم)
-                  if (false)
-                    SettingsListTile(
-                      icon: Icons.language_rounded,
-                      title: Tk.settingsLanguage.tr,
-                      subtitle: isArabic
-                          ? 'العربية (اليمن)'
-                          : 'English (International)',
-                      onTap: () => LanguageSelectionSheet.show(context),
-                      trailing: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color:
-                              (isDark ? BrandColors.gold : BrandColors.burgundy)
-                                  .withValues(alpha: 0.10),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color:
-                                (isDark
-                                        ? BrandColors.gold
-                                        : BrandColors.burgundy)
-                                    .withValues(alpha: 0.30),
-                            width: 1,
-                          ),
-                        ),
+            final supportGroup = SettingsGroupCard(
+              title: Tk.settingsSupport.tr,
+              icon: Icons.support_agent_outlined,
+              children: [
+                SettingsListTile(
+                  icon: Icons.headset_mic_outlined,
+                  title: 'تواصل معنا',
+                  subtitle: 'خدمة العملاء ومواقع التواصل الاجتماعي',
+                  onTap: () =>
+                      SupportContactActions.showContactOptions(context),
+                ),
+                SettingsListTile(
+                  icon: Icons.help_outline_rounded,
+                  title: Tk.settingsHelpCenter.tr,
+                  subtitle: Tk.settingsHelpCenterSubtitle.tr,
+                  onTap: () => AppNav.toNamed(AppRoutes.helpCenter),
+                ),
+                SettingsListTile(
+                  icon: Icons.phone_outlined,
+                  title: 'اتصال بخدمة العملاء',
+                  subtitle: 'اتصل على ${AppEnv.supportPhone}',
+                  onTap: SupportContactActions.callCustomerService,
+                ),
+              ],
+            );
+
+            final legalGroup = SettingsGroupCard(
+              title: 'السياسات والخصوصية',
+              icon: Icons.policy_outlined,
+              children: [
+                SettingsListTile(
+                  icon: Icons.privacy_tip_outlined,
+                  title: 'سياسة الخصوصية',
+                  subtitle: 'اطلع على كيفية جمع وحماية بياناتك',
+                  onTap: () =>
+                      _openLegalUrl('https://rwnqk.com/privacy-policy'),
+                ),
+                SettingsListTile(
+                  icon: Icons.description_outlined,
+                  title: 'الشروط والأحكام',
+                  subtitle: 'شروط استخدام تطبيق ومتجر رونقك',
+                  onTap: () => _openLegalUrl('https://rwnqk.com/terms'),
+                ),
+              ],
+            );
+
+            return SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
+              padding: EdgeInsets.fromLTRB(
+                hPadding,
+                12,
+                hPadding,
+                88 + MediaQuery.paddingOf(context).bottom,
+              ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1120),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // 1. ترويسة المتجر الراقية لصفحة الحساب
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
                         child: Row(
-                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                              isArabic ? 'العربية' : 'English',
-                              style: AppTextTheme.cairo(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w800,
-                                color: isDark
-                                    ? BrandColors.gold
-                                    : BrandColors.burgundy,
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    Tk.navAccount.tr, // 'حسابي'
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTextTheme.cairo(
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.w900,
+                                      color: context.foreground,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'أهلاً بك في عالم رَوْنَقُك الفاخر',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTextTheme.cairo(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: isDark
+                                          ? AppColors.textSecondaryDark
+                                          : AppColors.textSecondaryLight,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            const SizedBox(width: 4),
-                            Icon(
-                              Icons.chevron_left_rounded,
-                              size: 16,
-                              color: isDark
-                                  ? BrandColors.gold
-                                  : BrandColors.burgundy,
+                            const SizedBox(width: 8),
+
+                            // زر التواصل عبر واتساب
+                            _TopActionButton(
+                              icon: Icons.chat_bubble_outline_rounded,
+                              tooltip: 'تواصل مع خدمة العملاء عبر واتساب',
+                              onTap: SupportContactActions.launchWhatsApp,
+                            ),
+                            const SizedBox(width: 8),
+
+                            // زر مركز المساعدة
+                            _TopActionButton(
+                              icon: Icons.help_outline_rounded,
+                              tooltip: Tk.settingsHelpCenter.tr,
+                              onTap: () => AppNav.toNamed(AppRoutes.helpCenter),
                             ),
                           ],
                         ),
                       ),
-                    ),
-                ],
-              ),
-              // 7. قسم الأمان وحماية الحساب (للمستخدم المسجل فقط)
-              if (isAuthenticated) ...[
-                const SizedBox(height: 16),
-                const _AuthenticatedSecuritySection(),
-              ],
-              const SizedBox(height: 16),
 
-              // 8. مجموعة الدعم والخدمات — متاحة للجميع
-              SettingsGroupCard(
-                title: Tk.settingsSupport.tr,
-                icon: Icons.support_agent_outlined,
-                children: [
-                  SettingsListTile(
-                    icon: Icons.headset_mic_outlined,
-                    title: 'تواصل معنا',
-                    subtitle: 'خدمة العملاء ومواقع التواصل الاجتماعي',
-                    onTap: () =>
-                        SupportContactActions.showContactOptions(context),
-                  ),
-                  SettingsListTile(
-                    icon: Icons.help_outline_rounded,
-                    title: Tk.settingsHelpCenter.tr,
-                    subtitle: Tk.settingsHelpCenterSubtitle.tr,
-                    onTap: () => AppNav.toNamed(AppRoutes.helpCenter),
-                  ),
-                  SettingsListTile(
-                    icon: Icons.phone_outlined,
-                    title: 'اتصال بخدمة العملاء',
-                    subtitle: 'اتصل على ${AppEnv.supportPhone}',
-                    onTap: SupportContactActions.callCustomerService,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
+                      // 2. بطاقة العضوية أو حالة التحقق أو الزائر
+                      if (isCheckingSession)
+                        const _CheckingSessionProfileHeader()
+                      else if (isAuthenticated && customer != null)
+                        SettingsUserHeader(
+                          name: displayName,
+                          phone: phone,
+                          avatarPath: '',
+                          avatarUrl: customer.avatarUrl ?? '',
+                          isVerified: customer.phoneVerifiedAt != null,
+                          onTap: () => AppNav.toNamed(AppRoutes.profile),
+                          onEdit: () => AppNav.toNamed(AppRoutes.editProfile),
+                        )
+                      else if (isAuthenticated)
+                        _OfflineProfileHeader(
+                          onRetry: () => ref
+                              .read(authSessionProvider.notifier)
+                              .bootstrapSession(),
+                        )
+                      else
+                        _GuestProfileHeader(
+                          onLogin: () => AppNav.toNamed(AppRoutes.login),
+                        ),
 
-              // 8.5 السياسات والخصوصية (متاحة للجميع)
-              SettingsGroupCard(
-                title: 'السياسات والخصوصية',
-                icon: Icons.policy_outlined,
-                children: [
-                  SettingsListTile(
-                    icon: Icons.privacy_tip_outlined,
-                    title: 'سياسة الخصوصية',
-                    subtitle: 'اطلع على كيفية جمع وحماية بياناتك',
-                    onTap: () =>
-                        _openLegalUrl('https://rwnqk.com/privacy-policy'),
-                  ),
-                  SettingsListTile(
-                    icon: Icons.description_outlined,
-                    title: 'الشروط والأحكام',
-                    subtitle: 'شروط استخدام تطبيق ومتجر رونقك',
-                    onTap: () => _openLegalUrl('https://rwnqk.com/terms'),
-                  ),
-                ],
-              ),
+                      const SizedBox(height: 16),
 
-              // 9. منطقة تسجيل الخروج (للمستخدم المسجل فقط)
-              if (isAuthenticated) ...[
-                const SizedBox(height: 16),
-                _AuthenticatedSessionSection(
-                  onLogout: () => _confirmLogout(context, ref),
-                ),
-              ],
-              const SizedBox(height: 14),
-
-              // 9. تذييل وهوية المتجر
-              Center(
-                child: Column(
-                  children: [
-                    Text(
-                      'رَوْنَقُك • RWNQK',
-                      style: AppTextTheme.cairo(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                        color: (isDark ? AppColors.gold : AppColors.burgundy)
-                            .withValues(alpha: 0.75),
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      'الإصدار 1.0.0',
-                      style: AppTextTheme.cairo(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: isDark
-                            ? AppColors.textSecondaryDark.withValues(alpha: 0.6)
-                            : AppColors.textSecondaryLight.withValues(
-                                alpha: 0.7,
+                      if (isWide)
+                        Row(
+                          key: const ValueKey('settings_wide_layout'),
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              flex: 6,
+                              child: Column(
+                                children: [
+                                  if (isAuthenticated) ...[
+                                    const _AuthenticatedCommerceSections(),
+                                    const SizedBox(height: 16),
+                                  ],
+                                  preferencesGroup,
+                                ],
                               ),
+                            ),
+                            const SizedBox(width: 18),
+                            Expanded(
+                              flex: 5,
+                              child: Column(
+                                children: [
+                                  if (isAuthenticated) ...[
+                                    const _AuthenticatedSecuritySection(),
+                                    const SizedBox(height: 16),
+                                  ],
+                                  supportGroup,
+                                  const SizedBox(height: 16),
+                                  legalGroup,
+                                  if (isAuthenticated) ...[
+                                    const SizedBox(height: 16),
+                                    _AuthenticatedSessionSection(
+                                      onLogout: () =>
+                                          _confirmLogout(context, ref),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ],
+                        )
+                      else ...[
+                        if (isAuthenticated) ...[
+                          const _AuthenticatedCommerceSections(),
+                          const SizedBox(height: 16),
+                        ],
+                        preferencesGroup,
+                        if (isAuthenticated) ...[
+                          const SizedBox(height: 16),
+                          const _AuthenticatedSecuritySection(),
+                        ],
+                        const SizedBox(height: 16),
+                        supportGroup,
+                        const SizedBox(height: 16),
+                        legalGroup,
+                        if (isAuthenticated) ...[
+                          const SizedBox(height: 16),
+                          _AuthenticatedSessionSection(
+                            onLogout: () => _confirmLogout(context, ref),
+                          ),
+                        ],
+                      ],
+                      const SizedBox(height: 14),
+
+                      // 9. تذييل وهوية المتجر
+                      Center(
+                        child: Column(
+                          children: [
+                            Text(
+                              'رَوْنَقُك • RWNQK',
+                              style: AppTextTheme.cairo(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color:
+                                    (isDark
+                                            ? AppColors.gold
+                                            : AppColors.burgundy)
+                                        .withValues(alpha: 0.75),
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              'الإصدار 1.0.0',
+                              style: AppTextTheme.cairo(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: isDark
+                                    ? AppColors.textSecondaryDark.withValues(
+                                        alpha: 0.6,
+                                      )
+                                    : AppColors.textSecondaryLight.withValues(
+                                        alpha: 0.7,
+                                      ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 10),
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(height: 10),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );

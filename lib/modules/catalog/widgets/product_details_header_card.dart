@@ -90,16 +90,75 @@ class ProductDetailsHeaderCard extends StatelessWidget {
       builder: (context, c) {
         final w = c.maxWidth;
         final isCompact = w < 360;
+        final isSplit = w >= 720;
         final isWide = w > 520;
 
         final radius = isWide ? 18.0 : 16.0;
-        final padH = isWide ? 16.0 : 14.0;
-        final padV = isWide ? 14.0 : 12.0;
+        final padH = isSplit ? 20.0 : (isWide ? 16.0 : 14.0);
+        final padV = isSplit ? 18.0 : (isWide ? 14.0 : 12.0);
 
         final titleSize = isCompact ? 16.0 : (isWide ? 20.0 : 18.0);
         final priceSize = isCompact ? 22.0 : (isWide ? 30.0 : 26.0);
         final descSize = isCompact ? 12.6 : 13.0;
         final rowGap = isCompact ? 8.0 : 10.0;
+
+        final gallery = ProductDetailsHeaderGallery(
+          images: images,
+          radius: isSplit ? 14.0 : radius,
+          isFavorite: isFavorite,
+          onFavorite: onFavorite,
+          discountText: discountText,
+        );
+
+        final infoSection = Padding(
+          padding: EdgeInsets.fromLTRB(padH, padV, padH, padH),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ProductDetailsHeaderInfo(
+                title: title,
+                shortDescription: shortDescription,
+                description: description,
+                brand: brand,
+                priceText: priceText,
+                oldPriceText: oldPriceText,
+                discountText: discountText,
+                timerWidget: timerWidget,
+                rating: rating,
+                reviewsCount: reviewsCount,
+                infoText: infoText,
+                titleSize: titleSize,
+                priceSize: priceSize,
+                descSize: descSize,
+                rowGap: rowGap,
+                isWide: isWide,
+                onShare: onShare,
+              ),
+
+              const SizedBox(height: 14),
+
+              // 3. Selection & Quantity Section (معروض مباشرة دون الحاجة لفتح نافذة الخيارات)
+              _ProductSelectionAndQuantitySection(
+                hasVariations: hasVariations,
+                selectedChips: selectedChips,
+                quantity: quantity,
+                maxQuantity: maxQuantity,
+                priceText: priceText,
+                totalPriceText: totalPriceText,
+                hasSizeGuide: hasSizeGuide,
+                onOpenVariantsSheet: onOpenVariantsSheet ?? onArrowTap,
+                onSizeGuideTap: onSizeGuideTap,
+                onIncrement: onIncrementQuantity,
+                onDecrement: onDecrementQuantity,
+                attributeGroups: attributeGroups,
+                selectedAttributes: selectedAttributes,
+                onSelectAttribute: onSelectAttribute,
+                isOptionCompatible: isOptionCompatible,
+                isOptionInStock: isOptionInStock,
+              ),
+            ],
+          ),
+        );
 
         return Container(
           decoration: BoxDecoration(
@@ -117,70 +176,31 @@ class ProductDetailsHeaderCard extends StatelessWidget {
             ],
           ),
           clipBehavior: Clip.antiAlias,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // 1. Gallery
-              ProductDetailsHeaderGallery(
-                images: images,
-                radius: radius,
-                isFavorite: isFavorite,
-                onFavorite: onFavorite,
-                discountText: discountText,
-              ),
-
-              // 2. Info & Selection Card
-              Padding(
-                padding: EdgeInsets.fromLTRB(padH, padV, padH, padH),
-                child: Column(
+          child: isSplit
+              ? Row(
+                  key: const ValueKey('product_details_split_header'),
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    ProductDetailsHeaderInfo(
-                      title: title,
-                      shortDescription: shortDescription,
-                      description: description,
-                      brand: brand,
-                      priceText: priceText,
-                      oldPriceText: oldPriceText,
-                      discountText: discountText,
-                      timerWidget: timerWidget,
-                      rating: rating,
-                      reviewsCount: reviewsCount,
-                      infoText: infoText,
-                      titleSize: titleSize,
-                      priceSize: priceSize,
-                      descSize: descSize,
-                      rowGap: rowGap,
-                      isWide: isWide,
-                      onShare: onShare,
+                    Expanded(
+                      flex: 5,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 14, 6, 14),
+                        child: gallery,
+                      ),
                     ),
+                    Expanded(flex: 6, child: infoSection),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // 1. Gallery
+                    gallery,
 
-                    const SizedBox(height: 14),
-
-                    // 3. Selection & Quantity Section (معروض مباشرة دون الحاجة لفتح نافذة الخيارات)
-                    _ProductSelectionAndQuantitySection(
-                      hasVariations: hasVariations,
-                      selectedChips: selectedChips,
-                      quantity: quantity,
-                      maxQuantity: maxQuantity,
-                      priceText: priceText,
-                      totalPriceText: totalPriceText,
-                      hasSizeGuide: hasSizeGuide,
-                      onOpenVariantsSheet: onOpenVariantsSheet ?? onArrowTap,
-                      onSizeGuideTap: onSizeGuideTap,
-                      onIncrement: onIncrementQuantity,
-                      onDecrement: onDecrementQuantity,
-                      attributeGroups: attributeGroups,
-                      selectedAttributes: selectedAttributes,
-                      onSelectAttribute: onSelectAttribute,
-                      isOptionCompatible: isOptionCompatible,
-                      isOptionInStock: isOptionInStock,
-                    ),
+                    // 2. Info & Selection Card
+                    infoSection,
                   ],
                 ),
-              ),
-            ],
-          ),
         );
       },
     );
@@ -374,30 +394,37 @@ class _ProductSelectionAndQuantitySection extends StatelessWidget {
                   ],
                 ),
 
-                const Spacer(),
+                const SizedBox(width: 8),
 
                 // المبلغ الإجمالي بناءً على الخصائص والكمية المحددة
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      'المجموع',
-                      style: TextStyle(
-                        color: context.mutedForeground,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 11,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        'المجموع',
+                        style: TextStyle(
+                          color: context.mutedForeground,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 11,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      totalPriceText ?? priceText,
-                      style: TextStyle(
-                        color: context.primary,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 15.5,
+                      const SizedBox(height: 2),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: Text(
+                          totalPriceText ?? priceText,
+                          maxLines: 1,
+                          style: TextStyle(
+                            color: context.primary,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15.5,
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ],
             ),

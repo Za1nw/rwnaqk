@@ -10,6 +10,8 @@ class HomeProductItem {
 
   /// معرف المنتج الأصلي في الكتالوج، يمنع فقدان هوية المنتج عند استخدام id كـ lineId فريد في السلة
   final String? originalProductId;
+  final String? shareCode;
+  final String? shareUrl;
   final String title;
   final String imageUrl;
   final double price;
@@ -43,6 +45,8 @@ class HomeProductItem {
   const HomeProductItem({
     required this.id,
     this.originalProductId,
+    this.shareCode,
+    this.shareUrl,
     required this.title,
     required this.imageUrl,
     required this.price,
@@ -386,6 +390,8 @@ class HomeProductItem {
       id: (json['id'] ?? '').toString(),
       originalProductId: (json['originalProductId'] ?? json['product_id'])
           ?.toString(),
+      shareCode: json['share_code']?.toString(),
+      shareUrl: json['share_url']?.toString(),
       title: (json['title'] ?? json['name'] ?? '').toString(),
       imageUrl: finalImageUrl,
       price: parsedPrice,

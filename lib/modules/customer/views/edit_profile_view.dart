@@ -258,7 +258,11 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       children: [
         Row(
           children: [
-            Icon(Icons.phone_outlined, size: 16, color: context.mutedForeground),
+            Icon(
+              Icons.phone_outlined,
+              size: 16,
+              color: context.mutedForeground,
+            ),
             const SizedBox(width: 6),
             Text(
               Tk.profileEditMobile.tr,
@@ -390,198 +394,219 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       backgroundColor: context.background,
       bottomNavigationBar: SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 14),
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 350),
-            switchInCurve: Curves.easeOutBack,
-            switchOutCurve: Curves.easeIn,
-            transitionBuilder: (child, anim) => FadeTransition(
-              opacity: anim,
-              child: ScaleTransition(
-                scale: Tween<double>(begin: 0.94, end: 1.0).animate(anim),
-                child: child,
-              ),
-            ),
-            child: _isSuccess
-                ? Container(
-                    key: const ValueKey('save_success_btn'),
-                    height: 50,
-                    decoration: BoxDecoration(
-                      color: isDark ? AppColors.successDark : AppColors.success,
-                      borderRadius: BorderRadius.circular(15),
-                      boxShadow: [
-                        BoxShadow(
-                          color:
-                              (isDark
-                                      ? AppColors.successDark
-                                      : AppColors.success)
-                                  .withValues(alpha: isDark ? 0.45 : 0.28),
-                          blurRadius: 14,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        TweenAnimationBuilder<double>(
-                          tween: Tween(begin: 0.0, end: 1.0),
-                          duration: const Duration(milliseconds: 400),
-                          curve: Curves.elasticOut,
-                          builder: (context, val, child) =>
-                              Transform.scale(scale: val, child: child),
-                          child: const Icon(
-                            Icons.check_circle_rounded,
-                            color: Colors.white,
-                            size: 22,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'تم الحفظ بنجاح',
-                          style: AppTextTheme.cairo(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                : AppButton(
-                    key: const ValueKey('save_action_btn'),
-                    text: _isSaving
-                        ? 'جاري الحفظ...'
-                        : Tk.profileEditSaveChanges.tr,
-                    icon: Icons.check_circle_outline_rounded,
-                    isLoading: _isSaving,
-                    height: 50,
-                    borderRadius: 15,
-                    onPressed: _isBusy ? null : _save,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final w = constraints.maxWidth;
+            final hPad = w > 720 ? (w - 720) / 2 + 16.0 : 16.0;
+            return Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(hPad, 8, hPad, 14),
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 350),
+                switchInCurve: Curves.easeOutBack,
+                switchOutCurve: Curves.easeIn,
+                transitionBuilder: (child, anim) => FadeTransition(
+                  opacity: anim,
+                  child: ScaleTransition(
+                    scale: Tween<double>(begin: 0.94, end: 1.0).animate(anim),
+                    child: child,
                   ),
-          ),
-        ),
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            // ترويسة الصفحة مع زر الرجوع
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              child: Row(
-                children: [
-                  _TopCircleButton(
-                    icon: Icons.arrow_back_rounded,
-                    tooltip: 'الرجوع',
-                    onTap: AppNav.back,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          Tk.profileEditTitle.tr,
-                          style: AppTextTheme.cairo(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w900,
-                            color: isDark
-                                ? Colors.white
-                                : AppColors.textPrimaryLight,
-                          ),
-                        ),
-                        Text(
-                          Tk.profileEditSubtitle.tr,
-                          style: AppTextTheme.cairo(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: isDark
-                                ? AppColors.textSecondaryDark
-                                : AppColors.textSecondaryLight,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // محتوى الحقول القابل للتمرير
-            Expanded(
-              child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(
-                  parent: BouncingScrollPhysics(),
                 ),
-                padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 16, 30),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // الصورة الشخصية القابلة للتعديل
-                    const SizedBox(height: 10),
-                    EditableAvatarBadge(
-                      name: '${_firstNameCtrl.text} ${_lastNameCtrl.text}'
-                          .trim(),
-                      avatarPath: _avatarPath,
-                      avatarUrl: _avatarUrl,
-                      isUploading: _isUploadingAvatar,
-                      onPickImage: _pickAvatar,
-                    ),
-                    const SizedBox(height: 24),
-
-                    // بطاقة المعلومات الأساسية
-                    _FormCard(
-                      title: 'البيانات الشخصية',
-                      icon: Icons.person_outline_rounded,
-                      children: [
-                        Row(
+                child: _isSuccess
+                    ? Container(
+                        key: const ValueKey('save_success_btn'),
+                        height: 50,
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? AppColors.successDark
+                              : AppColors.success,
+                          borderRadius: BorderRadius.circular(15),
+                          boxShadow: [
+                            BoxShadow(
+                              color:
+                                  (isDark
+                                          ? AppColors.successDark
+                                          : AppColors.success)
+                                      .withValues(alpha: isDark ? 0.45 : 0.28),
+                              blurRadius: 14,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Expanded(
-                              child: AppInputField(
-                                controller: _firstNameCtrl,
-                                label: 'الاسم الأول',
-                                hint: 'مثال: أحمد',
-                                textInputAction: TextInputAction.next,
+                            TweenAnimationBuilder<double>(
+                              tween: Tween(begin: 0.0, end: 1.0),
+                              duration: const Duration(milliseconds: 400),
+                              curve: Curves.elasticOut,
+                              builder: (context, val, child) =>
+                                  Transform.scale(scale: val, child: child),
+                              child: const Icon(
+                                Icons.check_circle_rounded,
+                                color: Colors.white,
+                                size: 22,
                               ),
                             ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: AppInputField(
-                                controller: _lastNameCtrl,
-                                label: 'الاسم الأخير',
-                                hint: 'مثال: محمد',
-                                validator: (_) => null,
-                                textInputAction: TextInputAction.next,
+                            const SizedBox(width: 8),
+                            Text(
+                              'تم الحفظ بنجاح',
+                              style: AppTextTheme.cairo(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 14),
-                        AppInputField(
-                          controller: _emailCtrl,
-                          label: Tk.profileEditEmail.tr,
-                          hint: Tk.profileEditEmailHint.tr,
-                          validator: (_) => null,
-                          keyboardType: TextInputType.emailAddress,
-                          textInputAction: TextInputAction.next,
+                      )
+                    : AppButton(
+                        key: const ValueKey('save_action_btn'),
+                        text: _isSaving
+                            ? 'جاري الحفظ...'
+                            : Tk.profileEditSaveChanges.tr,
+                        icon: Icons.check_circle_outline_rounded,
+                        isLoading: _isSaving,
+                        height: 50,
+                        borderRadius: 15,
+                        onPressed: _isBusy ? null : _save,
+                      ),
+              ),
+            );
+          },
+        ),
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Column(
+              children: [
+                // ترويسة الصفحة مع زر الرجوع
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                  child: Row(
+                    children: [
+                      _TopCircleButton(
+                        icon: Icons.arrow_back_rounded,
+                        tooltip: 'الرجوع',
+                        onTap: AppNav.back,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              Tk.profileEditTitle.tr,
+                              style: AppTextTheme.cairo(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w900,
+                                color: isDark
+                                    ? Colors.white
+                                    : AppColors.textPrimaryLight,
+                              ),
+                            ),
+                            Text(
+                              Tk.profileEditSubtitle.tr,
+                              style: AppTextTheme.cairo(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: isDark
+                                    ? AppColors.textSecondaryDark
+                                    : AppColors.textSecondaryLight,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 14),
-                        _buildReadOnlyPhone(context, isDark),
-                        const SizedBox(height: 14),
-                        _DateOfBirthField(
-                          value: _formattedDateOfBirth,
-                          onTap: _pickDateOfBirth,
+                      ),
+                    ],
+                  ),
+                ),
+
+                // محتوى الحقول القابل للتمرير
+                Expanded(
+                  child: SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(
+                      parent: BouncingScrollPhysics(),
+                    ),
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                      16,
+                      6,
+                      16,
+                      30,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // الصورة الشخصية القابلة للتعديل
+                        const SizedBox(height: 10),
+                        EditableAvatarBadge(
+                          name: '${_firstNameCtrl.text} ${_lastNameCtrl.text}'
+                              .trim(),
+                          avatarPath: _avatarPath,
+                          avatarUrl: _avatarUrl,
+                          isUploading: _isUploadingAvatar,
+                          onPickImage: _pickAvatar,
                         ),
-                        const SizedBox(height: 14),
-                        _buildReadOnlyGender(context, isDark),
+                        const SizedBox(height: 24),
+
+                        // بطاقة المعلومات الأساسية
+                        _FormCard(
+                          title: 'البيانات الشخصية',
+                          icon: Icons.person_outline_rounded,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: AppInputField(
+                                    controller: _firstNameCtrl,
+                                    label: 'الاسم الأول',
+                                    hint: 'مثال: أحمد',
+                                    textInputAction: TextInputAction.next,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: AppInputField(
+                                    controller: _lastNameCtrl,
+                                    label: 'الاسم الأخير',
+                                    hint: 'مثال: محمد',
+                                    validator: (_) => null,
+                                    textInputAction: TextInputAction.next,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+                            AppInputField(
+                              controller: _emailCtrl,
+                              label: Tk.profileEditEmail.tr,
+                              hint: Tk.profileEditEmailHint.tr,
+                              validator: (_) => null,
+                              keyboardType: TextInputType.emailAddress,
+                              textInputAction: TextInputAction.next,
+                            ),
+                            const SizedBox(height: 14),
+                            _buildReadOnlyPhone(context, isDark),
+                            const SizedBox(height: 14),
+                            _DateOfBirthField(
+                              value: _formattedDateOfBirth,
+                              onTap: _pickDateOfBirth,
+                            ),
+                            const SizedBox(height: 14),
+                            _buildReadOnlyGender(context, isDark),
+                          ],
+                        ),
                       ],
                     ),
-                  ],
+                  ),
                 ),
-              ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

@@ -7,5 +7,21 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:usesCleartextTraffic="true"
-        tools:replace="android:usesCleartextTraffic" />
+        tools:replace="android:usesCleartextTraffic">
+        <activity android:name=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="http"
+                    android:host="10.0.2.2"
+                    android:pathPrefix="/p/" />
+                <data
+                    android:scheme="http"
+                    android:host="localhost"
+                    android:pathPrefix="/p/" />
+            </intent-filter>
+        </activity>
+    </application>
 </manifest>

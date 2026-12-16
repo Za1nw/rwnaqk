@@ -67,59 +67,67 @@ class _CollectionDetailsViewState extends ConsumerState<CollectionDetailsView> {
   Widget build(BuildContext context) {
     final state = ref.watch(collectionDetailsProvider(widget.slug));
     final notifier = ref.read(collectionDetailsProvider(widget.slug).notifier);
-    final showShopCta = state.collection != null && state.products.isNotEmpty;
+    final isWideScreen = MediaQuery.of(context).size.width >= 760;
+    final showShopCta =
+        !isWideScreen && state.collection != null && state.products.isNotEmpty;
 
     return Scaffold(
       backgroundColor: context.background,
       bottomNavigationBar: showShopCta
           ? SafeArea(
               top: false,
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                decoration: BoxDecoration(
-                  color: context.background,
-                  border: Border(
-                    top: BorderSide(
-                      color: context.isDark
-                          ? BrandColors.gold.withValues(alpha: 0.14)
-                          : context.border.withValues(alpha: 0.5),
-                    ),
-                  ),
-                ),
-                child: SizedBox(
-                  height: 48,
-                  child: DecoratedBox(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final w = constraints.maxWidth;
+                  final padH = w > 640 ? (w - 640) / 2 + 16.0 : 16.0;
+                  return Container(
+                    padding: EdgeInsets.fromLTRB(padH, 8, padH, 12),
                     decoration: BoxDecoration(
-                      gradient: BrandGradients.royalBurgundy,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: BrandColors.gold.withValues(alpha: 0.45),
-                      ),
-                    ),
-                    child: FilledButton.icon(
-                      onPressed: _scrollToProducts,
-                      icon: const Icon(
-                        Icons.arrow_downward_rounded,
-                        size: 18,
-                        color: BrandColors.gold,
-                      ),
-                      label: Text(
-                        Tk.collectionsShopAction.tr,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
+                      color: context.background,
+                      border: Border(
+                        top: BorderSide(
+                          color: context.isDark
+                              ? BrandColors.gold.withValues(alpha: 0.14)
+                              : context.border.withValues(alpha: 0.5),
                         ),
                       ),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: Colors.transparent,
-                        shadowColor: Colors.transparent,
-                        shape: RoundedRectangleBorder(
+                    ),
+                    child: SizedBox(
+                      height: 48,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: BrandGradients.royalBurgundy,
                           borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: BrandColors.gold.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: FilledButton.icon(
+                          onPressed: _scrollToProducts,
+                          icon: const Icon(
+                            Icons.arrow_downward_rounded,
+                            size: 18,
+                            color: BrandColors.gold,
+                          ),
+                          label: Text(
+                            Tk.collectionsShopAction.tr,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                            ),
+                          ),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: Colors.transparent,
+                            shadowColor: Colors.transparent,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ),
+                  );
+                },
               ),
             )
           : null,
@@ -180,7 +188,347 @@ class _CollectionDetailsViewState extends ConsumerState<CollectionDetailsView> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
+        final maxW = constraints.maxWidth;
+        final isWide = maxW >= 760;
         final heroHeight = (constraints.maxHeight * 0.40).clamp(220.0, 360.0);
+
+        if (isWide) {
+          final sidebarWidth = (maxW * 0.32).clamp(276.0, 360.0);
+          final count = collection.productsCount > 0
+              ? collection.productsCount
+              : state.products.length;
+          return Column(
+            children: [
+              AppBar(
+                backgroundColor: context.background,
+                surfaceTintColor: Colors.transparent,
+                elevation: 0,
+                centerTitle: true,
+                title: Text(
+                  Tk.collectionsTitle.tr,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: context.mutedForeground,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                leading: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: AppActionIconButton(
+                    icon: Icons.arrow_back_ios_new_rounded,
+                    onTap: () => Navigator.of(context).maybePop(),
+                    size: 38,
+                    iconSize: 18,
+                    backgroundColor: context.card,
+                    borderColor: context.border.withValues(alpha: 0.7),
+                    iconColor: context.foreground,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1280),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                      child: Row(
+                        key: const ValueKey('collection_wide_two_pane'),
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // اللوحة الجانبية الثابتة للتشكيلة (صورة + قصة التشكيلة)
+                          SizedBox(
+                            width: sidebarWidth,
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.only(bottom: 24),
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: context.card,
+                                  borderRadius: BorderRadius.circular(22),
+                                  border: Border.all(
+                                    color: context.isDark
+                                        ? BrandColors.gold.withValues(
+                                            alpha: 0.24,
+                                          )
+                                        : context.border.withValues(
+                                            alpha: 0.75,
+                                          ),
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: context.shadow.withValues(
+                                        alpha: context.isDark ? 0.22 : 0.06,
+                                      ),
+                                      blurRadius: 18,
+                                      offset: const Offset(0, 8),
+                                    ),
+                                  ],
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    AspectRatio(
+                                      aspectRatio: 0.96,
+                                      child: Stack(
+                                        fit: StackFit.expand,
+                                        children: [
+                                          Hero(
+                                            tag:
+                                                'collection-hero-${collection.slug}',
+                                            child: collection.imageUrl != null
+                                                ? AppNetworkImage(
+                                                    url: collection.imageUrl!,
+                                                    fit: BoxFit.cover,
+                                                    alignment: Alignment.center,
+                                                    errorWidget:
+                                                        const _CollectionFallbackArt(),
+                                                  )
+                                                : const _CollectionFallbackArt(),
+                                          ),
+                                          DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              gradient: LinearGradient(
+                                                begin: Alignment.topCenter,
+                                                end: Alignment.bottomCenter,
+                                                stops: const [0.52, 1.0],
+                                                colors: [
+                                                  Colors.transparent,
+                                                  context.card.withValues(
+                                                    alpha: 0.92,
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                          if (count > 0)
+                                            PositionedDirectional(
+                                              top: 12,
+                                              start: 12,
+                                              child: Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 5,
+                                                    ),
+                                                decoration: BoxDecoration(
+                                                  color: BrandColors
+                                                      .burgundyDark
+                                                      .withValues(alpha: 0.82),
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                        999,
+                                                      ),
+                                                  border: Border.all(
+                                                    color: BrandColors.gold
+                                                        .withValues(
+                                                          alpha: 0.65,
+                                                        ),
+                                                  ),
+                                                ),
+                                                child: Text(
+                                                  Tk.collectionsProductsCount
+                                                      .trParams({
+                                                        'count': '$count',
+                                                      }),
+                                                  style: const TextStyle(
+                                                    color: BrandColors.gold,
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w800,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                    _EditorialCollectionInfo(
+                                      collection: collection,
+                                      fallbackCount: state.products.length,
+                                      horizontalPadding: 18,
+                                      showDivider: false,
+                                      showCountLabel: false,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 20),
+
+                          // شبكة المنتجات القابلة للتمرير بجانب التشكيلة
+                          Expanded(
+                            child: RefreshIndicator(
+                              color: context.primary,
+                              backgroundColor: context.card,
+                              onRefresh: () =>
+                                  notifier.loadInitial(isRefresh: true),
+                              child: CustomScrollView(
+                                controller: _scrollController,
+                                physics: const AlwaysScrollableScrollPhysics(
+                                  parent: BouncingScrollPhysics(),
+                                ),
+                                slivers: [
+                                  SliverToBoxAdapter(
+                                    child: Padding(
+                                      key: _productsHeaderKey,
+                                      padding: const EdgeInsets.fromLTRB(
+                                        4,
+                                        4,
+                                        4,
+                                        14,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Container(
+                                            width: 4,
+                                            height: 18,
+                                            decoration: BoxDecoration(
+                                              gradient:
+                                                  BrandGradients.luxuryGold,
+                                              borderRadius:
+                                                  BorderRadius.circular(99),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              Tk.collectionsProductsTitle.tr,
+                                              style: TextStyle(
+                                                color: context.foreground,
+                                                fontSize: 17,
+                                                fontWeight: FontWeight.w900,
+                                              ),
+                                            ),
+                                          ),
+                                          if (collection.productsCount > 0 ||
+                                              state.products.isNotEmpty)
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 10,
+                                                    vertical: 4,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: context.card,
+                                                borderRadius:
+                                                    BorderRadius.circular(999),
+                                                border: Border.all(
+                                                  color: context.isDark
+                                                      ? BrandColors.gold
+                                                            .withValues(
+                                                              alpha: 0.25,
+                                                            )
+                                                      : context.border,
+                                                ),
+                                              ),
+                                              child: Text(
+                                                Tk.collectionsProductsCount
+                                                    .trParams({
+                                                      'count':
+                                                          '${collection.productsCount > 0 ? collection.productsCount : state.products.length}',
+                                                    }),
+                                                style: TextStyle(
+                                                  color: context.isDark
+                                                      ? BrandColors.gold
+                                                      : context.primary,
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  if (state.products.isEmpty)
+                                    SliverFillRemaining(
+                                      hasScrollBody: false,
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(24),
+                                        child: AppEmptyState(
+                                          title:
+                                              Tk.collectionsNoProductsTitle.tr,
+                                          subtitle: Tk
+                                              .collectionsNoProductsSubtitle
+                                              .tr,
+                                        ),
+                                      ),
+                                    )
+                                  else ...[
+                                    ListingGridSliver(
+                                      items: state.products,
+                                      horizontalPadding: 4,
+                                    ),
+                                    if (state.isLoadingMore)
+                                      SliverToBoxAdapter(
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 20,
+                                          ),
+                                          child: Center(
+                                            child: SizedBox(
+                                              width: 24,
+                                              height: 24,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2.5,
+                                                color: context.primary,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    if (state.loadMoreError != null)
+                                      SliverToBoxAdapter(
+                                        child: Padding(
+                                          padding: const EdgeInsets.fromLTRB(
+                                            16,
+                                            8,
+                                            16,
+                                            20,
+                                          ),
+                                          child: Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              Flexible(
+                                                child: Text(
+                                                  state.loadMoreError!,
+                                                  style: TextStyle(
+                                                    color:
+                                                        context.mutedForeground,
+                                                    fontSize: 12.5,
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              TextButton(
+                                                onPressed:
+                                                    notifier.loadMoreProducts,
+                                                child: Text(Tk.commonRetry.tr),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                  const SliverToBoxAdapter(
+                                    child: SizedBox(height: 28),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
 
         return RefreshIndicator(
           color: context.primary,
@@ -378,10 +726,16 @@ class _CollectionDetailsViewState extends ConsumerState<CollectionDetailsView> {
 class _EditorialCollectionInfo extends StatelessWidget {
   final ProductCollectionItem collection;
   final int fallbackCount;
+  final double horizontalPadding;
+  final bool showDivider;
+  final bool showCountLabel;
 
   const _EditorialCollectionInfo({
     required this.collection,
     required this.fallbackCount,
+    this.horizontalPadding = 16,
+    this.showDivider = true,
+    this.showCountLabel = true,
   });
 
   @override
@@ -393,11 +747,11 @@ class _EditorialCollectionInfo extends StatelessWidget {
         : fallbackCount;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
+      padding: EdgeInsets.fromLTRB(horizontalPadding, 4, horizontalPadding, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (count > 0) ...[
+          if (showCountLabel && count > 0) ...[
             Text(
               Tk.collectionsProductsCount.trParams({'count': '$count'}),
               style: TextStyle(
@@ -448,13 +802,15 @@ class _EditorialCollectionInfo extends StatelessWidget {
               ),
             ),
           ],
-          const SizedBox(height: 18),
-          Divider(
-            height: 1,
-            color: context.isDark
-                ? BrandColors.gold.withValues(alpha: 0.16)
-                : context.border.withValues(alpha: 0.6),
-          ),
+          if (showDivider) ...[
+            const SizedBox(height: 18),
+            Divider(
+              height: 1,
+              color: context.isDark
+                  ? BrandColors.gold.withValues(alpha: 0.16)
+                  : context.border.withValues(alpha: 0.6),
+            ),
+          ],
         ],
       ),
     );
@@ -468,7 +824,11 @@ class _CollectionDetailsSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final heroHeight = (constraints.maxHeight * 0.40).clamp(220.0, 360.0);
+        final maxW = constraints.maxWidth;
+        final isWide = maxW >= 760;
+        final heroHeight = isWide
+            ? (constraints.maxHeight * 0.36).clamp(240.0, 320.0)
+            : (constraints.maxHeight * 0.40).clamp(220.0, 360.0);
         final cols = AppBreakpoints.productGridColumns(constraints.maxWidth);
 
         return AppShimmer(
@@ -510,9 +870,17 @@ class _CollectionDetailsSkeleton extends StatelessWidget {
                     children: [
                       const SkeletonBox(width: 72, height: 12, borderRadius: 6),
                       const SizedBox(height: 8),
-                      const SkeletonBox(width: 220, height: 26, borderRadius: 8),
+                      const SkeletonBox(
+                        width: 220,
+                        height: 26,
+                        borderRadius: 8,
+                      ),
                       const SizedBox(height: 10),
-                      const SkeletonBox(width: 180, height: 16, borderRadius: 6),
+                      const SkeletonBox(
+                        width: 180,
+                        height: 16,
+                        borderRadius: 6,
+                      ),
                       const SizedBox(height: 10),
                       const SkeletonBox(
                         width: double.infinity,
@@ -520,7 +888,11 @@ class _CollectionDetailsSkeleton extends StatelessWidget {
                         borderRadius: 6,
                       ),
                       const SizedBox(height: 6),
-                      const SkeletonBox(width: 240, height: 14, borderRadius: 6),
+                      const SkeletonBox(
+                        width: 240,
+                        height: 14,
+                        borderRadius: 6,
+                      ),
                       const SizedBox(height: 18),
                       Divider(
                         height: 1,

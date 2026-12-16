@@ -48,6 +48,15 @@ class _HomeCollectionsSectionState
     super.dispose();
   }
 
+  double _viewportFractionForWidth(double width, int itemCount) {
+    if (itemCount <= 1) return 1.0;
+    if (width >= 1040) return 0.28;
+    if (width >= 820) return 0.34;
+    if (width >= 600) return 0.44;
+    if (width >= AppBreakpoints.compact) return 0.56;
+    return 0.84;
+  }
+
   @override
   Widget build(BuildContext context) {
     final collections = ref.watch(
@@ -62,12 +71,15 @@ class _HomeCollectionsSectionState
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isCompact = AppBreakpoints.isCompact(constraints.maxWidth);
-        final viewportFraction = visibleCollections.length == 1
-            ? 1.0
-            : (isCompact ? 0.84 : 0.48);
+        final w = constraints.maxWidth;
+        final isSingle = visibleCollections.length == 1;
+        final viewportFraction = _viewportFractionForWidth(
+          w,
+          visibleCollections.length,
+        );
         final controller = _ensureController(viewportFraction);
-        final cardHeight = isCompact ? 268.0 : 284.0;
+        final cardWidth = isSingle ? w.clamp(0.0, 420.0) : w * viewportFraction;
+        final cardHeight = (cardWidth * 0.90).clamp(256.0, 316.0);
         final safeCurrent = _currentPage.clamp(
           0,
           visibleCollections.length - 1,
@@ -85,68 +97,86 @@ class _HomeCollectionsSectionState
             const SizedBox(height: 12),
             SizedBox(
               height: cardHeight,
-              child: PageView.builder(
-                controller: controller,
-                padEnds: false,
-                clipBehavior: Clip.none,
-                physics: const BouncingScrollPhysics(),
-                itemCount: visibleCollections.length,
-                onPageChanged: (index) {
-                  if (_currentPage != index) {
-                    setState(() => _currentPage = index);
-                  }
-                },
-                itemBuilder: (context, index) {
-                  final item = visibleCollections[index];
-                  final isLast = index == visibleCollections.length - 1;
-
-                  return AnimatedBuilder(
-                    animation: controller,
-                    builder: (context, child) {
-                      var scale = 1.0;
-                      var opacity = 1.0;
-                      var parallaxOffset = 0.0;
-
-                      if (!reduceMotion && controller.hasClients) {
-                        final position = controller.position;
-                        final page = position.haveDimensions
-                            ? (controller.page ??
-                                  controller.initialPage.toDouble())
-                            : _currentPage.toDouble();
-                        final diff = (page - index).clamp(-1.0, 1.0);
-                        final absDiff = diff.abs();
-                        scale = 1.0 - (absDiff * 0.06);
-                        opacity = 1.0 - (absDiff * 0.16);
-                        parallaxOffset = diff * 18.0;
-                      }
-
-                      return Padding(
-                        padding: EdgeInsetsDirectional.only(
-                          end: isLast ? 0 : 12,
-                        ),
-                        child: Transform.scale(
-                          scale: scale,
-                          alignment: AlignmentDirectional.centerStart,
-                          child: Opacity(
-                            opacity: opacity,
-                            child: _HorizontalAnimatedCollectionCard(
-                              item: item,
-                              parallaxOffset: parallaxOffset,
-                              heroTag: index == 0
-                                  ? 'collection-magazine-hero-${item.slug}'
-                                  : null,
-                              onTap: () => AppNav.toNamed(
-                                AppRoutes.collectionDetails,
-                                arguments: item.slug,
-                              ),
-                            ),
+              child: isSingle
+                  ? Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: SizedBox(
+                        width: cardWidth,
+                        height: cardHeight,
+                        child: _HorizontalAnimatedCollectionCard(
+                          item: visibleCollections.first,
+                          parallaxOffset: 0.0,
+                          heroTag:
+                              'collection-magazine-hero-${visibleCollections.first.slug}',
+                          onTap: () => AppNav.toNamed(
+                            AppRoutes.collectionDetails,
+                            arguments: visibleCollections.first.slug,
                           ),
                         ),
-                      );
-                    },
-                  );
-                },
-              ),
+                      ),
+                    )
+                  : PageView.builder(
+                      controller: controller,
+                      padEnds: false,
+                      clipBehavior: Clip.none,
+                      physics: const BouncingScrollPhysics(),
+                      itemCount: visibleCollections.length,
+                      onPageChanged: (index) {
+                        if (_currentPage != index) {
+                          setState(() => _currentPage = index);
+                        }
+                      },
+                      itemBuilder: (context, index) {
+                        final item = visibleCollections[index];
+                        final isLast = index == visibleCollections.length - 1;
+
+                        return AnimatedBuilder(
+                          animation: controller,
+                          builder: (context, child) {
+                            var scale = 1.0;
+                            var opacity = 1.0;
+                            var parallaxOffset = 0.0;
+
+                            if (!reduceMotion && controller.hasClients) {
+                              final position = controller.position;
+                              final page = position.haveDimensions
+                                  ? (controller.page ??
+                                        controller.initialPage.toDouble())
+                                  : _currentPage.toDouble();
+                              final diff = (page - index).clamp(-1.0, 1.0);
+                              final absDiff = diff.abs();
+                              scale = 1.0 - (absDiff * 0.06);
+                              opacity = 1.0 - (absDiff * 0.16);
+                              parallaxOffset = diff * 12.0;
+                            }
+
+                            return Padding(
+                              padding: EdgeInsetsDirectional.only(
+                                end: isLast ? 0 : 12,
+                              ),
+                              child: Transform.scale(
+                                scale: scale,
+                                alignment: AlignmentDirectional.centerStart,
+                                child: Opacity(
+                                  opacity: opacity,
+                                  child: _HorizontalAnimatedCollectionCard(
+                                    item: item,
+                                    parallaxOffset: parallaxOffset,
+                                    heroTag: index == 0
+                                        ? 'collection-magazine-hero-${item.slug}'
+                                        : null,
+                                    onTap: () => AppNav.toNamed(
+                                      AppRoutes.collectionDetails,
+                                      arguments: item.slug,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
             ),
             if (visibleCollections.length > 1) ...[
               const SizedBox(height: 14),
@@ -185,7 +215,7 @@ class _HorizontalAnimatedCollectionCard extends StatelessWidget {
     Widget imageLayer = Transform.translate(
       offset: Offset(parallaxOffset, 0),
       child: Transform.scale(
-        scale: 1.12,
+        scale: 1.06,
         child: item.imageUrl != null
             ? AppNetworkImage(
                 url: item.imageUrl!,

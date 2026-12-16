@@ -5,6 +5,7 @@ import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
 import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/core/services/auth/providers/auth_session_providers.dart';
 import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
+import 'package:rwnaqk_frontend/core/utils/app_breakpoints.dart';
 import 'package:rwnaqk_frontend/modules/cart/providers/cart_providers.dart';
 import 'package:rwnaqk_frontend/modules/orders/providers/orders_providers.dart';
 import 'package:rwnaqk_frontend/modules/orders/widgets/order_card.dart';
@@ -43,25 +44,44 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
         backgroundColor: context.background,
         body: SafeArea(
           bottom: false,
-          child: Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildHeaderRow(context, isDark, 0, 0),
-                const SizedBox(height: 14),
-                Expanded(
-                  child: _OrdersGuestEmptyState(
-                    onLogin: () => AppNav.toNamed(
-                      AppRoutes.login,
-                      arguments: <String, dynamic>{
-                        AppRouteArgs.returnRoute: AppRoutes.orders,
-                      },
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final w = constraints.maxWidth;
+              final hPadding = w >= AppBreakpoints.large
+                  ? 28.0
+                  : (w >= AppBreakpoints.compact ? 22.0 : 16.0);
+
+              return Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1280),
+                  child: Padding(
+                    padding: EdgeInsetsDirectional.fromSTEB(
+                      hPadding,
+                      12,
+                      hPadding,
+                      0,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildHeaderRow(context, isDark, 0, 0),
+                        const SizedBox(height: 14),
+                        Expanded(
+                          child: _OrdersGuestEmptyState(
+                            onLogin: () => AppNav.toNamed(
+                              AppRoutes.login,
+                              arguments: <String, dynamic>{
+                                AppRouteArgs.returnRoute: AppRoutes.orders,
+                              },
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-              ],
-            ),
+              );
+            },
           ),
         ),
       );
@@ -76,58 +96,130 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
       backgroundColor: context.background,
       body: SafeArea(
         bottom: false,
-        child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildHeaderRow(context, isDark, count, cartCount),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final w = constraints.maxWidth;
+            final hPadding = w >= AppBreakpoints.large
+                ? 28.0
+                : (w >= AppBreakpoints.compact ? 22.0 : 16.0);
+            final contentW = (w - (hPadding * 2)).clamp(0.0, 1280.0);
+            final cols = contentW >= 1100 ? 3 : (contentW >= 720 ? 2 : 1);
 
-              const SizedBox(height: 14),
+            return Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1280),
+                child: Padding(
+                  padding: EdgeInsetsDirectional.fromSTEB(
+                    hPadding,
+                    12,
+                    hPadding,
+                    0,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildHeaderRow(context, isDark, count, cartCount),
 
-              // 2. Orders Filter Segmented Tabs
-              OrdersFilterTabs(
-                value: ordersState.filter,
-                onChanged: (f) =>
-                    ref.read(ordersProvider.notifier).setFilter(f),
-              ),
+                      const SizedBox(height: 14),
 
-              const SizedBox(height: 14),
-
-              // 3. Orders List with 110dp bottom padding
-              Expanded(
-                child:
-                    ordersState.status == OrdersStatus.loading &&
-                        ordersState.orders.isEmpty
-                    ? const Center(child: CircularProgressIndicator())
-                    : filteredOrders.isEmpty
-                    ? _OrdersEmptyState(
-                        onExplore: () => AppNav.toNamed(AppRoutes.main),
-                      )
-                    : ListView.separated(
-                        physics: const BouncingScrollPhysics(),
-                        padding: EdgeInsets.fromLTRB(
-                          0,
-                          4,
-                          0,
-                          110 + MediaQuery.paddingOf(context).bottom,
-                        ),
-                        itemCount: filteredOrders.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 14),
-                        itemBuilder: (_, i) {
-                          final order = filteredOrders[i];
-                          return OrderCard(
-                            order: order,
-                            onTap: () => AppNav.toNamed(
-                              AppRoutes.orderDetails,
-                              arguments: order,
-                            ),
-                          );
-                        },
+                      // 2. Orders Filter Segmented Tabs
+                      OrdersFilterTabs(
+                        value: ordersState.filter,
+                        onChanged: (f) =>
+                            ref.read(ordersProvider.notifier).setFilter(f),
                       ),
+
+                      const SizedBox(height: 14),
+
+                      // 3. Orders List / Multi-column Rows on Tablet
+                      Expanded(
+                        child:
+                            ordersState.status == OrdersStatus.loading &&
+                                ordersState.orders.isEmpty
+                            ? const Center(child: CircularProgressIndicator())
+                            : filteredOrders.isEmpty
+                            ? _OrdersEmptyState(
+                                onExplore: () => AppNav.toNamed(AppRoutes.main),
+                              )
+                            : cols == 1
+                            ? ListView.separated(
+                                key: const ValueKey('orders_list'),
+                                physics: const BouncingScrollPhysics(),
+                                padding: EdgeInsets.fromLTRB(
+                                  0,
+                                  4,
+                                  0,
+                                  110 + MediaQuery.paddingOf(context).bottom,
+                                ),
+                                itemCount: filteredOrders.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 14),
+                                itemBuilder: (_, i) {
+                                  final order = filteredOrders[i];
+                                  return OrderCard(
+                                    order: order,
+                                    onTap: () => AppNav.toNamed(
+                                      AppRoutes.orderDetails,
+                                      arguments: order,
+                                    ),
+                                  );
+                                },
+                              )
+                            : ListView.separated(
+                                key: const ValueKey('orders_grid_rows'),
+                                physics: const BouncingScrollPhysics(),
+                                padding: EdgeInsets.fromLTRB(
+                                  0,
+                                  4,
+                                  0,
+                                  110 + MediaQuery.paddingOf(context).bottom,
+                                ),
+                                itemCount: (filteredOrders.length / cols)
+                                    .ceil(),
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 14),
+                                itemBuilder: (_, rowIndex) {
+                                  final start = rowIndex * cols;
+                                  return IntrinsicHeight(
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: List.generate(cols, (colIndex) {
+                                        final itemIndex = start + colIndex;
+                                        return Expanded(
+                                          child: Padding(
+                                            padding: EdgeInsetsDirectional.only(
+                                              end: colIndex == cols - 1
+                                                  ? 0
+                                                  : 14,
+                                            ),
+                                            child:
+                                                itemIndex <
+                                                    filteredOrders.length
+                                                ? OrderCard(
+                                                    order:
+                                                        filteredOrders[itemIndex],
+                                                    onTap: () => AppNav.toNamed(
+                                                      AppRoutes.orderDetails,
+                                                      arguments:
+                                                          filteredOrders[itemIndex],
+                                                    ),
+                                                  )
+                                                : const SizedBox.shrink(),
+                                          ),
+                                        );
+                                      }),
+                                    ),
+                                  );
+                                },
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );

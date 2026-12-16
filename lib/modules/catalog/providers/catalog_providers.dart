@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rwnaqk_frontend/core/constants/app_env.dart';
 import 'package:rwnaqk_frontend/core/di/core_providers.dart';
 import 'package:rwnaqk_frontend/core/localization/app_localizations.dart';
 import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
@@ -446,7 +447,10 @@ class ProductDetailsNotifier extends Notifier<ProductDetailsState> {
         return;
       }
 
-      final fetchedReviews = await _repo.getProductReviews(arg);
+      final isFav = ref.read(wishlistProvider).isInWishlist(product.productId);
+      state = state.copyWith(isFavorite: isFav);
+
+      final fetchedReviews = await _repo.getProductReviews(product.productId);
       final similar = await _loadSimilarProducts(
         categoryId: product.categoryId ?? initialItem?.categoryId,
         fallback: fallbackSimilar,
@@ -871,21 +875,25 @@ class ProductDetailsNotifier extends Notifier<ProductDetailsState> {
     }
   }
 
-  /// مشاركة تفاصيل المنتج
+  /// مشاركة رابط المنتج العام عبر share_code فقط دون كشف المعرف الداخلي
   Future<void> shareProduct() async {
     final current = state.product;
     if (current == null) return;
 
-    final shareText = [
-      state.title,
-      if (state.description.trim().isNotEmpty) state.description,
-      '',
-      Tk.productDetailsShareHint.tr,
-      state.title,
-    ].join('\n');
+    final rawShareUrl = current.shareUrl?.trim() ?? '';
+    final rawShareCode = current.shareCode?.trim() ?? '';
+    final productUrl = rawShareUrl.isNotEmpty
+        ? rawShareUrl
+        : (rawShareCode.isNotEmpty ? '${AppEnv.webBaseUrl}/p/$rawShareCode' : '');
+
+    final shareText = productUrl.isNotEmpty
+        ? '${state.title}\n$productUrl'
+        : '${state.title}\n${AppEnv.webBaseUrl}/download';
 
     try {
-      await SharePlus.instance.share(ShareParams(text: shareText));
+      await SharePlus.instance.share(
+        ShareParams(text: shareText, subject: state.title),
+      );
     } on MissingPluginException {
       await Clipboard.setData(ClipboardData(text: shareText));
       AppToast.copied(message: Tk.commonCopied.tr, title: Tk.commonDone.tr);

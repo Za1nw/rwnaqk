@@ -62,6 +62,11 @@ class AppEnv {
       _safeGet('GEO_LOOKUP_PREFIX', '/api/v1/geo');
   static String get googleMapsApiKey => _safeGet('GOOGLE_MAPS_API_KEY', '');
 
+  static String get webBaseUrl {
+    final raw = _safeGet('WEB_BASE_URL', 'https://rwnqk.com').trim();
+    return raw.endsWith('/') ? raw.substring(0, raw.length - 1) : raw;
+  }
+
   // Features & Mock Data
   static bool get enableMockData {
     // في وضع الإصدار النهائي (Release Mode) أو بيئة الإنتاج: يُحظر تماماً تفعيل الموك

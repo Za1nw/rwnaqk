@@ -43,7 +43,7 @@ class SocialMediaScreen extends StatelessWidget {
       onBack: AppNav.back,
       trailingIcon: Icons.share_outlined,
       children: [
-        const SizedBox(height: 54),
+        const SizedBox(height: 24),
         Center(
           child: Image.asset(
             isDark
@@ -66,42 +66,47 @@ class SocialMediaScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 26),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: socialLinks.length,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            childAspectRatio: 1.2,
-          ),
-          itemBuilder: (context, index) {
-            final link = socialLinks[index];
-            return Material(
-              color: context.card,
-              borderRadius: BorderRadius.circular(20),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(20),
-                onTap: link.isWhatsApp
-                    ? SupportContactActions.launchWhatsApp
-                    : () => SupportContactActions.launchSocial(link.url),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(link.icon, color: context.primary, size: 32),
-                    const SizedBox(height: 10),
-                    Text(
-                      link.name,
-                      style: TextStyle(
-                        color: context.foreground,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ],
-                ),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final cols = constraints.maxWidth >= 600 ? 4 : 2;
+            return GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: socialLinks.length,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: cols,
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 12,
+                childAspectRatio: cols == 4 ? 1.25 : 1.2,
               ),
+              itemBuilder: (context, index) {
+                final link = socialLinks[index];
+                return Material(
+                  color: context.card,
+                  borderRadius: BorderRadius.circular(20),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: link.isWhatsApp
+                        ? SupportContactActions.launchWhatsApp
+                        : () => SupportContactActions.launchSocial(link.url),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(link.icon, color: context.primary, size: 32),
+                        const SizedBox(height: 10),
+                        Text(
+                          link.name,
+                          style: TextStyle(
+                            color: context.foreground,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
             );
           },
         ),

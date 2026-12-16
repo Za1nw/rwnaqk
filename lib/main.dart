@@ -18,6 +18,7 @@ import 'core/localization/app_localizations.dart';
 import 'core/routing/app_nav.dart';
 import 'core/services/auth/models/auth_session_state.dart';
 import 'core/services/cache/app_image_storage_service.dart';
+import 'core/services/deep_link/app_deep_link_service.dart';
 import 'core/services/firebase/app_firebase_service.dart';
 import 'core/services/firebase/firebase_analytics_service.dart';
 import 'core/services/firebase/firebase_messaging_service.dart';
@@ -69,6 +70,8 @@ Future<void> main() async {
     session: container.read(authSessionProvider),
   );
 
+  await container.read(appDeepLinkServiceProvider).captureInitialLink();
+
   Widget buildRootApp() {
     return UncontrolledProviderScope(
       container: container,
@@ -78,6 +81,17 @@ Future<void> main() async {
 
   runApp(buildRootApp());
   _scheduleFirstLaunchNotificationPermissionRequest();
+  _scheduleDeepLinkHandling(container);
+}
+
+void _scheduleDeepLinkHandling(ProviderContainer container) {
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final deepLinks = container.read(appDeepLinkServiceProvider);
+    deepLinks.startListening(
+      readSession: () => container.read(authSessionProvider),
+    );
+    deepLinks.consumePendingNavigation(container.read(authSessionProvider));
+  });
 }
 
 void _configureGlobalErrorHandlers() {
