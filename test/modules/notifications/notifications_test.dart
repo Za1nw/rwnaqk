@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rwnaqk_frontend/core/di/core_providers.dart';
+import 'package:rwnaqk_frontend/core/network/api_exceptions.dart';
 import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
 import 'package:rwnaqk_frontend/core/services/auth/models/auth_session_state.dart';
 import 'package:rwnaqk_frontend/modules/catalog/data/models/product_collection_item.dart';
@@ -49,6 +50,8 @@ class FakeAuth extends AuthSessionNotifier {
 }
 
 class FakeNotificationsRepository implements NotificationsRepository {
+  Exception? detailsFailure;
+  Exception? readFailure;
   int calls = 0;
   int getCalls = 0;
   bool fail = false;
@@ -73,11 +76,13 @@ class FakeNotificationsRepository implements NotificationsRepository {
   @override
   Future<AppNotificationItem> get(int id) async {
     getCalls++;
+    if (detailsFailure case final error?) throw error;
     return itemsById[id] ?? item;
   }
 
   @override
   Future<void> markRead(int id) async {
+    if (readFailure case final error?) throw error;
     reads++;
   }
 
@@ -131,6 +136,53 @@ class FakeOrdersRepo implements IOrdersRepository {
 }
 
 void main() {
+  group('unavailable notification', () {
+    late FakeNotificationsRepository repository;
+    late ProviderContainer container;
+    setUp(() {
+      repository = FakeNotificationsRepository();
+      container = ProviderContainer.test(overrides: [
+        authSessionProvider.overrideWith(FakeAuth.new),
+        notificationsRepositoryProvider.overrideWithValue(repository),
+      ]);
+    });
+
+    test('foreground 404 neither opens nor reports a framework error', () async {
+      repository.detailsFailure = const NotFoundException();
+      final service = container.read(fcmNotificationServiceProvider);
+      const push = RemoteMessage(data: {
+        'notification_id': '30',
+        'notification_uuid': 'expired-30',
+      });
+      await service.handleForeground(push);
+      expect(repository.getCalls, 1);
+      expect(repository.reads, 0);
+      expect(repository.calls, 0);
+      repository.detailsFailure = const ServerException(message: 'server');
+      await expectLater(service.handleForeground(push), throwsA(isA<ServerException>()));
+    });
+
+    test('a stale tap stops before navigation, refreshes history and is not marked read', () async {
+      container.listen(notificationsProvider, (_, _) {});
+      await container.read(notificationsProvider.future);
+      repository.detailsFailure = const NotFoundException();
+      await container.read(fcmNotificationServiceProvider).openItem(item, fromHistory: true);
+      await container.read(notificationsProvider.future);
+      expect(repository.calls, 2);
+      expect(repository.reads, 0);
+    });
+
+    test('a read receipt 404 refreshes the list without claiming success', () async {
+      container.listen(notificationsProvider, (_, _) {});
+      await container.read(notificationsProvider.future);
+      repository.readFailure = const NotFoundException();
+      await container.read(notificationsProvider.notifier).markRead(30);
+      await container.read(notificationsProvider.future);
+      expect(repository.calls, 2);
+      expect(repository.reads, 0);
+    });
+  });
+
   test('parses both API and FCM payloads and rejects missing identities', () {
     final parsed = AppNotificationItem.fromJson({
       'notification_id': '42',

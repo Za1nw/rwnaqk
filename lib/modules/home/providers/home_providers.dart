@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rwnaqk_frontend/core/di/core_providers.dart';
@@ -282,13 +283,7 @@ class HomeContentNotifier extends Notifier<HomeContentState> {
       final apiClient = ref.read(apiClientProvider);
 
       // 0. عرض الكاش المحلي فوراً أثناء التحقق من السيرفر لتقليص زمن الانتظار المرئي إلى ~0ms
-      if (!isRefresh && !state.hasLoaded) {
-        final cached = await service.getCachedBootstrap();
-        if (_disposed || (cancelToken?.isCancelled ?? false)) return;
-        if (cached != null) {
-          _applyBootstrap(cached);
-        }
-      }
+      HomeBootstrapPayload? displayed;
 
       // 1. محاولة جلب نقطة النهاية المجمعة (Composite Bootstrap Endpoint) أولاً
       // لتقليل 5 إلى 6 طلبات إلى طلب واحد فقط فائق السرعة
@@ -296,11 +291,19 @@ class HomeContentNotifier extends Notifier<HomeContentState> {
         apiClient,
         cancelToken: cancelToken,
         isRefresh: isRefresh,
+        onCached: (cached) {
+          if (_disposed || state.hasLoaded || (cancelToken?.isCancelled ?? false)) {
+            return;
+          }
+          displayed = cached;
+          _applyBootstrap(cached);
+          if (kDebugMode) debugPrint('[HomeService] Cached home ready');
+        },
       );
 
+      if (_disposed || (cancelToken?.isCancelled ?? false)) return;
       if (bootstrap != null) {
-        if (_disposed) return;
-        _applyBootstrap(bootstrap);
+        if (!identical(displayed, bootstrap)) _applyBootstrap(bootstrap);
         return;
       }
 

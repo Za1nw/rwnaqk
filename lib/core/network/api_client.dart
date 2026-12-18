@@ -7,12 +7,14 @@ import 'package:flutter/foundation.dart';
 import 'package:rwnaqk_frontend/core/constants/app_env.dart';
 import 'package:rwnaqk_frontend/core/network/api_exceptions.dart';
 import 'package:rwnaqk_frontend/core/network/api_warm_connection.dart';
+import 'package:rwnaqk_frontend/core/network/startup_http2.dart';
 import 'package:rwnaqk_frontend/core/services/auth/auth_token_storage.dart';
 import 'package:rwnaqk_frontend/core/services/auth/models/auth_session_state.dart'
     show AuthSessionStatus;
 import 'package:rwnaqk_frontend/core/services/firebase/firebase_app_check_interceptor.dart';
 import 'package:rwnaqk_frontend/core/services/firebase/firebase_app_check_service.dart';
 import 'package:rwnaqk_frontend/modules/auth/data/auth_endpoints.dart';
+import 'package:rwnaqk_frontend/modules/notifications/data/notification_endpoints.dart';
 
 /// سياسة التحكم بحقن التوكن في عميل الشبكة
 enum TokenInjectionPolicy {
@@ -63,14 +65,22 @@ class SessionTokenContext {
 
 class _ApiIoAdapter extends IOHttpClientAdapter {
   _ApiIoAdapter(ApiWarmConnection? warm)
-    : super(
+    : _http2 = warm == null ? null : StartupHttp2(warm),
+      super(
         createHttpClient: () {
           final client = HttpClient()
             ..idleTimeout = const Duration(seconds: 30);
-          warm?.attach(client);
           return client;
         },
       );
+
+  final StartupHttp2? _http2;
+
+  @override
+  void close({bool force = false}) {
+    _http2?.close();
+    super.close(force: force);
+  }
 
   @override
   Future<ResponseBody> fetch(
@@ -79,13 +89,17 @@ class _ApiIoAdapter extends IOHttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     final timer = options.extra['_requestTimer'];
-    if (!kDebugMode || timer is! Stopwatch) {
-      return super.fetch(options, requestStream, cancelFuture);
+    if (kDebugMode && timer is Stopwatch) {
+      options.extra['_dispatchMs'] = timer.elapsedMilliseconds;
     }
-    options.extra['_dispatchMs'] = timer.elapsedMilliseconds;
-    final response = await super.fetch(options, requestStream, cancelFuture);
+    options.extra['_protocol'] = 'http/1.1';
+    final response =
+        await _http2?.fetch(options, cancelFuture, body: requestStream) ??
+        await super.fetch(options, requestStream, cancelFuture);
     // Dio receives a stream here. Body transfer and decoding happen later.
-    options.extra['_headersMs'] = timer.elapsedMilliseconds;
+    if (kDebugMode && timer is Stopwatch) {
+      options.extra['_headersMs'] = timer.elapsedMilliseconds;
+    }
     return response;
   }
 }
@@ -113,7 +127,8 @@ class ApiClient {
     this.onSlowOrFailedRequest,
     this.getSessionGeneration,
     this.getSessionTokenContext,
-  }) : _tokenStorage = tokenStorage ?? SecureAuthTokenStorage() {
+  }) : _tokenStorage = tokenStorage ?? SecureAuthTokenStorage(),
+       _startup = warmConnection != null {
     _dio =
         dio ??
         Dio(
@@ -136,6 +151,9 @@ class ApiClient {
   }
 
   late final Dio _dio;
+  bool _startup;
+  Completer<void>? _homeReady;
+  Timer? _homeTimeout;
   final IAuthTokenStorage _tokenStorage;
   final FirebaseAppCheckService? appCheckService;
   final void Function()? onUnauthorized;
@@ -198,7 +216,10 @@ class ApiClient {
     final isServerError = statusCode != null && statusCode >= 500;
     final report = isSlow || isServerError;
     if (!report &&
-        !(kDebugMode && isMeEndpoint(options.method, options.path))) {
+        !(kDebugMode &&
+            (isMeEndpoint(options.method, options.path) ||
+                options.uri.path == NotificationEndpoints.cartReminder ||
+                options.uri.path == homeBootstrapPath))) {
       return;
     }
 
@@ -208,6 +229,10 @@ class ApiClient {
     if (kDebugMode) {
       final sent = options.extra['_dispatchMs'];
       final headers = options.extra['_headersMs'];
+      final lastData = options.extra['_lastDataMs'];
+      final decode = lastData is int && headers is int
+          ? ', bodyMs: ${lastData - headers}, afterBodyMs: ${durationMs - lastData}'
+          : '';
       final phases = sent is int && headers is int
           ? ', prepareMs: $sent, toHeadersMs: ${headers - sent}, '
                 'readDecodeMs: ${durationMs - headers}'
@@ -218,7 +243,7 @@ class ApiClient {
           .map((match) => ', ${match[1]}Ms: ${match[2]}')
           .join();
       debugPrint(
-        '[HTTP Performance] {method: $method, path: $path, statusCode: $statusCode, durationMs: $durationMs$phases$metrics}',
+        '[HTTP Performance] {method: $method, path: $path, statusCode: $statusCode, durationMs: $durationMs$phases$decode$metrics, protocol: ${options.extra['_protocol'] ?? 'unknown'}}',
       );
     }
 
@@ -237,6 +262,7 @@ class ApiClient {
           options.extra['_requestTimer'] = Stopwatch()..start();
           options.extra.remove('_dispatchMs');
           options.extra.remove('_headersMs');
+          options.extra.remove('_lastDataMs');
           // 1. تنظيف مسبق لبيانات الطلب لضمان عدم إعادة استخدام قيم قديمة من محاولات سابقة
           options.extra.remove('requestToken');
           options.extra.remove('requestSessionGeneration');
@@ -607,15 +633,54 @@ class ApiClient {
     CancelToken? cancelToken,
   }) async {
     try {
-      return await _dio.get<T>(
+      final gate = _homeReady;
+      if (gate != null && secondaryReads.contains(path)) {
+        final generation = getSessionGeneration?.call();
+        if (cancelToken == null) {
+          await gate.future;
+        } else {
+          await Future.any<void>([gate.future, cancelToken.whenCancel]);
+          if (cancelToken.isCancelled) throw cancelToken.cancelError!;
+        }
+        if (generation != getSessionGeneration?.call()) {
+          throw DioException.requestCancelled(
+            requestOptions: RequestOptions(path: path),
+            reason: 'Session changed during startup',
+          );
+        }
+      }
+      final response = await _dio.get<T>(
         path,
         queryParameters: queryParameters,
         options: options,
         cancelToken: cancelToken,
       );
+      if (_startup && path == AuthEndpoints.me && response.statusCode == 200) {
+        _startup = false;
+        _homeReady = Completer<void>();
+        // A deep link can bypass Home. Bound the wait for secondary reads.
+        _homeTimeout = Timer(const Duration(milliseconds: 1500), _releaseHome);
+      }
+      return response;
     } on DioException catch (e) {
       _handleDioException(e);
+    } finally {
+      if (path == homeBootstrapPath) {
+        _startup = false;
+        _releaseHome();
+      }
     }
+  }
+
+  void _releaseHome() {
+    _homeTimeout?.cancel();
+    _homeReady?.complete();
+    _homeReady = null;
+  }
+
+  void dispose() {
+    _releaseHome();
+    _dio.close(force: true);
   }
 
   Future<Response<T>> post<T>(

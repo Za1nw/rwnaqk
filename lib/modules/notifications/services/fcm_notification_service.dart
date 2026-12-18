@@ -11,6 +11,8 @@ import 'package:rwnaqk_frontend/core/di/core_providers.dart';
 import 'package:rwnaqk_frontend/core/localization/app_localizations.dart'
     show sharedPreferencesInstanceProvider;
 import 'package:rwnaqk_frontend/core/routing/app_nav.dart';
+import 'package:rwnaqk_frontend/core/network/api_exceptions.dart';
+import 'package:rwnaqk_frontend/core/translations/app_locale_keys.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rwnaqk_frontend/core/services/firebase/firebase_messaging_service.dart';
 import 'package:rwnaqk_frontend/core/utils/app_notifier.dart';
@@ -39,7 +41,7 @@ class FcmNotificationService {
        _firebaseAvailable =
            firebaseAvailable ?? (() => Firebase.apps.isNotEmpty) {
     navigation = NotificationNavigationHandler(
-      authorize: (id) => ref.read(notificationsRepositoryProvider).get(id),
+      authorize: (id) => _verifyNotification(id, userInitiated: true),
       resolve: _resolve,
       open: _open,
       sessionKey: _sessionKey,
@@ -342,6 +344,27 @@ class FcmNotificationService {
   @visibleForTesting
   Future<void> handleForeground(RemoteMessage message) => _foreground(message);
 
+  // Laravel scopes the lookup to eligible notifications. A stale push or a
+  // different account can legitimately receive 404 for the original ID.
+  Future<AppNotificationItem?> _verifyNotification(
+    int id, {
+    required bool userInitiated,
+  }) async {
+    final session = _sessionKey();
+    if (session == null) return null;
+    try {
+      return await ref.read(notificationsRepositoryProvider).get(id);
+    } on NotFoundException {
+      if (_sessionKey() != session) return null;
+      if (kDebugMode) debugPrint('[FCM] Notification unavailable (404).');
+      if (userInitiated) {
+        ref.invalidate(notificationsProvider);
+        AppNotifier.info(Tk.notificationUnavailable);
+      }
+      return null;
+    }
+  }
+
   Future<void> _foreground(RemoteMessage message) async {
     final session = _sessionKey();
     if (session == null) return;
@@ -349,11 +372,11 @@ class FcmNotificationService {
     final key = '$session:${item.uuid}';
     if (_foregroundSeen.contains(key) || !_foregroundInFlight.add(key)) return;
     try {
+      final verified = await _verifyNotification(item.id, userInitiated: false);
+      if (verified == null || _sessionKey() != session || verified.uuid != item.uuid) {
+        return;
+      }
       ref.invalidate(notificationsProvider);
-      final verified = await ref
-          .read(notificationsRepositoryProvider)
-          .get(item.id);
-      if (_sessionKey() != session || verified.uuid != item.uuid) return;
       _foregroundSeen.add(key);
       if (_foregroundSeen.length > 200) {
         _foregroundSeen.remove(_foregroundSeen.first);
@@ -371,8 +394,9 @@ class FcmNotificationService {
     AppNotificationItem item, {
     bool fromHistory = false,
   }) async {
+    final session = _sessionKey();
     final opened = await navigation.handle(item, deduplicate: !fromHistory);
-    if (opened && !item.isRead && ref.mounted) {
+    if (opened && !item.isRead && session != null && _sessionKey() == session) {
       await ref.read(notificationsProvider.notifier).markRead(item.id);
     }
   }

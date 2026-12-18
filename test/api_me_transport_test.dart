@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rwnaqk_frontend/core/network/api_client.dart';
 import 'package:rwnaqk_frontend/core/network/api_warm_connection.dart';
+import 'package:rwnaqk_frontend/core/network/startup_http2.dart';
 import 'package:rwnaqk_frontend/modules/auth/data/auth_endpoints.dart';
 
 class _Socket extends Fake implements SecureSocket {
@@ -13,30 +15,97 @@ class _Socket extends Fake implements SecureSocket {
   void destroy() => destroyed = true;
 }
 
-class _Client extends Fake implements HttpClient {
-  @override
-  Future<ConnectionTask<Socket>> Function(Uri, String?, int?)?
-  connectionFactory;
-}
-
 void main() {
+  const timeout = Duration(seconds: 3);
   final origin = Uri.parse('https://example.test');
+
+  group('authenticated startup priority', () {
+    late ApiClient client;
+    late List<String> requests;
+    late int generation;
+    setUp(() async {
+      generation = 1;
+      requests = [];
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) async {
+        requests.add(request.uri.path);
+        request.response.headers.contentType = ContentType.json;
+        request.response.write('{}');
+        await request.response.close();
+      });
+      client = ApiClient(
+        baseUrl: 'http://127.0.0.1:${server.port}',
+        warmConnection: ApiWarmConnection.testing(
+          origin,
+          Future.value(_Socket()),
+        ),
+        getSessionGeneration: () => generation,
+      );
+      addTearDown(client.dispose);
+      await client.get<dynamic>(AuthEndpoints.me);
+    });
+
+    test(
+      'home precedes secondary reads even if they were scheduled first',
+      () async {
+        final reads = secondaryReads
+            .map((path) => client.get<dynamic>(path))
+            .toList();
+        await client.get<dynamic>(homeBootstrapPath);
+        await Future.wait(reads);
+        expect(requests.take(2), [AuthEndpoints.me, homeBootstrapPath]);
+        expect(requests.skip(2), unorderedEquals(secondaryReads));
+      },
+    );
+
+    test(
+      'cancellation and account changes do not dispatch deferred reads',
+      () async {
+        final token = CancelToken();
+        final cancelled = client.get<dynamic>(
+          secondaryReads.first,
+          cancelToken: token,
+        );
+        token.cancel();
+        await expectLater(
+          cancelled,
+          throwsA(
+            isA<DioException>().having(
+              (e) => e.type,
+              'type',
+              DioExceptionType.cancel,
+            ),
+          ),
+        );
+        final stale = client.get<dynamic>(secondaryReads.last);
+        generation++;
+        final rejected = expectLater(stale, throwsA(isA<DioException>()));
+        await client.get<dynamic>(homeBootstrapPath);
+        await rejected;
+        expect(requests, [AuthEndpoints.me, homeBootstrapPath]);
+      },
+    );
+
+    test(
+      'deep links without a home request still release secondary reads',
+      () async {
+        await client
+            .get<dynamic>(secondaryReads.first)
+            .timeout(const Duration(seconds: 4));
+        expect(requests, [AuthEndpoints.me, secondaryReads.first]);
+      },
+    );
+  });
 
   test('pending connection transfers once to the same HTTPS origin', () async {
     final socket = _Socket();
     final pending = Completer<SecureSocket>();
     final warm = ApiWarmConnection.testing(origin, pending.future);
-    final client = _Client();
-    warm.attach(client);
-    final task = client.connectionFactory!(
-      origin.resolve(AuthEndpoints.me),
-      null,
-      null,
-    );
+    final task = warm.take(origin.resolve(AuthEndpoints.me), timeout);
     pending.complete(socket);
-    expect(await (await task).socket, same(socket));
-    warm.attach(client);
-    expect(client.connectionFactory, isNull);
+    expect(await task, same(socket));
+    expect(await warm.take(origin, timeout), isNull);
     warm.dispose();
     expect(socket.destroyed, isFalse);
   });
@@ -59,28 +128,19 @@ void main() {
       final warm = ApiWarmConnection.testing(origin, connecting.future);
       connecting.completeError(const SocketException('offline'));
       await Future<void>.delayed(Duration.zero);
-      final client = _Client();
-      warm.attach(client);
-      expect(client.connectionFactory, isNull);
+      expect(await warm.take(origin, timeout), isNull);
     },
   );
 
   test('a different origin cannot consume the prepared socket', () async {
-    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-    addTearDown(server.close);
-    server.listen((socket) => socket.destroy());
     final socket = _Socket();
     final warm = ApiWarmConnection.testing(origin, Future.value(socket));
-    final client = _Client();
-    warm.attach(client);
-    final task = await client.connectionFactory!(
-      Uri.parse('http://127.0.0.1:${server.port}'),
-      null,
-      null,
+    expect(await warm.take(Uri.parse('https://other.test'), timeout), isNull);
+    expect(
+      await warm.take(Uri.parse('https://example.test:8443'), timeout),
+      isNull,
     );
-    final other = await task.socket;
-    expect(other, isNot(same(socket)));
-    other.destroy();
+    await Future<void>.delayed(Duration.zero);
     warm.dispose();
     expect(socket.destroyed, isTrue);
   });

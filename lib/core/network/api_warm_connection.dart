@@ -59,7 +59,11 @@ final class ApiWarmConnection {
     }
     return ApiWarmConnection._(
       uri,
-      SecureSocket.startConnect(uri.host, uri.port),
+      SecureSocket.startConnect(
+        uri.host,
+        uri.port,
+        supportedProtocols: const ['h2', 'http/1.1'],
+      ),
     );
   }
 
@@ -70,30 +74,32 @@ final class ApiWarmConnection {
         Future.value(ConnectionTask.fromSocket(socket, () {})),
       );
 
-  void attach(HttpClient client) {
-    if (_disposed || _claimed) return;
-    client.connectionFactory = (uri, proxyHost, proxyPort) {
-      client.connectionFactory = null;
-      if (proxyHost != null) return Socket.startConnect(proxyHost, proxyPort!);
-      if (!uri.isScheme('https')) {
-        return Socket.startConnect(uri.host, uri.port);
-      }
-      if (_disposed || _claimed || uri.origin != origin.origin) {
-        return SecureSocket.startConnect(uri.host, uri.port);
-      }
-      _claimed = true;
-      _expiry.cancel();
-      if (kDebugMode) {
-        debugPrint(
-          '[API TLS] claimedMs: ${_clock.elapsedMilliseconds}, ready: ${_ready != null}',
-        );
-      }
-      _ready = null;
-      _connecting = null;
-      final pending = _pending!;
-      _pending = null;
-      return pending;
-    };
+  Future<SecureSocket?> take(Uri uri, Duration timeout) async {
+    if (_disposed ||
+        _claimed ||
+        !uri.isScheme('https') ||
+        uri.origin != origin.origin) {
+      return null;
+    }
+    _claimed = true;
+    _expiry.cancel();
+    if (kDebugMode) {
+      debugPrint(
+        '[API TLS] claimedMs: ${_clock.elapsedMilliseconds}, ready: ${_ready != null}',
+      );
+    }
+    final pending = _pending!;
+    _pending = null;
+    _ready = null;
+    _connecting = null;
+    final task = await pending;
+    return task.socket.timeout(
+      timeout,
+      onTimeout: () {
+        task.cancel();
+        throw TimeoutException('API TLS handshake timed out', timeout);
+      },
+    );
   }
 
   void dispose() {

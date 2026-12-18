@@ -228,7 +228,7 @@ final apiClientProvider = Provider<ApiClient>((ref) {
       }
     },
   );
-  ref.onDispose(() => client.dio.close(force: true));
+  ref.onDispose(client.dispose);
   return client;
 });
 

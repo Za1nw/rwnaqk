@@ -29,25 +29,48 @@ import 'core/theme/dark_theme.dart';
 import 'core/theme/light_theme.dart';
 import 'core/widgets/app_startup.dart';
 import 'modules/customer/providers/customer_profile_providers.dart';
+import 'modules/home/providers/home_providers.dart';
 import 'routes/app_router.dart';
 import 'routes/app_routes.dart';
 
 Future<void> main() async {
+  final startupClock = Stopwatch()..start();
   WidgetsFlutterBinding.ensureInitialized();
+  // Start DNS/TCP/TLS before the first splash frame. Firebase and credentials
+  // still follow the normal startup path, including its retry UI.
+  var firstAttempt = true;
+  final earlyConnection = AsyncValue.guard(_prepareConnection);
 
   // ضبط سياسة كاش الذاكرة (RAM) لمحرك فلاتر لحماية الأجهزة الضعيفة من استهلاك الذاكرة
   AppImageStorageService.instance.configureImageMemoryCache();
   _configureGlobalErrorHandlers();
   runApp(
-    AppStartup(initialize: _initializeApplication, onReady: _onAppStartupReady),
+    AppStartup(
+      initialize: () async {
+        final useEarly = firstAttempt;
+        firstAttempt = false;
+        final warm = useEarly
+            ? (await earlyConnection).requireValue
+            : await _prepareConnection();
+        final app = await _initializeApplication(warm);
+        if (kDebugMode && useEarly) {
+          debugPrint('[Startup] sessionReadyMs: ${startupClock.elapsedMilliseconds}');
+        }
+        return app;
+      },
+      onReady: _onAppStartupReady,
+    ),
   );
 }
 
-Future<Widget> _initializeApplication() async {
+Future<ApiWarmConnection?> _prepareConnection() async {
   await dotenv.load(fileName: '.env');
-  final warm = !kIsWeb && Platform.isAndroid && !AppEnv.enableMockData
+  return !kIsWeb && Platform.isAndroid && !AppEnv.enableMockData
       ? ApiWarmConnection.start(Uri.parse(AppEnv.apiBaseUrl))
       : null;
+}
+
+Future<Widget> _initializeApplication(ApiWarmConnection? warm) async {
   try {
     return await _initializeSession(warm);
   } catch (_) {
@@ -93,6 +116,11 @@ Future<Widget> _initializeSession(ApiWarmConnection? warm) async {
       session: session,
     );
     final initialShareCode = deepLinks.takePendingShareCode(session);
+    // Start the same non-auto-disposed provider that Home watches, so the
+    // splash transition and first layout overlap cache loading/revalidation.
+    if (initialRoute == AppRoutes.main && initialShareCode == null) {
+      container.read(homeContentProvider);
+    }
     globalProviderContainer = container;
     return UncontrolledProviderScope(
       container: container,

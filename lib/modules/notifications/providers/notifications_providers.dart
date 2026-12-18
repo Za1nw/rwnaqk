@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rwnaqk_frontend/core/di/core_providers.dart';
+import 'package:rwnaqk_frontend/core/network/api_exceptions.dart';
 
 import '../data/models/app_notification_item.dart';
 import '../data/repositories/notifications_repository.dart';
@@ -67,7 +68,14 @@ class NotificationsNotifier extends AsyncNotifier<NotificationsPage> {
 
   Future<void> markRead(int id) async {
     final revision = _revision;
-    await ref.read(notificationsRepositoryProvider).markRead(id);
+    try {
+      await ref.read(notificationsRepositoryProvider).markRead(id);
+    } on NotFoundException {
+      // The item expired between opening and marking it read. Reload the
+      // authoritative list without marking a different session's item.
+      if (ref.mounted && revision == _revision) ref.invalidateSelf();
+      return;
+    }
     if (ref.mounted && revision == _revision) await refresh();
   }
 

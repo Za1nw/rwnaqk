@@ -215,8 +215,13 @@ void main() {
         );
       };
 
-      final result = await homeService.fetchHomeBootstrap(apiClient);
+      HomeBootstrapPayload? displayed;
+      final result = await homeService.fetchHomeBootstrap(
+        apiClient,
+        onCached: (value) => displayed = value,
+      );
 
+      expect(result, same(displayed));
       expect(sentIfNoneMatch, isTrue);
       expect(result, isNotNull);
       // يجب أن تكون البيانات مقروءة من الكاش المحلي بنجاح

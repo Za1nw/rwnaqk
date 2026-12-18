@@ -7,6 +7,7 @@ abstract final class Tk {
   static const commonDone = 'common.done';
   static const commonSaved = 'common.saved';
   static const commonError = 'common.error';
+  static const notificationUnavailable = 'notifications.unavailable';
   static const commonSuccess = 'common.success';
   static const commonCancel = 'common.cancel';
   static const commonDelete = 'common.delete';

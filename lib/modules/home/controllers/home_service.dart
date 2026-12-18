@@ -118,8 +118,11 @@ class HomeService {
     ApiClient apiClient, {
     CancelToken? cancelToken,
     bool isRefresh = false,
+    void Function(HomeBootstrapPayload)? onCached,
   }) async {
     final cachedPayload = await _localCache.getCachedPayload();
+    if (cancelToken?.isCancelled ?? false) return null;
+    if (cachedPayload != null && !isRefresh) onCached?.call(cachedPayload);
     final savedEtag = cachedPayload != null && !isRefresh
         ? await _localCache.getEtag()
         : null;
@@ -155,22 +158,20 @@ class HomeService {
       }
 
       // الحالة الثانية: الخادم أعاد 200 OK (بيانات جديدة أو محدثة)
-      var rawData = response.data;
-      if (rawData is String) {
-        try {
-          rawData = jsonDecode(rawData);
-        } catch (_) {}
-      }
+      final data = response.data;
+      final rawData = data is String ? jsonDecode(data) : data;
 
       if (rawData is Map<String, dynamic> &&
           rawData['data'] is Map<String, dynamic>) {
         final payloadMap = rawData['data'] as Map<String, dynamic>;
         final newEtag = response.headers.value('etag');
+        final payload = HomeBootstrapPayload.fromJson(payloadMap);
+        if (cancelToken?.isCancelled ?? false) return null;
 
         // حفظ البيانات الطازجة والـ ETag محلياً
         await _localCache.saveBootstrap(etag: newEtag, rawData: payloadMap);
 
-        return HomeBootstrapPayload.fromJson(payloadMap);
+        return payload;
       }
 
       return cachedPayload;

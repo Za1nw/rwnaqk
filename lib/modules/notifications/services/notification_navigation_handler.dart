@@ -24,7 +24,7 @@ class NotificationNavigationHandler {
     required this.open,
     required this.sessionKey,
   });
-  final Future<AppNotificationItem> Function(int) authorize;
+  final Future<AppNotificationItem?> Function(int) authorize;
   final Future<NotificationDestination> Function(AppNotificationItem) resolve;
   final Future<void> Function(AppNotificationItem, NotificationDestination)
   open;
@@ -45,7 +45,9 @@ class NotificationNavigationHandler {
     _inFlight.add(key);
     try {
       final verified = await authorize(item.id);
-      if (verified.uuid != item.uuid || sessionKey() != session) return false;
+      if (verified == null || verified.uuid != item.uuid || sessionKey() != session) {
+        return false;
+      }
       final destination = await resolve(verified);
       if (sessionKey() != session) return false;
       await open(verified, destination);
